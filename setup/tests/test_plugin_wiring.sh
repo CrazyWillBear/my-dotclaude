@@ -8,13 +8,12 @@
 #
 # Covers:
 #   * the new plugin-id constants hold the expected plugin@marketplace strings.
-#   * tcr_install_plugin / tcr_install_composio_plugins / tcr_install_security_sweep
-#     are defined, and so are the existing installers (refactor didn't drop them).
-#   * tcr_install_composio_plugins adds the Composio marketplace once and installs
-#     security-guidance.
-#   * tcr_install_security_sweep adds the Onome-AJ marketplace and installs security-sweep.
+#   * tcr_install_plugin and the other installers are defined.
+#   * tcr_install_official_plugins installs agent-sdk-dev, frontend-design and
+#     security-guidance from Anthropic's marketplace.
+#   * no third-party security plugin (Composio, security-sweep) or Playwright MCP remains.
 #   * a failed `claude plugin install` sets TCR_INSTALL_FAILED=1 and warns (non-fatal).
-#   * setup-dev.sh and setup-simple.sh each wire the two new installers once.
+#   * setup-dev.sh and setup-simple.sh each wire the official installer once.
 #
 # Run: bash setup/tests/test_plugin_wiring.sh  (non-zero if any fail)
 
@@ -72,29 +71,15 @@ run_fn() {
   " 2>&1
 }
 
-# ---- test: plugin-id constants ----------------------------------------------
-echo "test: new plugin-id constants hold the expected values"
-consts=$(bash -c ". '$COMMON'
-  echo \"COMPOSIO=\$COMPOSIO_MARKETPLACE_REPO\"
-  echo \"GUIDANCE=\$SECURITY_GUIDANCE_PLUGIN\"
-  echo \"SWEEP_REPO=\$SECURITY_SWEEP_REPO\"
-  echo \"SWEEP=\$SECURITY_SWEEP_PLUGIN\"" 2>&1)
-assert_contains "COMPOSIO_MARKETPLACE_REPO" "$consts" "COMPOSIO=ComposioHQ/awesome-claude-plugins"
-assert_contains "SECURITY_GUIDANCE_PLUGIN"  "$consts" "GUIDANCE=security-guidance@awesome-claude-plugins"
-assert_contains "SECURITY_SWEEP_REPO"       "$consts" "SWEEP_REPO=Onome-AJ/security-sweep-plugin"
-assert_contains "SECURITY_SWEEP_PLUGIN"     "$consts" "SWEEP=security-sweep@security-sweep-marketplace"
-
 # ---- test: installer functions are defined ----------------------------------
 echo "test: installer functions (new + existing) are defined"
 defs=$(bash -c ". '$COMMON'
-  for f in tcr_install_plugin tcr_install_composio_plugins tcr_install_security_sweep \
+  for f in tcr_install_plugin \
            tcr_install_our_plugins tcr_install_ponytail \
-           tcr_install_agent_sdk_dev; do
+           tcr_install_official_plugins; do
     declare -F \"\$f\" >/dev/null && echo \"def \$f\" || echo \"missing \$f\"
   done" 2>&1)
 assert_contains "tcr_install_plugin defined"           "$defs" "def tcr_install_plugin"
-assert_contains "tcr_install_composio_plugins defined" "$defs" "def tcr_install_composio_plugins"
-assert_contains "tcr_install_security_sweep defined"   "$defs" "def tcr_install_security_sweep"
 assert_contains "tcr_install_our_plugins defined"      "$defs" "def tcr_install_our_plugins"
 assert_not_contains "no installer missing"             "$defs" "missing "
 
@@ -185,27 +170,25 @@ assert_equals "remote fetch path exits 0" "$rc" "0"
 assert_contains "remote fetch installs personal-tools" "$calls" "plugin install personal-tools@my-dotclaude"
 assert_contains "remote fetch installs workflow"       "$calls" "plugin install workflow@my-dotclaude"
 
-# ---- test: tcr_install_composio_plugins ------------------------------------
-echo "test: tcr_install_composio_plugins adds marketplace once, installs security-guidance"
+# ---- test: tcr_install_official_plugins ------------------------------------
+echo "test: tcr_install_official_plugins installs agent-sdk-dev and frontend-design"
 reset_calls
 make_claude_stub
-out=$(run_fn "$WORK/stubs" "tcr_install_composio_plugins")
+out=$(run_fn "$WORK/stubs" "tcr_install_official_plugins")
 calls=$(claude_calls)
-assert_contains "adds Composio marketplace" "$calls" "plugin marketplace add ComposioHQ/awesome-claude-plugins"
-assert_contains "installs security-guidance" "$calls" "plugin install security-guidance@awesome-claude-plugins"
-assert_equals  "marketplace added exactly once" "$(printf '%s\n' "$calls" | grep -c 'marketplace add ComposioHQ')" "1"
-assert_not_contains "does not install perf"  "$calls" "install perf@"
+assert_contains "adds official marketplace" "$calls" "plugin marketplace add anthropics/claude-plugins-official"
+assert_contains "installs agent-sdk-dev"    "$calls" "plugin install agent-sdk-dev@claude-plugins-official"
+assert_contains "installs frontend-design"  "$calls" "plugin install frontend-design@claude-plugins-official"
+assert_contains "installs security-guidance" "$calls" "plugin install security-guidance@claude-plugins-official"
 assert_contains "INSTALL_FAILED stays 0"    "$out" "INSTALL_FAILED=0"
 
-# ---- test: tcr_install_security_sweep --------------------------------------
-echo "test: tcr_install_security_sweep adds its marketplace and installs security-sweep"
-reset_calls
-make_claude_stub
-out=$(run_fn "$WORK/stubs" "tcr_install_security_sweep")
-calls=$(claude_calls)
-assert_contains "adds security-sweep marketplace" "$calls" "plugin marketplace add Onome-AJ/security-sweep-plugin"
-assert_contains "installs security-sweep"         "$calls" "plugin install security-sweep@security-sweep-marketplace"
-assert_contains "INSTALL_FAILED stays 0"          "$out" "INSTALL_FAILED=0"
+# ---- test: dropped installs stay dropped ------------------------------------
+echo "test: setup no longer adds the Playwright MCP, Composio, or security-sweep"
+for f in setup-dev.sh setup-simple.sh lib/common.sh; do
+  for gone in playwright composio security-sweep; do
+    assert_equals "$f has no $gone" "$(grep -ci "$gone" "$SETUP_DIR/$f" || true)" "0"
+  done
+done
 
 # ---- test: a failed install is non-fatal and flags TCR_INSTALL_FAILED -------
 echo "test: failed 'claude plugin install' -> warns, sets INSTALL_FAILED=1, non-fatal"
@@ -228,20 +211,17 @@ for f in setup-dev.sh setup-simple.sh; do
   fi
 done
 
-# ---- test: setup scripts wire both new installers once -----------------------
-echo "test: setup-dev.sh and setup-simple.sh each call the two new installers once"
+# ---- test: setup scripts wire the official installer once --------------------
+echo "test: setup-dev.sh and setup-simple.sh each call tcr_install_official_plugins once"
 for f in setup-dev.sh setup-simple.sh; do
-  composio=$(grep -c "tcr_install_composio_plugins" "$SETUP_DIR/$f" || true)
-  sweep=$(grep -c "tcr_install_security_sweep" "$SETUP_DIR/$f" || true)
-  assert_equals "$f calls tcr_install_composio_plugins once" "$composio" "1"
-  assert_equals "$f calls tcr_install_security_sweep once"   "$sweep" "1"
+  assert_equals "$f calls tcr_install_official_plugins once" "$(grep -c "tcr_install_official_plugins" "$SETUP_DIR/$f" || true)" "1"
 done
 
 # ---- test: the setup scripts GUARD tcr_install_our_plugins ------------------
 echo "test: setup scripts guard tcr_install_our_plugins, so one fetch failure cannot abort the rest"
 # The function's hard-fail is deliberate (asserted above). The risk is at the call site: both
 # scripts run under `set -euo pipefail`, so a BARE call aborts everything after it — ponytail,
-# agent-sdk-dev, composio, security-sweep, the Playwright MCP, the gh allowlist — none of which
+# the official plugins, the gh allowlist — none of which
 # need the manifest. Reproduced 2026-09-17 with a failing curl: bare -> rc=1 and later steps
 # skipped; guarded -> rc=0 and later steps ran.
 for f in setup-dev.sh setup-simple.sh; do

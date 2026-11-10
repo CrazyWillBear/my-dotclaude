@@ -3,9 +3,8 @@
 # Non-developer setup — installs the full Claude Code kit into ~/.claude, tuned
 # for someone who does not write code: the global CLAUDE.md (plain-English), the
 # plugins our marketplace lists (context, personal-tools, infra, workflow,
-# swarm) plus ponytail, agent-sdk-dev, security-guidance and
-# security-sweep, the Playwright MCP
-# server, a gh (GitHub CLI) allowlist, and ponytail set to its gentler "lite"
+# swarm) plus ponytail, agent-sdk-dev, frontend-design and
+# security-guidance, a gh (GitHub CLI) allowlist, and ponytail set to its gentler "lite"
 # level. User scope — not tied to any one project. (Model is left at Claude
 # Code's default.)
 #
@@ -52,7 +51,7 @@ for arg in "$@"; do
     --no-color) : ;;  # already handled before sourcing (see top)
     -h|--help)
       printf 'setup-simple.sh — non-developer setup: the full Claude Code kit at ~/.claude with plain-English output.\n'
-      printf 'Writes ~/.claude/CLAUDE.md (plain), installs the plugins + Playwright MCP + gh allowlist, ponytail lite.\n'
+      printf 'Writes ~/.claude/CLAUDE.md (plain), installs the plugins + gh allowlist, ponytail lite.\n'
       printf 'Options: --force (overwrite an existing ~/.claude/CLAUDE.md), --no-color\n'
       exit 0 ;;
     *) tcr_warn "ignoring unknown option: $arg" ;;
@@ -74,10 +73,7 @@ tcr_set_nested_setting worktree.baseRef head   # worktree sandboxes branch off c
 tcr_add_our_marketplace         # register our marketplace (local checkout or repo)
 tcr_install_our_plugins || TCR_INSTALL_FAILED=1   # every plugin our marketplace lists; soft-fail like every sibling (see common.sh)
 tcr_install_ponytail
-tcr_install_agent_sdk_dev
-tcr_install_composio_plugins    # third-party: security-guidance
-tcr_install_security_sweep      # third-party: read-only security-scan skill
-tcr_install_playwright_mcp
+tcr_install_official_plugins
 tcr_setup_gh
 tcr_set_ponytail_level lite
 

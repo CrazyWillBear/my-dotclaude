@@ -14,17 +14,10 @@ OUR_MARKETPLACE="my-dotclaude"
 PONYTAIL_REPO="DietrichGebert/ponytail"
 PONYTAIL_PLUGIN="ponytail@ponytail"
 # Anthropic's official marketplace ships with Claude Code (usually already registered);
-# agent-sdk-dev scaffolds new Claude Agent SDK apps.
+# agent-sdk-dev scaffolds new Claude Agent SDK apps; frontend-design guides UI work;
+# security-guidance warns on risky edits and LLM-reviews each turn's diff and each commit.
 OFFICIAL_MARKETPLACE_REPO="anthropics/claude-plugins-official"
-AGENT_SDK_PLUGIN="agent-sdk-dev@claude-plugins-official"
-# Composio marketplace (third-party): security-guidance (advisory PreToolUse hook).
-COMPOSIO_MARKETPLACE_REPO="ComposioHQ/awesome-claude-plugins"
-SECURITY_GUIDANCE_PLUGIN="security-guidance@awesome-claude-plugins"
-# security-sweep (third-party, read-only scan skill): its repo is its own marketplace.
-SECURITY_SWEEP_REPO="Onome-AJ/security-sweep-plugin"
-SECURITY_SWEEP_PLUGIN="security-sweep@security-sweep-marketplace"
-# Playwright MCP server (browser automation), added at user scope via `claude mcp add`.
-PLAYWRIGHT_MCP_PKG="@playwright/mcp@latest"
+OFFICIAL_PLUGINS="agent-sdk-dev@claude-plugins-official frontend-design@claude-plugins-official security-guidance@claude-plugins-official"
 
 # Set to 1 when a plugin install genuinely fails, so the entry script can soften
 # its closing "Done" banner instead of claiming success over a failed install.
@@ -140,41 +133,14 @@ tcr_install_ponytail() {
   tcr_install_plugin "$PONYTAIL_PLUGIN"
 }
 
-# Installs agent-sdk-dev from Anthropic's official marketplace (Claude Agent SDK scaffolder).
-tcr_install_agent_sdk_dev() {
+# Installs our picks from Anthropic's official marketplace (see OFFICIAL_PLUGINS).
+tcr_install_official_plugins() {
+  local p
   tcr_add_marketplace "$OFFICIAL_MARKETPLACE_REPO"
-  tcr_install_plugin "$AGENT_SDK_PLUGIN"
+  for p in $OFFICIAL_PLUGINS; do tcr_install_plugin "$p"; done
 }
 
-# Installs the Composio marketplace plugin: security-guidance (advisory PreToolUse hook).
-tcr_install_composio_plugins() {
-  tcr_add_marketplace "$COMPOSIO_MARKETPLACE_REPO"
-  tcr_install_plugin "$SECURITY_GUIDANCE_PLUGIN"
-}
-
-# Installs security-sweep (read-only security-scan skill; its repo is its own marketplace).
-tcr_install_security_sweep() {
-  tcr_add_marketplace "$SECURITY_SWEEP_REPO"
-  tcr_install_plugin "$SECURITY_SWEEP_PLUGIN"
-}
-
-# --- MCP servers + GitHub CLI access -----------------------------------------
-
-# Adds the Playwright MCP server (browser automation) at user scope. Idempotent:
-# skips when already configured. No secret involved.
-tcr_install_playwright_mcp() {
-  tcr_step "Adding the Playwright MCP server (user scope)"
-  if claude mcp get playwright >/dev/null 2>&1; then
-    tcr_ok "playwright MCP already configured"
-    return 0
-  fi
-  if claude mcp add playwright -s user -- npx "$PLAYWRIGHT_MCP_PKG" --headless >/dev/null 2>&1; then
-    tcr_ok "added playwright MCP (headless)"
-  else
-    TCR_INSTALL_FAILED=1
-    tcr_warn "could not add the playwright MCP automatically — run: claude mcp add playwright -s user -- npx $PLAYWRIGHT_MCP_PKG --headless"
-  fi
-}
+# --- GitHub CLI access -------------------------------------------------------
 
 # GitHub access uses the gh CLI, not a GitHub MCP server: on a machine with gh,
 # gh + Bash already cover the whole GitHub API, so an MCP would only add a managed

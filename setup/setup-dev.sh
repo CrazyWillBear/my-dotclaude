@@ -3,8 +3,8 @@
 # Developer setup — installs the full user-wide Claude Code kit into ~/.claude:
 # the global CLAUDE.md (technical), model=opus, a default context status line,
 # every plugin our marketplace lists (context, personal-tools, infra, workflow,
-# swarm) plus ponytail, agent-sdk-dev, security-guidance and
-# security-sweep, the Playwright MCP server, and a
+# swarm) plus ponytail, agent-sdk-dev, frontend-design and
+# security-guidance, and a
 # gh (GitHub CLI) allowlist (read-only reads + issue-write for the dev loop).
 # User scope — not tied to any one project.
 #
@@ -51,7 +51,7 @@ for arg in "$@"; do
     --no-color) : ;;  # already handled before sourcing (see top)
     -h|--help)
       printf 'setup-dev.sh — install the full user-wide Claude Code kit (user scope).\n'
-      printf 'Writes ~/.claude/CLAUDE.md (technical), sets model=opus, installs the status line + plugins, the Playwright MCP, and a gh allowlist.\n'
+      printf 'Writes ~/.claude/CLAUDE.md (technical), sets model=opus, installs the status line + plugins and a gh allowlist.\n'
       printf 'Options: --force (overwrite an existing ~/.claude/CLAUDE.md), --no-color\n'
       exit 0 ;;
     *) tcr_warn "ignoring unknown option: $arg" ;;
@@ -76,10 +76,7 @@ tcr_install_ctags
 tcr_add_our_marketplace         # register our marketplace (local checkout or repo)
 tcr_install_our_plugins || TCR_INSTALL_FAILED=1   # every plugin our marketplace lists; soft-fail like every sibling (see common.sh)
 tcr_install_ponytail
-tcr_install_agent_sdk_dev
-tcr_install_composio_plugins    # third-party: security-guidance
-tcr_install_security_sweep      # third-party: read-only security-scan skill
-tcr_install_playwright_mcp
+tcr_install_official_plugins
 tcr_setup_gh
 
 if [ "${TCR_INSTALL_FAILED:-0}" = "1" ]; then
@@ -88,5 +85,5 @@ fi
 
 printf '\n%sDone.%s Next:\n' "${_C_BOLD:-}" "${_C_OFF:-}"
 printf '  1. Restart Claude Code so it loads the global CLAUDE.md and plugins.\n'
-printf '  2. Run /plugin to confirm context, personal-tools, infra, workflow, swarm, ponytail, agent-sdk-dev, security-guidance, and security-sweep are enabled.\n'
-printf '  3. Run /mcp to confirm the Playwright server, and install gh (https://cli.github.com) + run gh auth login for GitHub.\n'
+printf '  2. Run /plugin to confirm context, personal-tools, infra, workflow, swarm, ponytail, agent-sdk-dev, frontend-design, and security-guidance are enabled.\n'
+printf '  3. Install gh (https://cli.github.com) + run gh auth login for GitHub.\n'
