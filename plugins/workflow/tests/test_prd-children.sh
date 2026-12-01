@@ -117,7 +117,7 @@ out="$(run_children 2)"
 assert_equals "unlabeled child renders a '-' placeholder" "$out" "7 open -"
 
 # ---------------------------------------------------------------------------
-echo "test: a repo-qualified trailer (Part of owner/repo#N, as /to-issues writes) is a child"
+echo "test: a repo-qualified trailer (Part of owner/repo#N) is a child"
 set_list 4 '[{"number":30,"state":"open","labels":[]},{"number":31,"state":"open","labels":[]}]'
 set_body 30 '{"body":"Part of Acme/acme-core#4\n"}'
 set_body 31 '{"body":"Part of Acme/acme-core#40\n"}'

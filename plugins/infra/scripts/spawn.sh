@@ -619,7 +619,7 @@ bash -c '
     (cd "$worktree" && "${worker[@]}") >"$rundir/events.jsonl" 2>"$rundir/stderr.log" </dev/null
     rc=$?
     for name in "${env_names[@]}"; do unset "$name"; done
-    # A claude worker has no -o: its report is the stream'\''s last result event.
+    # A claude worker has no -o: its report is the stream'\''s last structured_output.
     bash "$report" "$rundir"
     # Anything the worker may have left at the reviewer path is gone before the reviewer
     # writes: with a non-default CODEX_RUN_ROOT the run dir can land somewhere the worker

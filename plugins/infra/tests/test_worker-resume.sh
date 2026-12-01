@@ -50,6 +50,7 @@ case " $* " in *" --resume "*)
     printf '%s\n' "${CLAUDE_CONFIG_DIR:-}" >"${STUB_WORKER_CFG:-/dev/null}"
     cat "${STUB_PIDFILE:-/dev/null}" >"${STUB_WORKER_PID:-/dev/null}" 2>/dev/null
     printf '{"type":"system","subtype":"init","session_id":"sess-95"}\n'
+    [ -n "${STUB_RESUME_NO_REPORT:-}" ] && { printf '{"type":"result","result":"plain text"}\n'; exit 0; }
     printf '{"type":"result","is_error":false,"structured_output":{"issue":95,"status":"built","round":0,"head":"%s","review":"","note":""}}\n' "$(git rev-parse HEAD)"
     exit 0 ;;
 esac
@@ -398,6 +399,9 @@ assert_contains "and renders the resumed turn's report" "$OUT" "issue 95 built h
 assert_equals "in the implementer box" "$(cat "$WORK/w-cfg" 2>/dev/null)" "$WORK/boxes/implementer"
 assert_contains "the pid file named a live process while the worker ran" "$(cat "$WORK/w-pid" 2>/dev/null)" "$(printf '%s' "$(cat "$CODEX_ROOT/r1/issue-95/pid")")"
 assert_contains "the new report replaced the escalation" "$(cat "$CODEX_ROOT/r1/issue-95/last-message.txt")" '"status":"built"'
+mkclaude 95
+STUB_RESUME_NO_REPORT=1 run r1 95 complex "$REPO" --answer "use the adapter"
+if [ -e "$CODEX_ROOT/r1/issue-95/last-message.txt" ]; then no "a resumed turn with no report reused the previous turn's"; else ok "a resumed turn with no report never reuses the previous turn's"; fi
 unset CLAUDE_BOX_ROOT
 
 echo "test: usage errors fail immediately and loudly"
