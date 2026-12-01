@@ -65,7 +65,7 @@ bash "$CMD" sonnet high /wt '{}' -- "" >/dev/null 2>&1; assert_equals "empty pro
 bash "$CMD" sonnet high /wt "" -- p >/dev/null 2>&1; assert_equals "no schema exits 1" "$?" "1"
 bash "$CMD" sonnet high /wt '{}' --bogus -- p >/dev/null 2>&1; assert_equals "unknown flag exits 1" "$?" "1"
 
-echo "test: claude-report.sh writes the LAST result's structured_output"
+echo "test: claude-report.sh writes the last structured_output of the turn"
 R="$WORK/run"; mkdir -p "$R"
 printf '%s\n' '{"type":"system","subtype":"init","session_id":"s"}' 'not json' \
     '{"type":"result","structured_output":{"status":"escalate"}}' \
@@ -80,9 +80,15 @@ printf '%s\n' '{"type":"result","is_error":true}' >"$R/events.jsonl"
 bash "$REPORT" "$R"
 if [ -e "$R/last-message.txt" ]; then no "a result with no report invented one"; else ok "no structured_output, no file"; fi
 rm -f "$R/last-message.txt"
-printf '%s\n' '{"type":"result","structured_output":{"status":"escalate"}}' '{"type":"result","is_error":true}' >"$R/events.jsonl"
+printf '%s\n' '{"type":"result","structured_output":{"status":"fixed"}}' '{"type":"result","result":"already reported"}' >"$R/events.jsonl"
 bash "$REPORT" "$R"
-if [ -e "$R/last-message.txt" ]; then no "a resumed turn with no report took the previous turn's"; else ok "the previous turn's report is never reused"; fi
+assert_equals "a report followed by a plain-text result in the same turn is kept" "$(cat "$R/last-message.txt" 2>/dev/null)" '{"status":"fixed"}'
+rm -f "$R/last-message.txt"
+printf '%s\n' '{"type":"result","structured_output":{"status":"built"}}' >"$R/events.jsonl"
+off="$(wc -c <"$R/events.jsonl")"
+printf '%s\n' '{"type":"result","result":"no report"}' >>"$R/events.jsonl"
+bash "$REPORT" "$R" "$off"
+if [ -e "$R/last-message.txt" ]; then no "a resumed turn took a report from before its offset"; else ok "reports before the turn's offset are ignored"; fi
 bash "$REPORT" "$WORK/nowhere"; assert_equals "a missing run dir exits 0" "$?" "0"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

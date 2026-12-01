@@ -16,7 +16,8 @@
 #
 # launch.sh filters from there: open + ready-for-agent + not hitl/prd.
 #
-# A "genuine" child carries a real `Part of #N` trailer on its own line.  GitHub's
+# A "genuine" child carries a real `Part of #N` (or `Part of owner/repo#N`) trailer
+# on its own line.  GitHub's
 # --search is tokenized full-text, so it also returns prefix collisions (a slice
 # of #10 when you searched #1) and bodies that merely *quote* the convention in
 # prose.  Both are dropped by re-reading each candidate's body.  When the search
@@ -82,8 +83,11 @@ def get_body(issue_number):
 
 # A real trailer sits on its own line.  Anchoring to the line also rules out the
 # prefix collisions --search hands back (#10 / #100 when you asked for #1).
+# Slices sometimes carry the repo-qualified form (`Part of owner/repo#N`), so an optional
+# owner/repo is allowed before the `#`.
+# ponytail: any owner/repo matches; check it against this repo if cross-repo PRDs appear.
 exact_pattern = re.compile(
-    r"(?m)^[Pp]art\s+of\s+#" + re.escape(prd_number) + r"\s*$"
+    r"(?m)^[Pp]art\s+of\s+(?:[\w.-]+/[\w.-]+)?#" + re.escape(prd_number) + r"\s*$"
 )
 
 out = gh(

@@ -6,8 +6,8 @@ from the **my-dotclaude** repo. Both paths install the same full kit **user-wide
 in plain language as you go:
 
 - **Developer setup** — global technical `CLAUDE.md`, the context + personal-tools + infra +
-  workflow + swarm plugins plus ponytail, agent-sdk-dev, security-guidance and security-sweep,
-  the Playwright MCP, a `gh` allowlist (read-only reads + issue-write), and `model=opus`.
+  workflow + swarm plugins plus ponytail, agent-sdk-dev, frontend-design and
+  security-guidance, a `gh` allowlist (read-only reads + issue-write), and `model=opus`.
 - **Non-developer setup** — the same kit, but with a plain-English global `CLAUDE.md`,
   ponytail set to `lite`, and the model left at Claude Code's default.
 
@@ -79,19 +79,13 @@ Linux / WSL only (on Windows, run under WSL). Not macOS: its Claude Code credent
    claude plugin install ponytail@ponytail
    claude plugin marketplace add anthropics/claude-plugins-official
    claude plugin install agent-sdk-dev@claude-plugins-official
-   claude plugin marketplace add ComposioHQ/awesome-claude-plugins
-   claude plugin install security-guidance@awesome-claude-plugins
-   claude plugin marketplace add Onome-AJ/security-sweep-plugin
-   claude plugin install security-sweep@security-sweep-marketplace
+   claude plugin install frontend-design@claude-plugins-official
+   claude plugin install security-guidance@claude-plugins-official
    ```
    If the `claude` CLI is unavailable, enable the plugins by editing
    `~/.claude/settings.json`: add the marketplaces under `extraKnownMarketplaces` and set
    each plugin to `true` under `enabledPlugins`.
-4. Add the Playwright MCP server at user scope:
-   ```bash
-   claude mcp add playwright -s user -- npx @playwright/mcp@latest
-   ```
-5. For GitHub, allowlist the common read-only `gh` commands under `permissions.allow` in
+4. For GitHub, allowlist the common read-only `gh` commands under `permissions.allow` in
    `~/.claude/settings.json` (e.g. `Bash(gh pr view:*)`, `Bash(gh issue view:*)`,
    `Bash(gh repo view:*)`, `Bash(gh run view:*)`) **plus** the four issue-write commands the
    dev loop needs (`Bash(gh issue create:*)`, `Bash(gh issue edit:*)`,
@@ -124,8 +118,8 @@ Linux / WSL only (on Windows, run under WSL). Not macOS: its Claude Code credent
    `~/.claude/CLAUDE.md` already exists, back it up and *add on* — offer the user append vs.
    merge and resolve any conflict in conversation, never a silent replace. Leave the model
    at Claude Code's default (don't set `model=opus`).
-2. Install the same plugins and the Playwright MCP as the developer fallback above (steps
-   3–4), and set up the `gh` allowlist (step 5).
+2. Install the same plugins as the developer fallback above (step 3), and set up the `gh`
+   allowlist (step 4).
 3. Make ponytail a little gentler: set its default level to `lite` by writing
    `{"defaultMode":"lite"}` (merging if the file exists) into
    `~/.config/ponytail/config.json` (on Windows: `%APPDATA%\ponytail\config.json`; if

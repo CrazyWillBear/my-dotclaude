@@ -33,7 +33,7 @@ Open Claude Code and paste one of these:
 
 > Set up Claude Code with my full kit. Read
 > https://github.com/CrazyWillBear/my-dotclaude/blob/main/AGENT_SETUP.md and follow
-> the **developer** steps: install the plugins, the Playwright MCP, and the `gh` allowlist,
+> the **developer** steps: install the plugins and the `gh` allowlist,
 > and write the global CLAUDE.md.
 
 ### Option B — run a script
@@ -88,13 +88,12 @@ Then **restart Claude Code** so it loads the plugins.
 - **[agent-sdk-dev](https://github.com/anthropics/claude-plugins-official)** — Anthropic's
   official plugin for scaffolding Claude Agent SDK apps (`/new-sdk-app`); installed
   alongside the above.
-- **[security-guidance](https://github.com/ComposioHQ/awesome-claude-plugins/tree/master/security-guidance)**
-  — third-party plugin from Composio's marketplace: adds an advisory hook that flags
-  problematic code patterns before writes. The hook blocks the first such edit per session
-  so it gets a second look; set `ENABLE_SECURITY_REMINDER=0` to silence it.
-- **[security-sweep](https://github.com/Onome-AJ/security-sweep-plugin)** — third-party,
-  read-only security-scan skill: greps the project for secrets, injection, auth/config
-  issues, and weak deps against OWASP / LLM / Mobile top-ten patterns.
+- **[frontend-design](https://github.com/anthropics/claude-plugins-official)** — Anthropic's
+  official skill for distinctive, non-templated UI design; installed alongside the above.
+- **[security-guidance](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/security-guidance)**
+  — Anthropic's official plugin: regex warnings on risky edits, an Opus review of each turn's
+  diff, and an agentic reviewer on `git commit`/`push`. The LLM reviews cost tokens; set
+  `ENABLE_CODE_SECURITY_REVIEW=0` to keep only the free pattern warnings.
 - **Setup scripts** (`setup/`) — two user-wide installers: `setup-dev` (developer) and
   `setup-simple` (non-developer). Both install the same kit into `~/.claude`.
 
@@ -173,7 +172,7 @@ Per-command details are in
 The full picture behind [Quickstart](#quickstart): what the audiences differ on, what the
 installers touch, and the single-plugin path.
 
-The two setups install the same plugins, the Playwright MCP, and a `gh` allowlist; they
+The two setups install the same plugins and a `gh` allowlist; they
 differ only in audience:
 
 | | Developer (`setup-dev`) | Non-developer (`setup-simple`) |
@@ -202,8 +201,7 @@ slash-command kit.)
 
 ### What gets installed
 
-Beyond the plugins, both setups add the **Playwright MCP** server and a **`gh` (GitHub
-CLI) allowlist**; the developer setup also installs **universal-ctags** (idempotent —
+Beyond the plugins, both setups add a **`gh` (GitHub CLI) allowlist**; the developer setup also installs **universal-ctags** (idempotent —
 skipped if `ctags` is already on PATH).
 
 **For GitHub I use `gh`, not a GitHub MCP server** — on a machine with `gh`, the CLI plus
@@ -214,7 +212,7 @@ needs — `gh issue create`, `gh issue edit`, `gh issue comment`, `gh issue clos
 `gh label create` — so `/to-prd`, `/to-issues`, and `/orchestrate` can file and update
 issues without prompting. It deliberately **excludes `gh api`** (which can POST/DELETE any
 endpoint) and **`gh pr merge`** (merges stay a human decision). The setup warns if `gh`
-isn't installed or logged in. Playwright stays an MCP because it has no CLI equivalent.
+isn't installed or logged in.
 
 ## Reference
 
@@ -242,8 +240,7 @@ Each plugin's own `README.md` carries its full file tree and per-piece reference
 
 `bash` and `python3` (the watchdog uses python3 to parse the transcript; if it's missing
 the hook fails open — it does nothing rather than blocking). The setup scripts also need
-the `claude` CLI and use `curl`. Ponytail and the Playwright MCP both need
-Node ≥ 18 (Playwright runs via `npx`). The issue loop (`/to-prd`, `/to-issues`,
+the `claude` CLI and use `curl`. Ponytail needs Node ≥ 18. The issue loop (`/to-prd`, `/to-issues`,
 `/orchestrate`) needs the [`gh` CLI](https://cli.github.com) installed and
 `gh auth login`'d; the setup just warns if it's absent. The shipped model roster builds
 trivial and standard issues on the `codex` CLI first (6-luna, then haiku); without

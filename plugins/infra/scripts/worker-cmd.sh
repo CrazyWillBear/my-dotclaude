@@ -22,7 +22,7 @@
 #   -p ... --output-format stream-json --verbose
 #                       one-shot; one JSON event per line into events.jsonl. The first
 #                       `system/init` event carries the session_id a resume needs; the
-#                       final `result` event carries the `structured_output` report.
+#                       last `result` with a `structured_output` carries the report.
 #   --json-schema       forces the final answer into the status schema — the role
 #                       codex's --output-schema plays.
 #   --permission-mode bypassPermissions
