@@ -253,6 +253,8 @@ rm -f "$RUNDIR/last-message.txt" "$RUNDIR/exit" "$RUNDIR/stderr.log" "$RUNDIR/re
       "$RUNDIR/review.txt" "$RUNDIR/review-stderr.log"
 # This script IS the worker for the length of the turn: a live pid with no exit reads busy.
 printf '%s\n' "$$" >"$RUNDIR/pid"
+# Where this turn's events start: claude-report.sh reads only past it.
+TURN_OFFSET="$(wc -c <"$RUNDIR/events.jsonl" | tr -d ' ')"
 
 
 # Foreground, unlike spawn.sh. An escalation is inherently synchronous — the orchestrator
@@ -264,8 +266,8 @@ printf '%s\n' "$$" >"$RUNDIR/pid"
     cd "$WORKTREE" && "${CMD[@]}"
 ) >>"$RUNDIR/events.jsonl" 2>>"$RUNDIR/stderr.log" </dev/null
 CODE=$?
-# A claude worker has no -o: its report is the stream's last result event.
-bash "$INFRA/claude-report.sh" "$RUNDIR"
+# A claude worker has no -o: its report is this turn's last structured_output.
+bash "$INFRA/claude-report.sh" "$RUNDIR" "$TURN_OFFSET"
 # Anything the worker just resumed may have left at review-checkout/review-scratch is gone
 # BEFORE the clone below trusts either path (#99) — same placement and reasoning as
 # spawn.sh's wrapper: a worker able to reach the run dir (a non-default CODEX_RUN_ROOT) and
