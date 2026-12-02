@@ -47,15 +47,19 @@ shared() {
     return 1
 }
 
+# One grep pass over every environ (-z: one NUL-separated variable per record), not a fork per
+# process: escalate.sh calls --list on every check of a running worker.
 matches() {
     local env pid
-    for env in /proc/[0-9]*/environ; do
+    if [ "${TAG%/}" != "$TAG" ]; then
+        grep -lsaz -E "^ORCH_WORKER=${TAG//./\\.}" /proc/[0-9]*/environ
+    else
+        grep -lsazxF "ORCH_WORKER=$TAG" /proc/[0-9]*/environ
+    fi | while read -r env; do
         pid="${env#/proc/}"; pid="${pid%/environ}"
         case "$PROTECT" in *" $pid "*) continue ;; esac
         shared "$pid" && continue
-        tr '\0' '\n' <"$env" 2>/dev/null | awk -v t="ORCH_WORKER=$TAG" '
-            { if (substr(t, length(t)) == "/" ? index($0, t) == 1 : $0 == t) f = 1 }
-            END { exit !f }' && echo "$pid"
+        echo "$pid"
     done
 }
 
