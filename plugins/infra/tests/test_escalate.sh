@@ -552,8 +552,28 @@ sleep 2
 run r1 12 standard "$REPO" --base base --attempt 1
 assert_contains "a tagged shared daemon (sccache) busy for other workers does not hold off the stall" "$OUT" "stall"
 kill "$SHARED" 2>/dev/null; wait "$SHARED" 2>/dev/null
-unset ESCALATE_SAMPLE_SECONDS
+echo "test: a cpu-ticks file in the older format holds the stall off for one call, then judges normally"
+printf '9817 1796166202\n9889 1796166357\n' >"$RUNDIR/cpu-ticks"
+run r1 12 standard "$REPO" --base base --attempt 1
+assert_empty "no comparable sample yet: not a stall" "$OUT"
+sleep 2
+run r1 12 standard "$REPO" --base base --attempt 1
+assert_contains "the next call has a reference: the idle worker stalls" "$OUT" "stall"
 kill "$IDLE" "$OTHER" 2>/dev/null; wait "$IDLE" "$OTHER" 2>/dev/null
+
+echo "test: a tagged detached process exiting between samples does not hide the worker's own CPU"
+bash -c "$SPIN" & ROOT=$!
+ORCH_WORKER=r1/12 setsid bash -c "$SPIN" >/dev/null 2>&1 & DETACHED=$!
+mkrun "" "" "$ROOT"
+age_file "$RUNDIR/events.jsonl" 30
+sleep 3                                             # the detached spinner banks more CPU than the next 2s add
+run r1 12 standard "$REPO" --base base --dry-run
+kill "$DETACHED" 2>/dev/null; wait "$DETACHED" 2>/dev/null
+sleep 2
+run r1 12 standard "$REPO" --base base --attempt 1
+assert_empty "its lifetime CPU drops out, it is not subtracted: the spinning worker is busy" "$OUT"
+kill "$ROOT" 2>/dev/null; wait "$ROOT" 2>/dev/null
+unset ESCALATE_SAMPLE_SECONDS
 
 echo "test: stall — alive, unfinished, event log untouched for the window"
 sleep 120 & SLEEPER=$!
