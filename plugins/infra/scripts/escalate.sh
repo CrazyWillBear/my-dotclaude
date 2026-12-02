@@ -196,7 +196,7 @@ THREAD="$(cd "$WORKTREE" && gh issue view "$ISSUE" --json comments 2>/dev/null <
 COMMITS="$(git -C "$WORKTREE" log --oneline "$BASE..HEAD" 2>/dev/null)" || COMMITS=""
 
 export ESC_RUNDIR="$RUNDIR" ESC_THREAD="$THREAD" ESC_ATTEMPT="$ATTEMPT" ESC_COMMITS="$COMMITS" ESC_DRY="$DRY" \
-       ESC_INFRA="$INFRA" ESC_AT_TOP="$AT_TOP" ESC_TAG="ORCH_WORKER=$RUNID/$ISSUE" \
+       ESC_INFRA="$INFRA" ESC_AT_TOP="$AT_TOP" ESC_TAG="$RUNID/$ISSUE" \
        ESC_SESSIONS="${CODEX_SESSIONS_ROOT:-${HOME:-/nonexistent}/.codex/sessions}" \
        ESC_STALL="${ESCALATE_STALL_MINUTES:-20}" \
        ESC_REVIEW="${ESCALATE_REVIEW_MINUTES:-45}" \
@@ -446,9 +446,15 @@ elif reason is None and (running or status == "escalate"):
 def tree_ticks(root):
     """CPU ticks (user+system, reaped children included) of `root` and everything under it,
     plus every process tagged with this worker's ORCH_WORKER (spawn.sh) and its descendants:
-    a suite started with `setsid nohup` leaves the tree but keeps the tag."""
-    tag = os.environ["ESC_TAG"].encode()
-    ppid, ticks, tagged = {}, {}, []
+    a suite started with `setsid nohup` leaves the tree but keeps the tag. reap.sh --list owns
+    which tagged processes are the worker's (it leaves out shared daemons like sccache)."""
+    try:
+        out = subprocess.run(["bash", os.path.join(os.environ["ESC_INFRA"], "reap.sh"), "--list",
+                              os.environ["ESC_TAG"]], capture_output=True, text=True, timeout=30).stdout
+        tagged = [int(x) for x in out.split()]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        tagged = []
+    ppid, ticks = {}, {}
     for d in glob.glob("/proc/[0-9]*"):
         try:
             with open(d + "/stat") as fh:
@@ -456,9 +462,6 @@ def tree_ticks(root):
             rest = f[f.rindex(")") + 2:].split()
             n = int(d.rsplit("/", 1)[1])
             ppid[n], ticks[n] = int(rest[1]), sum(int(x) for x in rest[11:15])
-            with open(d + "/environ", "rb") as fh:
-                if tag in fh.read().split(b"\0"):
-                    tagged.append(n)
         except (OSError, ValueError):
             continue
     seen, todo = set(), [root] + tagged

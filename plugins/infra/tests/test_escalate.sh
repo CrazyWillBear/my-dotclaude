@@ -525,8 +525,10 @@ kill "$BUSY" 2>/dev/null; wait "$BUSY" 2>/dev/null
 
 echo "test: a suite the worker detached (setsid nohup) still counts as busy — found by its ORCH_WORKER tag"
 sleep 120 & IDLE=$!
-ORCH_WORKER=r1/12 setsid bash -c 'while :; do :; done' >/dev/null 2>&1 & DETACHED=$!
-ORCH_WORKER=r1/120 setsid bash -c 'while :; do :; done' >/dev/null 2>&1 & OTHER=$!
+# Bounded loops: setsid puts them out of reach of Ctrl-C and any trap, so they must end themselves.
+SPIN='while [ $SECONDS -lt 60 ]; do :; done'
+ORCH_WORKER=r1/12 setsid bash -c "$SPIN" >/dev/null 2>&1 & DETACHED=$!
+ORCH_WORKER=r1/120 setsid bash -c "$SPIN" >/dev/null 2>&1 & OTHER=$!
 mkrun "" "" "$IDLE"
 age_file "$RUNDIR/events.jsonl" 30
 export ESCALATE_SAMPLE_SECONDS=1
@@ -540,6 +542,16 @@ run r1 12 standard "$REPO" --base base --dry-run
 sleep 2
 run r1 12 standard "$REPO" --base base --attempt 1
 assert_contains "another issue's tagged process (r1/120) does not hold off the stall" "$OUT" "stall"
+# A shared daemon the worker started (sccache) carries its tag but serves every worker: reap.sh
+# leaves it out, so its CPU must not hold off this worker's stall either.
+mkdir -p "$WORK/shared"; ln -sf "$(command -v bash)" "$WORK/shared/sccache"
+ORCH_WORKER=r1/12 setsid "$WORK/shared/sccache" -c "$SPIN" >/dev/null 2>&1 & SHARED=$!
+rm -f "$RUNDIR/cpu-ticks"
+run r1 12 standard "$REPO" --base base --dry-run
+sleep 2
+run r1 12 standard "$REPO" --base base --attempt 1
+assert_contains "a tagged shared daemon (sccache) busy for other workers does not hold off the stall" "$OUT" "stall"
+kill "$SHARED" 2>/dev/null; wait "$SHARED" 2>/dev/null
 unset ESCALATE_SAMPLE_SECONDS
 kill "$IDLE" "$OTHER" 2>/dev/null; wait "$IDLE" "$OTHER" 2>/dev/null
 

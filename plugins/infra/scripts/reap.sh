@@ -5,6 +5,7 @@
 # Usage:
 #   bash reap.sh <runid>/<issue>    # that issue's processes (exact tag)
 #   bash reap.sh <runid>/           # every worker process of the run
+#   bash reap.sh --list <tag>       # print the matching pids, one per line; kill nothing
 #
 # spawn.sh exports ORCH_WORKER=<runid>/<issue> into the worker's environment, and children
 # inherit it — through setsid, nohup and a daemonizing double fork too. A backgrounded build
@@ -19,13 +20,14 @@
 set -uo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
-USAGE="usage: reap.sh <runid>/<issue> | <runid>/"
+USAGE="usage: reap.sh [--list] <runid>/<issue> | <runid>/"
 
+LIST=""; [ "${1:-}" = "--list" ] && { LIST=1; shift; }
 [ $# -eq 1 ] || die "$USAGE"
 TAG="$1"
 case "$TAG" in */*) ;; *) die "$USAGE" ;; esac
 case "$TAG" in *[!A-Za-z0-9._/-]*|/*) die "tag may only contain [A-Za-z0-9._/-], got '$TAG'" ;; esac
-[ -d /proc/self ] || { echo "reaped 0 process(es) (no /proc here)"; exit 0; }
+[ -d /proc/self ] || { [ -n "$LIST" ] || echo "reaped 0 process(es) (no /proc here)"; exit 0; }
 
 PROTECT=" $$ "
 p=$$
@@ -58,6 +60,7 @@ matches() {
 }
 
 PIDS="$(matches)"
+[ -z "$LIST" ] || { [ -z "$PIDS" ] || echo "$PIDS"; exit 0; }
 N=0
 for pid in $PIDS; do kill -TERM "$pid" 2>/dev/null && N=$((N + 1)); done
 if [ "$N" -gt 0 ]; then
