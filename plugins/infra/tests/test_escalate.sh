@@ -523,6 +523,26 @@ assert_empty "and the real call judges against the same earlier sample: not a st
 unset ESCALATE_SAMPLE_SECONDS
 kill "$BUSY" 2>/dev/null; wait "$BUSY" 2>/dev/null
 
+echo "test: a suite the worker detached (setsid nohup) still counts as busy — found by its ORCH_WORKER tag"
+sleep 120 & IDLE=$!
+ORCH_WORKER=r1/12 setsid bash -c 'while :; do :; done' >/dev/null 2>&1 & DETACHED=$!
+ORCH_WORKER=r1/120 setsid bash -c 'while :; do :; done' >/dev/null 2>&1 & OTHER=$!
+mkrun "" "" "$IDLE"
+age_file "$RUNDIR/events.jsonl" 30
+export ESCALATE_SAMPLE_SECONDS=1
+run r1 12 standard "$REPO" --base base --dry-run
+sleep 2
+run r1 12 standard "$REPO" --base base
+assert_empty "idle worker pid, but its tagged detached suite is burning CPU: not a stall" "$OUT"
+kill "$DETACHED" 2>/dev/null; wait "$DETACHED" 2>/dev/null
+rm -f "$RUNDIR/cpu-ticks"
+run r1 12 standard "$REPO" --base base --dry-run
+sleep 2
+run r1 12 standard "$REPO" --base base --attempt 1
+assert_contains "another issue's tagged process (r1/120) does not hold off the stall" "$OUT" "stall"
+unset ESCALATE_SAMPLE_SECONDS
+kill "$IDLE" "$OTHER" 2>/dev/null; wait "$IDLE" "$OTHER" 2>/dev/null
+
 echo "test: stall — alive, unfinished, event log untouched for the window"
 sleep 120 & SLEEPER=$!
 mkrun "" "" "$SLEEPER"

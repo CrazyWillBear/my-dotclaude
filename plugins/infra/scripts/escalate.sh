@@ -92,7 +92,8 @@
 #                  process has exited and the sibling reviewer is running — the log is
 #                  frozen then by design, and `exit` lands only after the review.
 #                  NOR while the worker's process tree is busy: a long test run is one tool
-#                  call and writes no events. "Busy" = it used >= ESCALATE_ACTIVE_TICKS
+#                  call and writes no events — counted by the ORCH_WORKER tag too, since a
+#                  `setsid nohup` suite leaves the tree. "Busy" = it used >= ESCALATE_ACTIVE_TICKS
 #                  (100 = 1 CPU-second) since an earlier sample (`cpu-ticks`, taken by dry runs too).
 #
 # WHERE OCCUPANCY COMES FROM. A CLAUDE worker's stream carries `message.usage` on every
@@ -195,7 +196,7 @@ THREAD="$(cd "$WORKTREE" && gh issue view "$ISSUE" --json comments 2>/dev/null <
 COMMITS="$(git -C "$WORKTREE" log --oneline "$BASE..HEAD" 2>/dev/null)" || COMMITS=""
 
 export ESC_RUNDIR="$RUNDIR" ESC_THREAD="$THREAD" ESC_ATTEMPT="$ATTEMPT" ESC_COMMITS="$COMMITS" ESC_DRY="$DRY" \
-       ESC_INFRA="$INFRA" ESC_AT_TOP="$AT_TOP" \
+       ESC_INFRA="$INFRA" ESC_AT_TOP="$AT_TOP" ESC_TAG="ORCH_WORKER=$RUNID/$ISSUE" \
        ESC_SESSIONS="${CODEX_SESSIONS_ROOT:-${HOME:-/nonexistent}/.codex/sessions}" \
        ESC_STALL="${ESCALATE_STALL_MINUTES:-20}" \
        ESC_REVIEW="${ESCALATE_REVIEW_MINUTES:-45}" \
@@ -443,8 +444,11 @@ elif reason is None and (running or status == "escalate"):
 
 # --- stall: alive, not finished, event log untouched ------------------------------------
 def tree_ticks(root):
-    """CPU ticks (user+system, reaped children included) of `root` and everything under it."""
-    ppid, ticks = {}, {}
+    """CPU ticks (user+system, reaped children included) of `root` and everything under it,
+    plus every process tagged with this worker's ORCH_WORKER (spawn.sh) and its descendants:
+    a suite started with `setsid nohup` leaves the tree but keeps the tag."""
+    tag = os.environ["ESC_TAG"].encode()
+    ppid, ticks, tagged = {}, {}, []
     for d in glob.glob("/proc/[0-9]*"):
         try:
             with open(d + "/stat") as fh:
@@ -452,9 +456,12 @@ def tree_ticks(root):
             rest = f[f.rindex(")") + 2:].split()
             n = int(d.rsplit("/", 1)[1])
             ppid[n], ticks[n] = int(rest[1]), sum(int(x) for x in rest[11:15])
+            with open(d + "/environ", "rb") as fh:
+                if tag in fh.read().split(b"\0"):
+                    tagged.append(n)
         except (OSError, ValueError):
             continue
-    seen, todo = set(), [root]
+    seen, todo = set(), [root] + tagged
     while todo:
         n = todo.pop()
         if n in seen:
