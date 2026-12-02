@@ -92,7 +92,8 @@
 #                  process has exited and the sibling reviewer is running — the log is
 #                  frozen then by design, and `exit` lands only after the review.
 #                  NOR while the worker's process tree is busy: a long test run is one tool
-#                  call and writes no events. "Busy" = it used >= ESCALATE_ACTIVE_TICKS
+#                  call and writes no events — counted by the ORCH_WORKER tag too, since a
+#                  `setsid nohup` suite leaves the tree. "Busy" = it used >= ESCALATE_ACTIVE_TICKS
 #                  (100 = 1 CPU-second) since an earlier sample (`cpu-ticks`, taken by dry runs too).
 #
 # WHERE OCCUPANCY COMES FROM. A CLAUDE worker's stream carries `message.usage` on every
@@ -195,7 +196,7 @@ THREAD="$(cd "$WORKTREE" && gh issue view "$ISSUE" --json comments 2>/dev/null <
 COMMITS="$(git -C "$WORKTREE" log --oneline "$BASE..HEAD" 2>/dev/null)" || COMMITS=""
 
 export ESC_RUNDIR="$RUNDIR" ESC_THREAD="$THREAD" ESC_ATTEMPT="$ATTEMPT" ESC_COMMITS="$COMMITS" ESC_DRY="$DRY" \
-       ESC_INFRA="$INFRA" ESC_AT_TOP="$AT_TOP" \
+       ESC_INFRA="$INFRA" ESC_AT_TOP="$AT_TOP" ESC_TAG="$RUNID/$ISSUE" \
        ESC_SESSIONS="${CODEX_SESSIONS_ROOT:-${HOME:-/nonexistent}/.codex/sessions}" \
        ESC_STALL="${ESCALATE_STALL_MINUTES:-20}" \
        ESC_REVIEW="${ESCALATE_REVIEW_MINUTES:-45}" \
@@ -443,7 +444,17 @@ elif reason is None and (running or status == "escalate"):
 
 # --- stall: alive, not finished, event log untouched ------------------------------------
 def tree_ticks(root):
-    """CPU ticks (user+system, reaped children included) of `root` and everything under it."""
+    """CPU ticks (user+system, reaped children included) per process, keyed "pid:starttime", of
+    `root` and everything under it, plus every process tagged with this worker's ORCH_WORKER
+    (spawn.sh) and its descendants: a suite started with `setsid nohup` leaves the tree but keeps
+    the tag. reap.sh --list owns which tagged processes are the worker's (it leaves out shared
+    daemons like sccache)."""
+    try:
+        out = subprocess.run(["bash", os.path.join(os.environ["ESC_INFRA"], "reap.sh"), "--list",
+                              os.environ["ESC_TAG"]], capture_output=True, text=True, timeout=30).stdout
+        tagged = [int(x) for x in out.split()]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        tagged = []
     ppid, ticks = {}, {}
     for d in glob.glob("/proc/[0-9]*"):
         try:
@@ -451,46 +462,52 @@ def tree_ticks(root):
                 f = fh.read()
             rest = f[f.rindex(")") + 2:].split()
             n = int(d.rsplit("/", 1)[1])
-            ppid[n], ticks[n] = int(rest[1]), sum(int(x) for x in rest[11:15])
-        except (OSError, ValueError):
+            ppid[n], ticks[n] = int(rest[1]), ("%d:%s" % (n, rest[19]), sum(int(x) for x in rest[11:15]))
+        except (OSError, ValueError, IndexError):
             continue
-    seen, todo = set(), [root]
+    seen, todo = set(), [root] + tagged
     while todo:
         n = todo.pop()
         if n in seen:
             continue
         seen.add(n)
         todo += [c for c, p in ppid.items() if p == n]
-    return sum(ticks.get(n, 0) for n in seen)
+    return dict(ticks[n] for n in seen if n in ticks)
 
 # A long test or recording run writes nothing to the event log for minutes (one tool call).
-# That is work, not a stall: the worker's process tree is still burning CPU.
+# That is work, not a stall: the worker's processes are still burning CPU.
 #
-# `cpu-ticks` holds two samples, "ticks epoch" per line: the previous one and the newest. A call
-# compares against the newest sample that is at least ESC_SAMPLE_S old (else the one before it),
-# and takes a new sample only when the newest is that old. handle-report.sh scans with a DRY run
-# and then repeats the call for real seconds later; both must judge against the same earlier
-# sample, so a dry run records samples too (an observation, not a decision mark). A wedged
-# process (no CPU) still stalls.
+# `cpu-ticks` holds two samples, "epoch pid:start=ticks ..." per line: the previous one and the
+# newest. A call compares against the newest sample that is at least ESC_SAMPLE_S old (else the
+# one before it), and takes a new sample only when the newest is that old. Busy = the sum of each
+# process's OWN increase since the reference (a process new since then counts from zero): a
+# process that exited in between drops out instead of subtracting its lifetime CPU from the rest.
+# handle-report.sh scans with a DRY run and then repeats the call for real seconds later; both
+# must judge against the same earlier sample, so a dry run records samples too (an observation,
+# not a decision mark). A wedged process (no CPU) still stalls. A file left in an older format
+# holds the stall off for one call, until this call's sample can serve as the reference.
 busy = False
 if reason is None and running and pid.isdigit():
-    now_t, now_ticks = time.time(), tree_ticks(int(pid))
-    samples = []
-    for line in (read("cpu-ticks") or "").splitlines():
+    now_t, now = time.time(), tree_ticks(int(pid))
+    raw, samples = (read("cpu-ticks") or "").splitlines(), []
+    for line in raw:
         try:
-            tk, ts = line.split()
-            samples.append((int(tk), float(ts)))
+            ts, *procs = line.split()
+            samples.append((float(ts), {k: int(v) for k, v in (p.split("=") for p in procs)}))
         except ValueError:
             pass
     samples = samples[-2:]
     if samples:
-        newest_old = now_t - samples[-1][1] >= sample_s
+        newest_old = now_t - samples[-1][0] >= sample_s
         ref = samples[-1] if newest_old or len(samples) < 2 else samples[-2]
-        busy = now_ticks - ref[0] >= active_ticks
-    if not samples or now_t - samples[-1][1] >= sample_s:
-        samples = (samples[-1:] if samples else []) + [(now_ticks, now_t)]
+        busy = sum(max(0, t - ref[1].get(k, 0)) for k, t in now.items()) >= active_ticks
+    elif raw:
+        busy = True
+    if not samples or now_t - samples[-1][0] >= sample_s:
+        samples = samples[-1:] + [(now_t, now)]
         with open(os.path.join(rundir, "cpu-ticks"), "w") as fh:
-            fh.write("".join("%d %.0f\n" % x for x in samples))
+            fh.write("".join("%.0f %s\n" % (ts, " ".join("%s=%d" % kv for kv in procs.items()))
+                             for ts, procs in samples))
 
 if reason is None and running and not busy:
     try:

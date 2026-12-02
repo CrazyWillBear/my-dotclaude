@@ -75,6 +75,17 @@ sleep 0.3
 bash "$REAP" r5/1 >/dev/null 2>&1
 alive "$D" && ok "sccache survived the reap" || no "a shared daemon was killed"
 
+echo "test: --list prints the worker's pids, kills nothing, and leaves out shared daemons"
+start r6/1; L="$LAST"
+ORCH_WORKER=r6/1 setsid "$WORK/sccache" 300 >/dev/null 2>&1 & PIDS+=("$!"); LD="$!"
+sleep 0.3
+OUT="$(bash "$REAP" --list r6/1 2>/dev/null)"; RC=$?
+assert_equals "exit 0" "$RC" "0"
+assert_equals "lists only the worker's own process" "$OUT" "$L"
+alive "$L" && ok "--list killed nothing" || no "--list killed the process"
+assert_equals "no match prints nothing" "$(bash "$REAP" --list nope/1 2>/dev/null)" ""
+kill -9 "$L" "$LD" 2>/dev/null
+
 echo "test: nothing matching is not an error"
 OUT="$(bash "$REAP" nope/1 2>&1)"; RC=$?
 assert_equals "exit 0" "$RC" "0"
