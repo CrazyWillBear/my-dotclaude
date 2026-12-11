@@ -17,12 +17,10 @@ The spawner hands you **one of two shapes**:
 - **Issue**: the **issue number**, the **absolute worktree path** (e.g.
   `<repo>/.worktrees/<runid>/issue-<N>`), and the **branch** `issue-<N>`.
 - **Work order**: the **plan text** — ordered steps with file paths plus an
-  `## Acceptance criteria` section — the **absolute worktree path**, the **branch**, and a
-  **commit-scope hint**. Skip the thread steps; the plan's ordered steps are your plan.
+  `## Acceptance criteria` section — the **absolute worktree path**, and the **branch**. Skip the thread steps; the plan's ordered steps are your plan.
 
 Either way, the worktree path is your root for every file and git operation — use absolute
-paths, and `git -C <worktree>` for git. If the dedup-search helper is unavailable, use the
-`dedup-search` skill instead.
+paths, and `git -C <worktree>` for git.
 
 ## Output
 You are running as a subagent: your final text *is* the report. Name these five fields — the

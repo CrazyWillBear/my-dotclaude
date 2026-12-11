@@ -127,10 +127,10 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-echo "test: context, personal-tools and workflow are each updated (order not asserted)"
+echo "test: swarm, personal-tools and workflow are each updated (order not asserted)"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
     calls="$(cat "$CLAUDE_STUB_LOG")"
-    assert_contains "updates context"       "$calls" "plugin update context"
+    assert_contains "updates swarm"         "$calls" "plugin update swarm"
     assert_contains "updates personal-tools" "$calls" "plugin update personal-tools"
     assert_contains "updates workflow"       "$calls" "plugin update workflow"
 else
@@ -400,7 +400,7 @@ rc3r=$?
 assert_equals "exit 0 with the remote common.sh fallback" "$rc3r" "0"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
     calls3r="$(cat "$CLAUDE_STUB_LOG")"
-    assert_contains "remote fallback still updates context"        "$calls3r" "plugin update context"
+    assert_contains "remote fallback still updates swarm"          "$calls3r" "plugin update swarm"
     assert_contains "remote fallback still updates personal-tools" "$calls3r" "plugin update personal-tools"
     assert_contains "remote fallback still updates workflow"       "$calls3r" "plugin update workflow"
 else

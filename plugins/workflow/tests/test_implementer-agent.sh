@@ -9,9 +9,8 @@
 #   1. File exists at the expected discovery path; model pins to opus (the
 #      fallback for a spawn that omits an override) and effort stays max.
 #   2. Both input shapes are described: issue (number + body + worktree +
-#      issue-<N> branch) and work order (plan text + worktree + branch +
-#      commit-scope hint).
-#   3. Orchestrate obligations intact: dedup-search step, TDD-first,
+#      issue-<N> branch) and work order (plan text + worktree + branch).
+#   3. Orchestrate obligations intact: search-before-writing, TDD-first,
 #      central-mechanism rule, mock-debt declaration, C5 commit rules
 #      (conventional scope, add -u only, co-author trailer, heredoc),
 #      worktree boundaries (never create worktrees, never push/merge).
@@ -73,12 +72,11 @@ assert_contains "absolute worktree path input" "$content" "absolute worktree pat
 echo "test: work order input shape present"
 assert_contains "work order shape named" "$content" "Work order"
 assert_contains "plan text input" "$content" "plan text"
-assert_contains "commit-scope hint input" "$content" "commit-scope hint"
 
 # ---------------------------------------------------------------------------
-echo "test: orchestrate obligations intact — dedup-search step"
-assert_contains "dedup-search skill invoked" "$content" "dedup-search"
-assert_contains "dedup method read by stable kit path" "$content" "~/.claude/kit/personal-tools/skills/dedup-search/SKILL.md"
+echo "test: orchestrate obligations intact — search-before-writing step"
+assert_contains "searches for reusable code first" "$content" "code to reuse or extend"
+assert_not_contains "no deleted dedup-search skill" "$content" "dedup-search"
 
 # ---------------------------------------------------------------------------
 echo "test: orchestrate obligations intact — TDD-first"
@@ -98,10 +96,11 @@ assert_contains "deferred-to-integration escape" "$content" "deferred to integra
 
 # ---------------------------------------------------------------------------
 echo "test: orchestrate obligations intact — C5 commit rules"
-assert_contains "conventional commits with scope" "$content" "Conventional Commits with a scope"
+assert_contains "one-sentence commits" "$content" "One-sentence commit message"
 assert_contains "add -u only" "$content" "add -u"
 assert_not_contains "no git add -A instruction leak" "$content" "use git add -A"
-assert_contains "co-author trailer" "$content" "Co-Authored-By: Claude"
+assert_contains "no co-author trailer" "$content" "No
+  \`Co-Authored-By\` trailer"
 assert_contains "heredoc commit" "$content" 'commit -F -'
 
 # ---------------------------------------------------------------------------

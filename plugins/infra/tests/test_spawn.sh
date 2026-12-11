@@ -1354,7 +1354,7 @@ assert_contains "says why" "$(err)" "git"
 
 # ---------------------------------------------------------------------------
 # The PEER form. A peer is a standing role session, not a one-issue worker: it is named
-# by its role (the name is the stable address a rotation reuses), carries the charter in
+# by its role (the name is its stable address), carries the charter in
 # its system prompt, and is never tier-resolved.
 echo "test: spawn.sh peer — a standing role session, not an issue worker"
 printf 'You are the swe-manager. Own the build loop.\n' >"$WORK/b.md"
@@ -1367,7 +1367,7 @@ assert_arg "named by role, no run prefix" "$out" "swe-manager"
 assert_arg "model" "$out" "opus"
 assert_arg "effort" "$out" "high"
 assert_arg "bypassPermissions" "$out" "bypassPermissions"
-assert_arg "snapshot off so a rotated peer picks up the current charter" "$out" "--system-prompt-snapshot"
+assert_arg "snapshot off so a long-lived peer picks up the current charter" "$out" "--system-prompt-snapshot"
 assert_arg "charter is appended to the system prompt" "$out" "--append-system-prompt"
 assert_contains "charter text is what is appended" "$out" "CHARTER: act within your role"
 assert_arg "autocompact backstop" "$out" "--autocompact"
@@ -1398,28 +1398,6 @@ assert_contains "peer stdin is closed too" "$argv" "STDIN:[]"
 echo "test: --autocompact is overridable"
 assert_arg "explicit window" "$(peer --dry-run --autocompact 250k)" "250k"
 
-# Rotation is stop-then-respawn under the same name, so the successor's ONLY link to
-# what its predecessor was doing is this doc. Read-it-first has to precede the brief:
-# a peer that acts on its standing role before reading the handoff redoes or drops
-# whatever was in flight (docs/swarm-design.md § Rotation).
-echo "test: a rotated peer reads its handoff BEFORE its brief"
-printf 'In flight: issue 41 awaiting review.\n' >"$WORK/h.md"
-out=$(peer --dry-run --handoff "$WORK/h.md")
-assert_contains "names the handoff path" "$out" "$WORK/h.md"
-assert_contains "says read it first" "$out" "FIRST"
-h=$(printf '%s\n' "$out" | grep -n "$WORK/h.md"              | head -1 | cut -d: -f1)
-b=$(printf '%s\n' "$out" | grep -n "You are the swe-manager" | head -1 | cut -d: -f1)
-if [ -n "$h" ] && [ -n "$b" ] && [ "$h" -lt "$b" ]; then
-    ok "the handoff instruction precedes the brief"
-else
-    no "handoff at line $h is not before the brief at line $b"
-fi
-assert_not_contains "and a fresh peer has no handoff line" "$(peer --dry-run)" "FIRST read your handoff"
-bash "$SPAWN" peer --name p --brief "$WORK/b.md" --charter "$WORK/c.md" --model opus \
-     --effort high --handoff "$WORK/vanished.md" --dry-run >/dev/null 2>"$WORK/err"
-assert_equals "missing handoff file exits 1" "$?" "1"
-assert_contains "names the path" "$(err)" "vanished.md"
-
 echo "test: a peer with a missing piece fails loud instead of half-spawning"
 bash "$SPAWN" peer --brief "$WORK/b.md" --charter "$WORK/c.md" --model opus --effort high --dry-run >/dev/null 2>"$WORK/err"
 assert_equals "no --name exits 1" "$?" "1"; assert_contains "says which" "$(err)" "--name"
@@ -1436,9 +1414,6 @@ dry peer --name p --brief "$WORK/b.md" --charter "$WORK/empty.md" --model opus -
 assert_equals "empty charter file exits 1" "$?" "1"; assert_contains "names the path" "$(err)" "empty.md"
 dry peer --name p --brief "$WORK/empty.md" --charter "$WORK/c.md" --model opus --effort high >/dev/null
 assert_equals "empty brief file exits 1" "$?" "1"; assert_contains "says it is the brief" "$(err)" "brief"
-dry peer --name p --brief "$WORK/b.md" --charter "$WORK/c.md" --model opus --effort high \
-    --handoff "$WORK/empty.md" >/dev/null
-assert_equals "empty handoff file exits 1" "$?" "1"; assert_contains "says it is the handoff" "$(err)" "handoff"
 # And a DIRECTORY is not a file: it has a nonzero size, so `-s` alone waves
 # `--charter /some/dir` through, `cat` fails to stderr, and the peer spawns with an
 # EMPTY system prompt — the same ungoverned session, by a different door. Both halves.
@@ -1447,9 +1422,6 @@ dry peer --name p --brief "$WORK/b.md" --charter "$WORK/adir" --model opus --eff
 assert_equals "a directory charter exits 1" "$?" "1"; assert_contains "names the path" "$(err)" "adir"
 dry peer --name p --brief "$WORK/adir" --charter "$WORK/c.md" --model opus --effort high >/dev/null
 assert_equals "a directory brief exits 1" "$?" "1"; assert_contains "says it is the brief" "$(err)" "brief"
-dry peer --name p --brief "$WORK/b.md" --charter "$WORK/c.md" --model opus --effort high \
-    --handoff "$WORK/adir" >/dev/null
-assert_equals "a directory handoff exits 1" "$?" "1"; assert_contains "says it is the handoff" "$(err)" "handoff"
 peer --dry-run --bogus >/dev/null; assert_equals "unknown peer flag exits 1" "$?" "1"
 peer --dry-run --name >/dev/null; assert_equals "a flag with no value exits 1" "$?" "1"
 

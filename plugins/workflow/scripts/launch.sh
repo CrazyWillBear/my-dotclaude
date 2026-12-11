@@ -29,7 +29,8 @@
 #      exclude (info/exclude), a mutation of the user's repo that outlives the run.
 #   6. run-log `scope`, and <runroot>/<runid>/run.env for every later script.
 #
-# Output: `prd #N: k open children` (with --prd), then ONE line:
+# Output: `prd #N: k open children` (with --prd), then ONE line (and, on stderr, a tip to
+# run `/autocompact 150000` when ~/.claude/settings.json's autoCompactWindow is above that):
 #   launch: run <runid> base=<branch>@<sha7> worktree=<path> scope=… tiers=N:t,… source=… upstream=… max=N
 
 set -uo pipefail
@@ -178,4 +179,7 @@ cp "$TMP/graph.json" "$GRAPH"
 runlog append "$RUNID" scope "$(jq -c '{issues: [.issues[].n]}' "$GRAPH")" >/dev/null \
     || die "could not record the scope in the run log"
 
+# ponytail: reads only the user settings file, not a project override or a live /autocompact.
+ACW="$(jq -r '.autoCompactWindow // empty' "$HOME/.claude/settings.json" 2>/dev/null)"
+case "$ACW" in ''|*[!0-9]*) ;; *) [ "$ACW" -le 150000 ] || echo "tip: autocompact is $ACW — run \`/autocompact 150000\` so the orchestrator compacts early and keeps looping" >&2 ;; esac
 echo "launch: run $RUNID base=$BASE_BRANCH@${BASE_SHA:0:7} worktree=$ORCH_WT scope=$(printf '%s' "$SCOPE" | xargs | tr ' ' ',') tiers=$TIERS source=${SOURCE:-unknown} upstream=$UPSTREAM max=$MAX"

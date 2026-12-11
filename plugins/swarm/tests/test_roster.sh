@@ -10,7 +10,7 @@
 #   1. Script exists, is executable, has no jq dependency (python3 does the parsing).
 #   2. The shipped example (plugins/swarm/templates/roster.json — the same rows
 #      /init-swarm draws from) validates clean and every get/list query works,
-#      including rotate_at/autocompact falling back to their documented defaults
+#      including autocompact falling back to its documented default
 #      when the row omits them (the shipped example does).
 #   3. validate/get/list all reject a row with an unknown kind.
 #   4. validate/get/list all reject a worker row with no manager.
@@ -98,9 +98,7 @@ assert_equals "shipped: get performance-engineer model" "$OUT" "opus"
 run get orchestrator effort "$SHIPPED"
 assert_equals "shipped: get orchestrator effort" "$OUT" "high"
 
-echo "test: rotate_at/autocompact fall back to their documented defaults when omitted"
-run get orchestrator rotate_at "$SHIPPED"
-assert_equals "shipped: rotate_at defaults to 300000" "$OUT" "300000"
+echo "test: autocompact falls back to its documented default when omitted"
 run get swe-manager autocompact "$SHIPPED"
 assert_equals "shipped: autocompact defaults to 400000" "$OUT" "400000"
 
