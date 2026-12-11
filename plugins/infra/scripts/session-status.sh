@@ -188,7 +188,7 @@ if peers_mode:
         cwd = agent.get("cwd")
         if not cwd or os.path.realpath(cwd) != project_dir:
             continue
-        # A rotation leaves the stopped predecessor in the list under the SAME name.
+        # A `down` then `up` leaves the stopped predecessor in the list under the SAME name.
         # A running entry always wins it, so one line per role is the live one.
         name = agent["name"]
         if name in live and state_of(live[name]) in LIVE and state_of(agent) not in LIVE:

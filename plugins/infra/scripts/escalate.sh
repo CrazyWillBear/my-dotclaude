@@ -103,8 +103,8 @@
 # only when the turn ends. Codex writes the live per-request figure to the worker's own
 # rollout under ~/.codex/sessions as `token_count` events carrying `last_token_usage`
 # (verified against a real luna worker: last input 174,404 of a 258,400 window). The
-# rollout is joined by the thread id `events.jsonl` already records. Same formula as the
-# watchdog's: input + cache write (codex's `cached_input_tokens` is a SUBSET of input).
+# rollout is joined by the thread id `events.jsonl` already records. Formula:
+# input + cache write (codex's `cached_input_tokens` is a SUBSET of input).
 #
 # Thresholds are starting values (PRD #104 § Further notes) — revisit once the run log has
 # real counts:

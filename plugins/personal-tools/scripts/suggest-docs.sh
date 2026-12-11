@@ -14,6 +14,10 @@
 #   * Deduped once per batch: we record the current HEAD per session and stay
 #     silent until a commit moves HEAD, so we nudge at most once per batch.
 
+# Never inside a kit worker box: those are `claude -p` sessions (the reviewer loads
+# personal-tools via --plugin-dir), where a Stop block replaces the final output (#83).
+case "${CLAUDE_CONFIG_DIR:-}" in */.claude/kit/boxes/*) cat >/dev/null; exit 0 ;; esac
+
 # Capture the hook JSON into an env var (avoids stdin/quoting headaches in python).
 export HOOK_INPUT="$(cat)"
 

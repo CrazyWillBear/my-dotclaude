@@ -86,7 +86,7 @@ assert_not_contains "never claims success on an unvalidated roster" "$BODY" "wit
 echo "test: it does not clobber an existing roster/charter/briefs on a re-run"
 assert_contains "checks for existing state before writing" "$BODY" "existing"
 assert_contains "shows a diff before overwriting" "$BODY" "diff"
-assert_contains "asks before overwriting, same precedent as init-python-project" "$BODY" "ask before overwriting"
+assert_contains "asks before overwriting" "$BODY" "ask before overwriting"
 assert_contains "never clobbers silently" "$BODY" "never clobber silently"
 
 # The skill writes the roster and stops. Someone who has just run it needs the one

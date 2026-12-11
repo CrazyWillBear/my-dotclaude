@@ -110,7 +110,7 @@ fi
 # ---------------------------------------------------------------------------
 echo "test: one marketplace-update call plus one plugin-update call per manifest plugin"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
-    count=$(wc -l < "$CLAUDE_STUB_LOG")
+    count=$(grep -vc 'plugin uninstall' "$CLAUDE_STUB_LOG")
     want=$(( $(grep -c '"source": "./plugins/' "$REPO_ROOT/.claude-plugin/marketplace.json") + 1 ))
     assert_equals "marketplace call + one per real manifest plugin" "$count" "$want"
 else
@@ -124,6 +124,14 @@ if [ -f "$CLAUDE_STUB_LOG" ]; then
     assert_equals "first call: marketplace update" "$first" "plugin marketplace update my-dotclaude"
 else
     no "cannot check first call — log missing"
+fi
+
+# ---------------------------------------------------------------------------
+echo "test: a plugin retired from the kit (context) is uninstalled"
+if [ -f "$CLAUDE_STUB_LOG" ]; then
+    assert_contains "uninstalls context" "$(cat "$CLAUDE_STUB_LOG")" "plugin uninstall context@my-dotclaude"
+else
+    no "cannot check uninstall call — log missing"
 fi
 
 # ---------------------------------------------------------------------------
@@ -167,7 +175,7 @@ rc3=$?
 assert_equals "exits 0 with a third plugin in the manifest" "$rc3" "0"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
     calls3="$(cat "$CLAUDE_STUB_LOG")"
-    count3=$(wc -l < "$CLAUDE_STUB_LOG")
+    count3=$(grep -vc 'plugin uninstall' "$CLAUDE_STUB_LOG")
     assert_equals "four claude calls (marketplace + 3 plugins)" "$count3" "4"
     assert_contains "updates the third, unnamed plugin" "$calls3" "plugin update context"
 else
@@ -429,7 +437,7 @@ assert_equals "exit 0 with the remote fallback third-plugin manifest" "$rc3rt" "
 if [ -f "$CLAUDE_STUB_LOG" ]; then
     calls3rt="$(cat "$CLAUDE_STUB_LOG")"
     assert_equals "four claude calls via remote fallback (marketplace + 3 plugins)" \
-        "$(wc -l < "$CLAUDE_STUB_LOG")" "4"
+        "$(grep -vc 'plugin uninstall' "$CLAUDE_STUB_LOG")" "4"
     assert_contains "remote fallback updates the third, unnamed plugin" "$calls3rt" "plugin update context"
 else
     no "no claude calls recorded for the remote-fallback third-plugin manifest"

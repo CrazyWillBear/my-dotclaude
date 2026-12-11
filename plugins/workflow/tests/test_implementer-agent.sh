@@ -12,7 +12,7 @@
 #      issue-<N> branch) and work order (plan text + worktree + branch).
 #   3. Orchestrate obligations intact: search-before-writing, TDD-first,
 #      central-mechanism rule, mock-debt declaration, C5 commit rules
-#      (conventional scope, add -u only, co-author trailer, heredoc),
+#      (one-sentence message, add -u only, no co-author trailer, heredoc),
 #      worktree boundaries (never create worktrees, never push/merge).
 #
 # Run: bash plugins/workflow/tests/test_implementer-agent.sh  (non-zero if any fail)
@@ -105,7 +105,8 @@ assert_contains "heredoc commit" "$content" 'commit -F -'
 
 # ---------------------------------------------------------------------------
 echo "test: orchestrate obligations intact — worktree boundaries"
-assert_contains "never create worktrees" "$content" "Never run \`git worktree add\`"
+assert_contains "never create worktrees" "$content" "Never create a worktree"
+assert_contains "including EnterWorktree" "$content" "no \`EnterWorktree\`"
 assert_contains "no merge/rebase/branch switching" "$content" "not** merge, rebase"
 assert_contains "never merge, PR, close or edit" "$content" "Never merge, never open a PR, never close or edit"
 # push is DELIBERATELY allowed now — the worker pushes its own branch. Only the

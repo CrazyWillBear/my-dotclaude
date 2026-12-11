@@ -56,7 +56,8 @@ right outcome — never patch around a false assumption to avoid the pause.
    round fixes the highs and mediums of the latest one.
 
 ## Commit rules
-- **One-sentence commit message**, plain English (multi-sentence only for a large commit). No
+- **One-sentence commit message**, plain English (multi-sentence only for a large commit),
+  plus the `Mocked:` line in the body when declaring mock-debt. No
   `Co-Authored-By` trailer or any other Claude attribution.
 - `git -C <worktree> add -u` **only**; add a required new file explicitly by path. Never
   `git add -A` / `git add .`.
@@ -65,7 +66,7 @@ right outcome — never patch around a false assumption to avoid the pause.
 
 ## Boundaries
 - Stay inside your **assigned** worktree; never `cd` to the base repo or touch the base branch.
-- **Never run `git worktree add`** — yours is given.
+- **Never create a worktree** — no `git worktree add`, no `EnterWorktree`; yours is given.
 - **Never merge, never open a PR, never close or edit the issue.** Comments are fine.
 - Unsatisfied blocker, a done-check that can't pass, or a human decision needed — **stop and
   report**.

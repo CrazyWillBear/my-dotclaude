@@ -176,7 +176,7 @@ echo "test: a peer entry with no cwd cannot be claimed by this project"
 stub_claude 0 '[{ "id": "p444", "kind": "background", "name": "swe-manager", "state": "idle" }]'
 assert_contains "unattributable -> gone" "$(run --peers /proj swe-manager)" "swe-manager - - gone"
 
-# A rotation stops a peer and respawns it under the SAME name, so both the corpse and
+# A `down` then `up` stops a peer and respawns it under the SAME name, so both the corpse and
 # the successor are in the list. Answer with the live one or `down` stops nothing and
 # `up` sees a peer that is really gone.
 echo "test: on a duplicate name the LIVE session wins"
