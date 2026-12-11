@@ -1285,15 +1285,15 @@ stale_pid="$(cat "$STALE/pid" 2>/dev/null || true)"
 [ -z "$stale_pid" ] || kill -- -"$stale_pid" 2>/dev/null || true
 
 # The SHIPPED roster (PRD #104, 2026-09-22, superseding the 2026-09-17 claude-only decision):
-# trivial and standard implement on codex 6-luna first, then top out on claude — sonnet for
-# trivial, opus for standard; complex builds on sonnet behind an opus plan. A user without the codex CLI writes a claude-only table at
+# trivial and standard implement on codex 6-luna first, then top out on claude — haiku for
+# trivial, sonnet for standard; complex builds on sonnet behind an opus plan. A user without the codex CLI writes a claude-only table at
 # ${CLAUDE_CONFIG_DIR:-~/.claude}/model-tiers.json; the FALLBACK roster is claude-only for
 # the same reason, so a broken table never depends on codex.
 #
 # CLAUDE_CONFIG_DIR is pinned at an empty dir so this reads the shipped table, not the
 # developer's own.
 echo "test: the SHIPPED roster — 6-luna heads the trivial and standard chains, sonnet builds complex"
-for t in trivial:haiku standard:haiku; do
+for t in trivial:haiku standard:sonnet; do
     top=${t#*:}; t=${t%%:*}
     out=$(CODEX_RUN_ROOT="$CODEX_ROOT" CLAUDE_CONFIG_DIR="$WORK/nousercfg" env -u RESOLVE_TIER_ROOT \
           bash "$SPAWN" r9 12 "$t" "$REPO" base --dry-run 2>/dev/null)
