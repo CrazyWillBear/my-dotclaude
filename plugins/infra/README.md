@@ -28,7 +28,7 @@ plugins/infra/
 
 A **worker** is a one-shot process that owns one issue — `codex exec`, or `claude -p` in the
 implementer box — and exits when its turn is done; a **peer** is a standing `claude --bg` role
-session that idles between briefs and is rotated by handoff
+session that idles between briefs and autocompacts
 ([`docs/swarm-design.md` § Topology](../../docs/swarm-design.md)). Both carry the same denylist
 (`worker-cmd.sh --deny`), `bypassPermissions`, `--system-prompt-snapshot off` and closed stdin.
 
@@ -38,7 +38,7 @@ bash ~/.claude/kit/infra/scripts/spawn.sh <runid> <issue> <tier> <worktree> <bas
 
 # peer: named by its role, carrying the charter and its brief
 bash ~/.claude/kit/infra/scripts/spawn.sh peer --name swe-manager \
-     --brief b.md --charter c.md --model opus --effort high [--handoff h.md] [--autocompact 400k]
+     --brief b.md --charter c.md --model opus --effort high [--autocompact 400k]
 ```
 
 `--env` pairs are checked by `env-pairs.sh` before launch; shell controls, Git routing/config
@@ -276,10 +276,8 @@ Verified on codex-cli 0.154, ground-truthed from outside the sandbox on a real `
 test): with these roots a commit still lands, and `.git/hooks` and paths outside the project are
 blocked. A **peer is never codex** — a peer needs an inbox and codex has none.
 
-A peer's `--name` **is** its stable address: rotation stops the process and respawns under the
-same name, so there is no run prefix. `--charter`'s text is appended to the system prompt (the CLI
-has no `--append-system-prompt-file`), and `--handoff` prepends a read-this-first instruction
-naming the predecessor's doc, before the brief. Peers are not tier-routed — their roster row
+A peer's `--name` **is** its stable address, so there is no run prefix. `--charter`'s text is
+appended to the system prompt (the CLI has no `--append-system-prompt-file`). Peers are not tier-routed — their roster row
 carries the model. `--dry-run` prints the command one argument per line.
 
 ## Spawn protocol

@@ -7,10 +7,6 @@
 # anything itself: a Stop hook can only refuse the stop and hand the agent a
 # suggestion. The block + per-HEAD dedupe means it fires at most once per batch.
 #
-# This is an independent soft nudge that rides out on the same Stop batch as the
-# watchdog — cross-plugin Stop ordering does not matter, since each surfaces its
-# own advisory and none suppresses another.
-#
 # Design notes:
 #   * Hooks are plain shell; they cannot edit docs or call tools for the user. So
 #     we hand the main agent a suggestion instead of acting.

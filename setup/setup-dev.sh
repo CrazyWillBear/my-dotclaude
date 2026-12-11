@@ -2,7 +2,7 @@
 #
 # Developer setup — installs the full user-wide Claude Code kit into ~/.claude:
 # the global CLAUDE.md (technical), model=opus, a default context status line,
-# every plugin our marketplace lists (context, personal-tools, infra, workflow,
+# every plugin our marketplace lists (personal-tools, infra, workflow,
 # swarm) plus ponytail, agent-sdk-dev, frontend-design and
 # security-guidance, and a
 # gh (GitHub CLI) allowlist (read-only reads + issue-write for the dev loop).
@@ -85,5 +85,5 @@ fi
 
 printf '\n%sDone.%s Next:\n' "${_C_BOLD:-}" "${_C_OFF:-}"
 printf '  1. Restart Claude Code so it loads the global CLAUDE.md and plugins.\n'
-printf '  2. Run /plugin to confirm context, personal-tools, infra, workflow, swarm, ponytail, agent-sdk-dev, frontend-design, and security-guidance are enabled.\n'
+printf '  2. Run /plugin to confirm personal-tools, infra, workflow, swarm, ponytail, agent-sdk-dev, frontend-design, and security-guidance are enabled.\n'
 printf '  3. Install gh (https://cli.github.com) + run gh auth login for GitHub.\n'

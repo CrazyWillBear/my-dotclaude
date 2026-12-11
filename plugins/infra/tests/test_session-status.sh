@@ -146,7 +146,7 @@ assert_equals "a session with no name exits 1" "$?" "1"
 
 # ---------------------------------------------------------------------------
 # --peers resolves a ROLE NAME to an id. A peer is named by its role with NO run
-# prefix (docs/swarm-design.md § Rotation: the name is the stable address), so the
+# prefix (docs/swarm-design.md § Topology: the name is the stable address), so the
 # runid filter above cannot see one at all. swarm.sh up needs this to know which
 # roster peers are missing; down and attach need it because `claude stop` and
 # `claude attach` take an id and reject a name.

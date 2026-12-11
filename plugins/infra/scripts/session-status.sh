@@ -23,8 +23,8 @@
 #           must not read as "nothing to check".
 #
 # `--peers` is the same question for a SWARM PEER. A peer is named by its role with no
-# run prefix — the name is the stable address a rotation reuses (docs/swarm-design.md
-# § Rotation) — so the run-prefix filter above cannot see one. It prints one line per
+# run prefix — the name is the stable address (docs/swarm-design.md
+# § Topology) — so the run-prefix filter above cannot see one. It prints one line per
 # role asked for, in that order, `gone` for a role with no session, and swarm.sh up /
 # down / attach all read column 2 from it.
 #

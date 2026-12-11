@@ -79,7 +79,7 @@ The size guard still applies, on the distilled size:
 ## Step 3 — Assemble target refs
 
 From the conversation, gather the concrete refs of the plan/PRD/issue-slices in play:
-- **File paths** (e.g. `PLAN.md`, a handoff-plan file under `~/.claude/plans/`, a PRD
+- **File paths** (e.g. `PLAN.md`, a plan file under `~/.claude/plans/`, a PRD
   markdown file in the repo)
 - **GitHub issue numbers** (the `prd`-labeled tracking issue and/or its slices, read
   live with `gh issue view <n>`)

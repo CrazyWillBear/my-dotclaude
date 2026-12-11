@@ -9,11 +9,6 @@ ambiguous is discussed rather than built. It absorbed the old `/pipeline`; there
 as a decision-record PRD issue, and `/to-issues` slices a PRD (or a spec, or the current discussion) into the
 tiered, dependency-ordered `ready-for-agent` issues `/orchestrate` then builds.
 
-The [`context`](../context/README.md) plugin is a companion, not a dependency called at
-runtime (the star rule — see `docs/swarm-design.md` § Plugin split): its watchdog advises
-`/clear` before `/orchestrate` runs in an already-full window, and its `/handoff` is how you
-hand an in-flight `/orchestrate` run to a fresh session.
-
 ```
 plugins/workflow/
 ├── .claude-plugin/plugin.json        # manifest
@@ -123,17 +118,12 @@ issue: the slices close when you merge it.
   end merge is a human decision. Closing on merge keeps every irreversible GitHub write on the
   user's side of that decision.
 
-## The orchestrate gate
+## Long runs
 
-Context management (the four hooks + `/handoff` + `/handoff-plan`) moved to the
-[`context`](../context/README.md) plugin — see its README for the full hook reference. The
-one piece worth knowing here: `context`'s `watchdog.sh` (`UserPromptSubmit`) advises `/clear`
-when you type the `/orchestrate` slash command (bare or with args) and context is already ≥
-`WORKFLOW_PLANGATE_TOKENS` (default **60k**) — **purely advisory**, never a `decision: block`,
-so `/orchestrate` still runs if you proceed. Natural-language phrasing ("please orchestrate")
-does *not* match; it requires the leading slash.
-
-To hand an in-flight `/orchestrate` run to a fresh session, run `context`'s `/handoff`.
+`launch.sh` prints a stderr tip to run `/autocompact 150000` when `~/.claude/settings.json`'s
+`autoCompactWindow` is above 150000, so the orchestrator compacts early and keeps looping. The
+run log (`run-log.sh`) lives under `~/.claude/handoffs/<key>/` — a legacy directory name, kept
+on purpose.
 
 ## Conventions
 

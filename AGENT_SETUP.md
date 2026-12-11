@@ -2,7 +2,7 @@
 
 You are reading this because a user asked you to set up their Claude Code environment
 from the **my-dotclaude** repo. This installs the full kit **user-wide** (into `~/.claude`, not a project folder): the global
-technical `CLAUDE.md`, the context + personal-tools + infra + workflow + swarm plugins plus
+technical `CLAUDE.md`, the personal-tools + infra + workflow + swarm plugins plus
 ponytail, agent-sdk-dev, frontend-design and security-guidance, a `gh` allowlist (read-only
 reads + issue-write), and `model=opus`. Keep the user informed in plain language as you go.
 
@@ -51,7 +51,6 @@ Linux / WSL only (on Windows, run under WSL). Not macOS: its Claude Code credent
 3. Install the plugins (prefer the `claude` CLI):
    ```bash
    claude plugin marketplace add CrazyWillBear/my-dotclaude
-   claude plugin install context@my-dotclaude
    claude plugin install personal-tools@my-dotclaude
    claude plugin install infra@my-dotclaude
    claude plugin install workflow@my-dotclaude

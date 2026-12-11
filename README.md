@@ -4,9 +4,7 @@ My Claude Code setup, version-controlled so I can drop it back onto a fresh mach
 one command. It's also packaged so anyone can install the same kit.
 
 Deep docs live with the code they describe: the `workflow` plugin's autonomous loop is in
-[`plugins/workflow/README.md`](plugins/workflow/README.md), the context watchdog and
-`/handoff` are in [`plugins/context/README.md`](plugins/context/README.md), and the
-slash-command kit is in
+[`plugins/workflow/README.md`](plugins/workflow/README.md) and the slash-command kit is in
 [`plugins/personal-tools/README.md`](plugins/personal-tools/README.md). This file is the
 front door: what it is, how to install it, and how the pieces fit.
 
@@ -39,18 +37,13 @@ Then **restart Claude Code** so it loads the plugins.
 ## What's in here
 
 - **Global `CLAUDE.md`** (`global/CLAUDE.md` → `~/.claude/CLAUDE.md`) — my machine-wide
-  working rules: test-driven, small diffs, ask before anything destructive, never
-  commit secrets.
-- **`context`** plugin (`plugins/context/`) — context-window management: the four hooks
-  (watchdog, resume, save-handoff, suggest-docs) that drive deliberate, early `/clear` and
-  `/handoff` as a session's window fills, plus the `/handoff` and `/handoff-plan` skills
-  themselves. Calls into nothing else, so every other plugin can depend on it.
-  **Full reference:** [`plugins/context/README.md`](plugins/context/README.md).
+  working rules: test-driven, ask first on dependencies, API changes and prod, never
+  commit secrets, one-sentence commits.
 - **`personal-tools`** plugin (`plugins/personal-tools/`) — my own slash commands and
-  subagents: `/explain`, `/diagnose`, `/my-review`, `/dedup-search`, `/init-python-project`,
-  and the human-in-the-loop front-end `/grill-me`. It also
-  ships the **worktree guard** — a `PreToolUse` hook that keeps writes out of a repo's
-  primary checkout and into a per-task worktree (`EnterWorktree`), so parallel sessions
+  subagents: `/my-review`, `/verify-plan`, the update commands (`/check-updates`,
+  `/update-kit`) and the human-in-the-loop front-end `/grill-me`. It also
+  ships the docs-staleness nudge (`suggest-docs.sh`, a `Stop` hook) and the **worktree
+  guard** — a `PreToolUse` hook that keeps writes out of a repo's primary checkout and into a per-task worktree (`EnterWorktree`), so parallel sessions
   never collide, plus a `SessionStart` GC backstop for crash-orphaned worktrees.
   **Full reference:** [`plugins/personal-tools/README.md`](plugins/personal-tools/README.md).
 - **`infra`** plugin (`plugins/infra/`) — scripts-only shared layer (session state, inbound
@@ -65,7 +58,7 @@ Then **restart Claude Code** so it loads the plugins.
   **Full reference:** [`plugins/workflow/README.md`](plugins/workflow/README.md).
 - **`swarm`** plugin (`plugins/swarm/`) — roster-driven multi-session teams: `/init-swarm` writes
   a project's `.claude/swarm/roster.json`, charter, and one brief per chosen role (orchestrator,
-  swe-manager, performance-engineer), and `swarm.sh` runs the team — `up`, `down`, `rotate`,
+  swe-manager, performance-engineer), and `swarm.sh` runs the team — `up`, `down`,
   `attach`, and `brief` (drop a brief into a role's inbox).
   Replaces the third-party perf plugin with a performance-engineer role.
   **Full reference:** [`plugins/swarm/README.md`](plugins/swarm/README.md).
@@ -116,20 +109,8 @@ details are in [`plugins/personal-tools/README.md`](plugins/personal-tools/READM
 
 ### Working a long session
 
-The `context` plugin manages the context window with deliberate, **early** `/clear` and
-`/handoff` instead of waiting for Claude Code's near-the-limit auto-compact. No hook or
-agent can type a slash command, so the watchdog halts the agent and tells you the one
-command to type. In short:
-
-1. **Starting `/orchestrate` in a full window (≥ 60k tokens)** → an *advisory* nudge to run
-   `/clear` first, then re-run `/orchestrate`, so the loop starts in fresh context. It never
-   blocks — `/orchestrate` still runs if you proceed.
-2. **`/handoff`** writes a rich handoff doc + the resume pointer (both keyed per-repo) and
-   walks you through `/clear` into fresh context, where the plan auto-resumes.
-
-The full hook wiring (`watchdog.sh`, `resume.sh`, `save-handoff.sh`, `suggest-docs.sh`),
-the env-overridable thresholds, and the `PreCompact` handoff are documented in
-[`plugins/context/README.md`](plugins/context/README.md#inside-the-watchdog).
+`/orchestrate` prints a tip to run `/autocompact 150000` when your `autoCompactWindow` is
+above that, so a long run compacts early instead of near the limit.
 
 ### Keeping the kit updated
 
@@ -197,13 +178,12 @@ isn't installed or logged in.
 
 ```
 my-dotclaude/
-├── .claude-plugin/marketplace.json  # lists context + personal-tools + infra + workflow + swarm
+├── .claude-plugin/marketplace.json  # lists personal-tools + infra + workflow + swarm
 ├── plugins/
-│   ├── context/           # watchdog/resume/handoff hooks + /handoff, /handoff-plan — see plugins/context/README.md
 │   ├── personal-tools/    # slash commands + subagents — see plugins/personal-tools/README.md
 │   ├── infra/             # shared scripts at ~/.claude/kit/infra — see plugins/infra/README.md
 │   ├── workflow/          # /orchestrate dispatcher + /to-prd, /to-issues — see plugins/workflow/README.md
-│   └── swarm/             # /init-swarm roster, charter + briefs; swarm.sh up|down|rotate|attach|brief — see plugins/swarm/README.md
+│   └── swarm/             # /init-swarm roster, charter + briefs; swarm.sh up|down|attach|brief — see plugins/swarm/README.md
 ├── global/
 │   └── CLAUDE.md         # my global ~/.claude/CLAUDE.md
 ├── setup/                # setup-dev.sh + lib/ + tests/
@@ -214,9 +194,8 @@ Each plugin's own `README.md` carries its full file tree and per-piece reference
 
 ### Requirements
 
-`bash` and `python3` (the watchdog uses python3 to parse the transcript; if it's missing
-the hook fails open — it does nothing rather than blocking). The setup scripts also need
-the `claude` CLI and use `curl`. Ponytail needs Node ≥ 18. The issue loop (`/to-prd`, `/to-issues`,
+`bash` and `python3`. The setup script also needs
+the `claude` CLI and uses `curl`. Ponytail needs Node ≥ 18. The issue loop (`/to-prd`, `/to-issues`,
 `/orchestrate`) needs the [`gh` CLI](https://cli.github.com) installed and
 `gh auth login`'d; the setup just warns if it's absent. The shipped model roster builds
 trivial and standard issues on the `codex` CLI first (6-luna, then haiku); without
@@ -228,10 +207,6 @@ it, `spawn.sh` refuses those spawns and tells you to write a claude-only table a
 
 ### Notes & limits
 
-- The orchestrate gate (the `/clear`-first nudge before `/orchestrate`) is **advisory** —
-  it injects a hint but never `decision: block`s, so `/orchestrate` still runs if you
-  proceed. There is deliberately no periodic wrap-up nudge — it interrupted long autonomous
-  runs; `save-handoff.sh` still writes a handoff on real compaction.
 - `/orchestrate` runs subagents via the Agent tool on the main thread (subagents can't spawn
   subagents); the opus merger attempts to resolve merge conflicts gated by the done-check,
   but an **unresolvable conflict or a failed done-check stops and reports** rather than

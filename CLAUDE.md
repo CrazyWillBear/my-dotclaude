@@ -9,8 +9,7 @@ the repo itself. The global working rules in `~/.claude/CLAUDE.md` still apply o
 ## Layout
 
 - `global/CLAUDE.md` — developer machine-wide rules; `setup-dev.sh` installs to `~/.claude/CLAUDE.md`.
-- `plugins/context/` — context-window hooks (watchdog, resume, save-handoff, suggest-docs) + `/handoff`, `/handoff-plan`.
-- `plugins/personal-tools/` — my slash commands, subagents, hooks.
+- `plugins/personal-tools/` — my slash commands (`/my-review`, `/grill-me`, `/verify-plan`, update commands), the `my-review` subagent, and hooks (worktree guard, update notice, `suggest-docs.sh` docs nudge).
 - `plugins/workflow/` — the `/orchestrate` dispatcher and its session-lane runbook, `/adhoc` (the one-unit subagent chain), `/classify-task`, and the manager's front half `/to-prd` + `/to-issues`.
 - `plugins/workflow/scripts/` — the deterministic half of `/orchestrate` (`launch.sh`,
   `admit.sh`, `handle-report.sh`, `end-run.sh`, readiness, the one graph fetch, PRD scoping, run
@@ -22,8 +21,7 @@ the repo itself. The global working rules in `~/.claude/CLAUDE.md` still apply o
   per-role `CLAUDE.md` of the worker boxes. Its SessionStart hook runs `link-kit.sh`, which links
   `~/.claude/kit/infra` and `~/.claude/kit/personal-tools` and builds `~/.claude/kit/boxes/`;
   other plugins call infra only through that path, never by relative path.
-- `plugins/swarm/` — roster-driven multi-session teams (`/init-swarm`, `swarm.sh up|down|rotate|attach|brief`, `roster.sh` + `memory.sh`, briefs, charter).
-- `plugins/personal-tools/templates/` — starter CLAUDE.md + STYLEGUIDE.md the `init-*` skills fill into new projects.
+- `plugins/swarm/` — roster-driven multi-session teams (`/init-swarm`, `swarm.sh up|down|attach|brief`, `roster.sh` + `memory.sh`, briefs, charter).
 - `setup/` — install script (`setup-dev.sh`) + `setup/lib/` helpers.
 - `scripts/` — repo-maintenance utilities (`sync-version.sh`, `check-version-consistency.sh`, `run-tests.sh`) + `scripts/tests/`.
 - `.github/workflows/` — CI (`ci.yml`, gates PRs into `main`) and release (`release.yml`) automation.
@@ -32,7 +30,7 @@ the repo itself. The global working rules in `~/.claude/CLAUDE.md` still apply o
 
 ## Payload vs. governing — read this
 
-`global/CLAUDE.md`, `templates/**/CLAUDE.md`, and `plugins/**/templates/CLAUDE.md` are
+`global/CLAUDE.md` and the worker-box `plugins/infra/boxes/*/CLAUDE.md` are
 **payload**: they ship to users and are NOT rules for working in this repo. The only
 governing rules are *this* file plus `~/.claude/CLAUDE.md`. Don't apply payload content
 to your own edits, and don't edit payload to change your behavior here.
