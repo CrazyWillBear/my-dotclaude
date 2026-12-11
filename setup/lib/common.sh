@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared helpers for the my-dotclaude setup scripts (setup-dev.sh / setup-simple.sh).
+# Shared helpers for the my-dotclaude setup scripts (setup-dev.sh).
 #
 # Source this from an entry script. Before sourcing, the entry script should set:
 #   TCR_LOCAL_ROOT  - absolute path to a local repo checkout, or "" when unknown
@@ -242,22 +242,6 @@ tcr_install_ctags() {
   fi
 }
 
-# --- ponytail level ----------------------------------------------------------
-
-tcr_ponytail_config_path() {
-  if [ -n "${XDG_CONFIG_HOME:-}" ]; then
-    printf '%s/ponytail/config.json' "$XDG_CONFIG_HOME"
-  else
-    printf '%s/.config/ponytail/config.json' "$HOME"
-  fi
-}
-
-# tcr_set_ponytail_level <lite|full|ultra|...>
-# Sets ponytail's machine-wide default mode by merging into its config.json.
-tcr_set_ponytail_level() {
-  tcr_merge_json_string "$(tcr_ponytail_config_path)" defaultMode "$1"
-}
-
 # --- global (~/.claude) install ----------------------------------------------
 
 # tcr_backup_file <path> — copy to <path>.bak.<timestamp> when it exists.
@@ -270,15 +254,13 @@ tcr_backup_file() {
   fi
 }
 
-# tcr_install_global_claudemd [<source-relpath>] — write a CLAUDE.md source
-# (default global/CLAUDE.md; non-dev passes global/CLAUDE.simple.md) to
-# ~/.claude/CLAUDE.md. Never overwrites an existing file blind: with TCR_FORCE=1
+# tcr_install_global_claudemd — write global/CLAUDE.md to ~/.claude/CLAUDE.md. Never overwrites an existing file blind: with TCR_FORCE=1
 # it replaces (backup kept); otherwise it asks on the terminal ($TCR_TTY, default
 # /dev/tty, so the prompt still reaches the user under `curl | bash`). On "no", or
 # when no terminal is reachable, it keeps the user's file and points them at the
 # source so they can merge what they want by hand.
 tcr_install_global_claudemd() {
-  local src="${1:-global/CLAUDE.md}"
+  local src="global/CLAUDE.md"
   local dest="$HOME/.claude/CLAUDE.md"
   local tty="${TCR_TTY:-/dev/tty}"
   mkdir -p "$HOME/.claude"
@@ -513,7 +495,6 @@ PY
 # ~/.claude/statusline.py and point settings.json's statusLine at it. Always
 # overwrites any existing statusLine (a timestamped settings.json backup is
 # kept); the renderer folds the ponytail mode badge in, so nothing is lost.
-# Dev install only — setup-simple.sh leaves the status line plain.
 tcr_install_statusline() {
   local src="global/statusline.py"
   local dest="$HOME/.claude/statusline.py"

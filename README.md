@@ -1,8 +1,7 @@
 # my-dotclaude
 
 My Claude Code setup, version-controlled so I can drop it back onto a fresh machine in
-one command. It's also packaged so anyone can install the same kit, tuned for either a
-developer or a non-coder.
+one command. It's also packaged so anyone can install the same kit.
 
 Deep docs live with the code they describe: the `workflow` plugin's autonomous loop is in
 [`plugins/workflow/README.md`](plugins/workflow/README.md), the context watchdog and
@@ -19,30 +18,17 @@ are in [Install (full)](#install-full) below.
 
 ### Option A — let Claude Code do it (no terminal needed)
 
-Open Claude Code and paste one of these:
-
-**Non-developer:**
-
-> I'm not a programmer and I want to start a project with your help. Please set up Claude
-> Code for me: read the setup instructions at
-> https://github.com/CrazyWillBear/my-dotclaude/blob/main/AGENT_SETUP.md and follow
-> the **non-developer** steps. Install everything and explain what you're doing in plain
-> English.
-
-**Developer:**
+Open Claude Code and paste this:
 
 > Set up Claude Code with my full kit. Read
 > https://github.com/CrazyWillBear/my-dotclaude/blob/main/AGENT_SETUP.md and follow
-> the **developer** steps: install the plugins and the `gh` allowlist,
-> and write the global CLAUDE.md.
+> its steps: install the plugins and the `gh` allowlist, and write the global CLAUDE.md.
 
 ### Option B — run a script
 
 ```bash
-# developer (Linux / WSL)
+# Linux / WSL
 curl -fsSL https://raw.githubusercontent.com/CrazyWillBear/my-dotclaude/main/setup/setup-dev.sh | bash
-# non-developer
-curl -fsSL https://raw.githubusercontent.com/CrazyWillBear/my-dotclaude/main/setup/setup-simple.sh | bash
 ```
 
 Linux / WSL only. On Windows, run the scripts under WSL. macOS is not supported: Claude Code keeps
@@ -54,7 +40,7 @@ Then **restart Claude Code** so it loads the plugins.
 
 - **Global `CLAUDE.md`** (`global/CLAUDE.md` → `~/.claude/CLAUDE.md`) — my machine-wide
   working rules: test-driven, small diffs, ask before anything destructive, never
-  commit secrets. (The non-developer kit installs a plain-English `CLAUDE.md` instead.)
+  commit secrets.
 - **`context`** plugin (`plugins/context/`) — context-window management: the four hooks
   (watchdog, resume, save-handoff, suggest-docs) that drive deliberate, early `/clear` and
   `/handoff` as a session's window fills, plus the `/handoff` and `/handoff-plan` skills
@@ -94,8 +80,7 @@ Then **restart Claude Code** so it loads the plugins.
   — Anthropic's official plugin: regex warnings on risky edits, an Opus review of each turn's
   diff, and an agentic reviewer on `git commit`/`push`. The LLM reviews cost tokens; set
   `ENABLE_CODE_SECURITY_REVIEW=0` to keep only the free pattern warnings.
-- **Setup scripts** (`setup/`) — two user-wide installers: `setup-dev` (developer) and
-  `setup-simple` (non-developer). Both install the same kit into `~/.claude`.
+- **Setup script** (`setup/setup-dev.sh`) — the user-wide installer; installs the kit into `~/.claude`.
 
 ## How to use
 
@@ -161,29 +146,21 @@ through the `personal-tools` plugin — no need to re-run the installer:
    `kit is up to date (vX.Y.Z)` or `vX.Y.Z available — run /update-kit to upgrade`.
 4. **`/update-kit`** — applies the latest release: it updates the `my-dotclaude`
    marketplace entry and every plugin listed in its manifest, refreshes the status line,
-   then reminds you to **restart Claude Code** so the new versions load. Works for both
-   the developer and non-developer setups.
+   then reminds you to **restart Claude Code** so the new versions load.
 
 Per-command details are in
 [`plugins/personal-tools/README.md`](plugins/personal-tools/README.md).
 
 ## Install (full)
 
-The full picture behind [Quickstart](#quickstart): what the audiences differ on, what the
-installers touch, and the single-plugin path.
+The full picture behind [Quickstart](#quickstart): what the installer touches and the
+single-plugin path.
 
-The two setups install the same plugins and a `gh` allowlist; they
-differ only in audience:
+`setup-dev` installs the plugins, a `gh` allowlist, the global `CLAUDE.md`
+(`global/CLAUDE.md`), `model=opus`, a status line (dir · branch · model · tokens · cost ·
+churn · update flag; folds in the ponytail badge) and universal-ctags (for code navigation).
 
-| | Developer (`setup-dev`) | Non-developer (`setup-simple`) |
-|---|---|---|
-| global `CLAUDE.md` | technical conventions (`global/CLAUDE.md`) | plain-English, no-jargon contract |
-| `model` | `opus` | Claude Code's default |
-| status line | context line (dir · branch · model · tokens · cost · churn · update flag; folds in the ponytail badge) | not set |
-| ponytail level | `full` (default) | `lite` (a little gentler) |
-| universal-ctags | installed (for code navigation) | not installed |
-
-The installers back up any existing `~/.claude/CLAUDE.md` and `~/.claude/settings.json` before
+The installer backs up any existing `~/.claude/CLAUDE.md` and `~/.claude/settings.json` before
 touching them, and won't overwrite an existing global `CLAUDE.md` without `--force`.
 
 ### Option C — just one plugin (manual)
@@ -201,7 +178,7 @@ slash-command kit.)
 
 ### What gets installed
 
-Beyond the plugins, both setups add a **`gh` (GitHub CLI) allowlist**; the developer setup also installs **universal-ctags** (idempotent —
+Beyond the plugins, the setup adds a **`gh` (GitHub CLI) allowlist** and installs **universal-ctags** (idempotent —
 skipped if `ctags` is already on PATH).
 
 **For GitHub I use `gh`, not a GitHub MCP server** — on a machine with `gh`, the CLI plus
@@ -228,9 +205,8 @@ my-dotclaude/
 │   ├── workflow/          # /orchestrate dispatcher + /to-prd, /to-issues — see plugins/workflow/README.md
 │   └── swarm/             # /init-swarm roster, charter + briefs; swarm.sh up|down|rotate|attach|brief — see plugins/swarm/README.md
 ├── global/
-│   ├── CLAUDE.md         # my global ~/.claude/CLAUDE.md (developer setup)
-│   └── CLAUDE.simple.md  # plain-English variant (installed by setup-simple)
-├── setup/                # setup-dev.sh / setup-simple.sh + lib/ + tests/
+│   └── CLAUDE.md         # my global ~/.claude/CLAUDE.md
+├── setup/                # setup-dev.sh + lib/ + tests/
 └── AGENT_SETUP.md        # instructions Claude follows for the paste-a-prompt path
 ```
 
@@ -248,7 +224,7 @@ it, `spawn.sh` refuses those spawns and tells you to write a claude-only table a
 `~/.claude/model-tiers.json`.
 
 > **Note:** ponytail's intensity level is set per *machine*, not per project (it has no
-> per-project setting). The non-developer setup sets the machine default to `lite`.
+> per-project setting).
 
 ### Notes & limits
 

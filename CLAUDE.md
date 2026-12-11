@@ -9,7 +9,6 @@ the repo itself. The global working rules in `~/.claude/CLAUDE.md` still apply o
 ## Layout
 
 - `global/CLAUDE.md` — developer machine-wide rules; `setup-dev.sh` installs to `~/.claude/CLAUDE.md`.
-- `global/CLAUDE.simple.md` — plain-English variant of the above; `setup-simple.sh` installs it instead, for non-coders.
 - `plugins/context/` — context-window hooks (watchdog, resume, save-handoff, suggest-docs) + `/handoff`, `/handoff-plan`.
 - `plugins/personal-tools/` — my slash commands, subagents, hooks.
 - `plugins/workflow/` — the `/orchestrate` dispatcher and its session-lane runbook, `/adhoc` (the one-unit subagent chain), `/classify-task`, and the manager's front half `/to-prd` + `/to-issues`.
@@ -25,7 +24,7 @@ the repo itself. The global working rules in `~/.claude/CLAUDE.md` still apply o
   other plugins call infra only through that path, never by relative path.
 - `plugins/swarm/` — roster-driven multi-session teams (`/init-swarm`, `swarm.sh up|down|rotate|attach|brief`, `roster.sh` + `memory.sh`, briefs, charter).
 - `plugins/personal-tools/templates/` — starter CLAUDE.md + STYLEGUIDE.md the `init-*` skills fill into new projects.
-- `setup/` — install scripts (`setup-dev.sh`, `setup-simple.sh`) + `setup/lib/` helpers.
+- `setup/` — install script (`setup-dev.sh`) + `setup/lib/` helpers.
 - `scripts/` — repo-maintenance utilities (`sync-version.sh`, `check-version-consistency.sh`, `run-tests.sh`) + `scripts/tests/`.
 - `.github/workflows/` — CI (`ci.yml`, gates PRs into `main`) and release (`release.yml`) automation.
 - `.claude-plugin/` — plugin marketplace manifest.

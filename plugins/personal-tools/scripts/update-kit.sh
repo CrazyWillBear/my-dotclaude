@@ -13,8 +13,8 @@
 #      falling back to `claude plugin install <name>@my-dotclaude` for a plugin
 #      the manifest gained after this machine installed the kit.
 #      setup/lib/common.sh is sourced from the local marketplace repo copy when
-#      found, else fetched over curl (same bootstrap setup-dev.sh/setup-simple.sh
-#      use) so this still derives the list instead of falling back to hardcoding.
+#      found, else fetched over curl (same bootstrap setup-dev.sh
+#      uses) so this still derives the list instead of falling back to hardcoding.
 #   3. Refresh the status line. global/statusline.py and its settings.json
 #      `statusLine` wiring are NOT plugin payload, so steps 1-2 do not carry
 #      them. But the marketplace update in step 1 refreshes the local copy of

@@ -13,7 +13,7 @@
 #     security-guidance from Anthropic's marketplace.
 #   * no third-party security plugin (Composio, security-sweep) or Playwright MCP remains.
 #   * a failed `claude plugin install` sets TCR_INSTALL_FAILED=1 and warns (non-fatal).
-#   * setup-dev.sh and setup-simple.sh each wire the official installer once.
+#   * setup-dev.sh wires the official installer once.
 #
 # Run: bash setup/tests/test_plugin_wiring.sh  (non-zero if any fail)
 
@@ -184,7 +184,7 @@ assert_contains "INSTALL_FAILED stays 0"    "$out" "INSTALL_FAILED=0"
 
 # ---- test: dropped installs stay dropped ------------------------------------
 echo "test: setup no longer adds the Playwright MCP, Composio, or security-sweep"
-for f in setup-dev.sh setup-simple.sh lib/common.sh; do
+for f in setup-dev.sh lib/common.sh; do
   for gone in playwright composio security-sweep; do
     assert_equals "$f has no $gone" "$(grep -ci "$gone" "$SETUP_DIR/$f" || true)" "0"
   done
@@ -199,9 +199,9 @@ assert_contains "emits a warning"            "$out" "warn"
 assert_contains "warning names the plugin"   "$out" "test-plugin@test-marketplace"
 assert_contains "INSTALL_FAILED set to 1"    "$out" "INSTALL_FAILED=1"
 
-# ---- test: setup scripts check python3 before writing anything --------------
-echo "test: setup-dev.sh and setup-simple.sh require python3 in the pre-flight block, before any write"
-for f in setup-dev.sh setup-simple.sh; do
+# ---- test: setup script checks python3 before writing anything --------------
+echo "test: setup-dev.sh requires python3 in the pre-flight block, before any write"
+for f in setup-dev.sh; do
   py_line=$(grep -n "tcr_require python3" "$SETUP_DIR/$f" | head -1 | cut -d: -f1)
   write_line=$(grep -n "tcr_install_global_claudemd" "$SETUP_DIR/$f" | head -1 | cut -d: -f1)
   if [ -n "$py_line" ] && [ -n "$write_line" ] && [ "$py_line" -lt "$write_line" ]; then
@@ -211,20 +211,20 @@ for f in setup-dev.sh setup-simple.sh; do
   fi
 done
 
-# ---- test: setup scripts wire the official installer once --------------------
-echo "test: setup-dev.sh and setup-simple.sh each call tcr_install_official_plugins once"
-for f in setup-dev.sh setup-simple.sh; do
+# ---- test: setup script wires the official installer once --------------------
+echo "test: setup-dev.sh calls tcr_install_official_plugins once"
+for f in setup-dev.sh; do
   assert_equals "$f calls tcr_install_official_plugins once" "$(grep -c "tcr_install_official_plugins" "$SETUP_DIR/$f" || true)" "1"
 done
 
-# ---- test: the setup scripts GUARD tcr_install_our_plugins ------------------
-echo "test: setup scripts guard tcr_install_our_plugins, so one fetch failure cannot abort the rest"
-# The function's hard-fail is deliberate (asserted above). The risk is at the call site: both
-# scripts run under `set -euo pipefail`, so a BARE call aborts everything after it — ponytail,
+# ---- test: the setup script GUARDs tcr_install_our_plugins ------------------
+echo "test: setup script guards tcr_install_our_plugins, so one fetch failure cannot abort the rest"
+# The function's hard-fail is deliberate (asserted above). The risk is at the call site: the
+# script runs under `set -euo pipefail`, so a BARE call aborts everything after it — ponytail,
 # the official plugins, the gh allowlist — none of which
 # need the manifest. Reproduced 2026-09-17 with a failing curl: bare -> rc=1 and later steps
 # skipped; guarded -> rc=0 and later steps ran.
-for f in setup-dev.sh setup-simple.sh; do
+for f in setup-dev.sh; do
     calls="$(grep -E '^[[:space:]]*tcr_install_our_plugins' "$SETUP_DIR/$f")"
     assert_contains "$f calls tcr_install_our_plugins at all" "$calls" "tcr_install_our_plugins"
     assert_contains "$f guards it against aborting the run" "$calls" "|| TCR_INSTALL_FAILED=1"

@@ -102,7 +102,7 @@ plugins/personal-tools/
   manifest via `claude plugin update`, then refreshes the status line (`global/statusline.py`
   plus its `settings.json` wiring — not plugin payload, so the plugin updates don't carry it;
   a refresh failure is non-fatal), then prints a reminder to restart Claude Code.
-  No arguments needed; works for both developer and simple-setup audiences.
+  No arguments needed.
 - **Worktree isolation** (`scripts/worktree-guard.sh` + `scripts/worktree-gc.sh`, wired in
   `hooks/hooks.json`) — enforces the global "worktree per coding task" rule so parallel sessions
   never collide in one checkout. **`worktree-guard.sh`** (`PreToolUse` on `Edit|Write|NotebookEdit`)
