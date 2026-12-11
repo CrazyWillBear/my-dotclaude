@@ -7,7 +7,7 @@
 # (this test is the structural regression lock for the issue contract):
 #
 #   1. File exists at the expected discovery path; model pins to opus (the
-#      fallback for a spawn that omits an override) and effort stays max.
+#      fallback for a spawn that omits an override) and effort is high.
 #   2. Both input shapes are described: issue (number + body + worktree +
 #      issue-<N> branch) and work order (plan text + worktree + branch).
 #   3. Orchestrate obligations intact: search-before-writing, TDD-first,
@@ -55,11 +55,12 @@ echo "test: the agent points at the box contract by its stable kit path"
 assert_contains "reads the box file first" "$agent" "~/.claude/kit/infra/boxes/implementer/CLAUDE.md"
 
 # ---------------------------------------------------------------------------
-echo "test: frontmatter — name, model: opus pin, and max effort survive"
+echo "test: frontmatter — name, model: opus pin, and high effort"
 assert_contains "name field present" "$content" "name: implementer"
 assert_contains "model pinned to opus" "$content" "model: opus"
 assert_not_contains "no sonnet fallback" "$content" "model: sonnet"
-assert_contains "effort stays max" "$content" "effort: max"
+assert_contains "effort is high" "$content" "effort: high"
+assert_not_contains "never max" "$content" "effort: max"
 
 # ---------------------------------------------------------------------------
 echo "test: issue input shape present (orchestrate contract)"

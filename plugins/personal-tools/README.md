@@ -13,7 +13,7 @@ plugins/personal-tools/
 │   ├── update-kit/SKILL.md        # /update-kit — apply the latest kit release
 │   └── verify-plan/SKILL.md       # /verify-plan — check plan/PRD/issues vs session decisions
 ├── agents/
-│   └── my-review.md               # my-review — the reviewer brain (opus, xhigh); also runs the central-mechanism/mock-drift audit on issue branches
+│   └── my-review.md               # my-review — the reviewer brain (opus, high fallback); also runs the central-mechanism/mock-drift audit on issue branches
 ├── hooks/
 │   └── hooks.json                 # PreToolUse (worktree-guard) + SessionStart (notify-update, worktree-gc) + UserPromptSubmit (stash-session) + Stop (suggest-docs)
 ├── scripts/
@@ -47,8 +47,7 @@ plugins/personal-tools/
   local working diff (no arg) or a named **PR** (`/my-review 42`). It picks the reviewer model
   **forward-or-judge**: `--complexity <tier>` wins, else a tier already confirmed this session, else
   it judges one from a cheap **diff peek** (`git diff HEAD --stat` / `gh pr diff <N> --stat`) — then
-  a **complex** diff prompts **opus** (default) vs **fable** while anything lighter runs **opus**
-  with no prompt. It then spawns the `my-review` agent (**xhigh** reasoning) on that model: a
+  it picks **opus** (fable only for a large, subtle complex diff), never asking. It then spawns the `my-review` agent on that model, at an effort set by the tier (trivial medium, standard high, complex xhigh): a
   dedicated security pass first (injection, authn/authz, secrets, unsafe deserialization, SSRF,
   crypto misuse, …), then a general correctness/quality pass driven by the repo's own
   `STYLEGUIDE.md` / `CLAUDE.md`. **Read-only, report-only** — emits a verdict plus findings graded
@@ -74,7 +73,7 @@ plugins/personal-tools/
   non-blocking notice naming the version and telling you to run `/update-kit`.
 - **`/update-kit`** — apply the latest kit release on this machine. Runs
   `claude plugin marketplace update my-dotclaude`, then updates every plugin listed in its
-  manifest via `claude plugin update`, then refreshes the status line (`global/statusline.py`
+  manifest via `claude plugin update` (uninstalling the retired `context` plugin), then refreshes the status line (`global/statusline.py`
   plus its `settings.json` wiring — not plugin payload, so the plugin updates don't carry it;
   a refresh failure is non-fatal), then prints a reminder to restart Claude Code.
   No arguments needed.

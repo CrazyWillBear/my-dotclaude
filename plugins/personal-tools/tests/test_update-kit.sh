@@ -157,7 +157,7 @@ cat > "$FAKE_ROOT/.claude-plugin/marketplace.json" <<'EOF'
   "plugins": [
     {"name": "personal-tools"},
     {"name": "workflow"},
-    {"name": "context"}
+    {"name": "extra"}
   ]
 }
 EOF
@@ -175,12 +175,21 @@ rc3=$?
 assert_equals "exits 0 with a third plugin in the manifest" "$rc3" "0"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
     calls3="$(cat "$CLAUDE_STUB_LOG")"
-    count3=$(grep -vc 'plugin uninstall' "$CLAUDE_STUB_LOG")
-    assert_equals "four claude calls (marketplace + 3 plugins)" "$count3" "4"
-    assert_contains "updates the third, unnamed plugin" "$calls3" "plugin update context"
+    count3=$(wc -l < "$CLAUDE_STUB_LOG")
+    assert_equals "five claude calls (marketplace + 3 plugins + retired uninstall)" "$count3" "5"
+    assert_contains "updates the third, unnamed plugin" "$calls3" "plugin update extra"
 else
     no "no claude calls recorded for the third-plugin manifest"
 fi
+
+echo "test: a retired name the manifest still lists is updated, never uninstalled"
+cat > "$FAKE_ROOT/.claude-plugin/marketplace.json" <<'EOF'
+{ "plugins": [ {"name": "personal-tools"}, {"name": "context"} ] }
+EOF
+rm -f "$CLAUDE_STUB_LOG"
+PATH="$WORK/bin:$PATH" HOME="$THIRD_HOME" bash "$SCRIPT" >/dev/null 2>&1
+assert_contains "context still updated" "$(cat "$CLAUDE_STUB_LOG" 2>/dev/null)" "plugin update context"
+assert_not_contains "and not uninstalled" "$(cat "$CLAUDE_STUB_LOG" 2>/dev/null)" "plugin uninstall"
 
 # ---------------------------------------------------------------------------
 # A plugin added to the manifest after the user installed the kit (e.g. infra)
@@ -388,7 +397,7 @@ case "$url" in
   "plugins": [
     {"name": "personal-tools"},
     {"name": "workflow"},
-    {"name": "context"}
+    {"name": "extra"}
   ]
 }
 MANIFEST
@@ -436,9 +445,9 @@ rc3rt=$?
 assert_equals "exit 0 with the remote fallback third-plugin manifest" "$rc3rt" "0"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
     calls3rt="$(cat "$CLAUDE_STUB_LOG")"
-    assert_equals "four claude calls via remote fallback (marketplace + 3 plugins)" \
-        "$(grep -vc 'plugin uninstall' "$CLAUDE_STUB_LOG")" "4"
-    assert_contains "remote fallback updates the third, unnamed plugin" "$calls3rt" "plugin update context"
+    assert_equals "five claude calls via remote fallback (marketplace + 3 plugins + retired uninstall)" \
+        "$(wc -l < "$CLAUDE_STUB_LOG")" "5"
+    assert_contains "remote fallback updates the third, unnamed plugin" "$calls3rt" "plugin update extra"
 else
     no "no claude calls recorded for the remote-fallback third-plugin manifest"
 fi
@@ -501,7 +510,7 @@ fi
 
 # ---------------------------------------------------------------------------
 # Review round 1 (issue #84): the manual `claude plugin install` fallback had
-# fallen behind the marketplace manifest (missing the context plugin) — assert
+# fallen behind the marketplace manifest (missing a plugin) — assert
 # against the real manifest, derived the same way tcr_install_our_plugins does,
 # so a future plugin addition can't drift out of this doc silently again.
 # ---------------------------------------------------------------------------

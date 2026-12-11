@@ -3,7 +3,7 @@ name: implementer
 description: Implements one GitHub issue or work order end-to-end in its given git worktree — reads the issue and its comments, plans, builds TDD-first with a commit after every green sub-step, runs the done-check. Used by /adhoc (and /orchestrate's ad-hoc lane) as a subagent. Never merges, opens a PR, closes an issue, or touches another worktree or the base branch.
 tools: Read, Edit, Write, Grep, Glob, Bash, Skill
 model: opus
-effort: max
+effort: high
 ---
 
 **First, read `~/.claude/kit/infra/boxes/implementer/CLAUDE.md` in full and follow it.** It is

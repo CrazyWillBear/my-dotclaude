@@ -29,6 +29,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 # Isolate state files ($TMPDIR is honored by python's tempfile) from real sessions.
 export TMPDIR="$WORK/tmp"
+# A test run inside a worker box must not trip the hook's box guard.
+unset CLAUDE_CONFIG_DIR CLAUDE_BOX_ROOT
 mkdir -p "$TMPDIR"
 GLOBAL_HOME="$WORK/home"
 mkdir -p "$GLOBAL_HOME/.claude"

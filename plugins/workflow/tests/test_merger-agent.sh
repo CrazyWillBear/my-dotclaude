@@ -6,7 +6,7 @@
 # and the output contract orchestrate's MERGE_SCHEMA reads:
 #
 #   1. File exists at the expected discovery path.
-#   2. Frontmatter pins name: merger, model: opus, and effort: xhigh.
+#   2. Frontmatter pins name: merger, model: opus, and effort: high.
 #      orchestrate's merger spawn passes no explicit model or effort, so this
 #      pin governs outright. The merger is never tier-routed: it is the single
 #      serial resolver of the fold's conflicted REMAINDER (not the whole queue —
@@ -48,12 +48,12 @@ if [ -f "$AGENT_FILE" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-echo "test: frontmatter pins name: merger, model: opus, effort: xhigh"
+echo "test: frontmatter pins name: merger, model: opus, effort: high"
 assert_contains "name field present" "$content" "name: merger"
 assert_contains "model pinned to opus" "$content" "model: opus"
 assert_not_contains "cheap merger model is gone" "$content" "model: sonnet"
 assert_not_contains "model: inherit is gone" "$content" "model: inherit"
-assert_contains "effort pinned to xhigh" "$content" "effort: xhigh"
+assert_contains "effort pinned to high" "$content" "effort: high"
 
 # ---------------------------------------------------------------------------
 echo "test: the output contract asks for the merge commit sha (MERGE_SCHEMA needs it)"

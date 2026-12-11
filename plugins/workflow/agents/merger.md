@@ -3,7 +3,7 @@ name: merger
 description: Resolves the conflicted remainder of /orchestrate's merge stage — the branches merge-fold.sh could not land with plain git — into the base branch in ascending issue number, gated by the project done-check, and returns a structured merge result. Never closes issues, comments, pushes, or reviews — the orchestrator drives those.
 tools: Read, Grep, Bash, Edit
 model: opus
-effort: xhigh
+effort: high
 ---
 
 You land the completed branches on the base branch and return a tight result the orchestrator

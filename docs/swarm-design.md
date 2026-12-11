@@ -68,8 +68,8 @@ Workers are routed by the **tier table** (`plugins/infra/model-tiers.json`), rea
 
 | tier | planner | implementer (an ordered CHAIN, cheapest first) | reviewer |
 |---|---|---|---|
-| trivial | claude sonnet high | codex 6-luna xhigh → claude haiku xhigh | claude sonnet high |
-| standard | claude opus medium | codex 6-luna xhigh → claude haiku xhigh | claude opus medium |
+| trivial | claude sonnet high | codex 6-luna xhigh → claude haiku high | claude sonnet medium |
+| standard | claude opus medium | codex 6-luna xhigh → claude sonnet medium | claude opus medium |
 | complex | claude opus high | claude sonnet high | claude opus high |
 
 - The shipped table is codex-first, so a machine without the codex CLI needs a user table at

@@ -109,11 +109,13 @@ if declare -F tcr_our_plugin_names >/dev/null; then
     [ -n "$name" ] || continue
     claude plugin update "$name" || tcr_install_plugin "${name}@${OUR_MARKETPLACE}"
   done <<< "$names"
-  # Plugins retired from the manifest stay installed (and their hooks keep firing)
+  # A plugin retired from the manifest stays installed (and its hooks keep firing)
   # unless removed; uninstalling one that isn't there just fails quietly.
-  [ -z "$names" ] || for retired in context; do
-    claude plugin uninstall "${retired}@${OUR_MARKETPLACE}" >/dev/null 2>&1 || true
-  done
+  retired=context
+  if [ -n "$names" ] && ! grep -qxF "$retired" <<< "$names" \
+      && claude plugin uninstall "${retired}@${OUR_MARKETPLACE}" >/dev/null 2>&1; then
+    printf 'removed retired plugin %s\n' "$retired"
+  fi
 fi
 
 # refresh_statusline — copy the latest status line out of the marketplace's

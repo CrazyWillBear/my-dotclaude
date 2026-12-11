@@ -67,8 +67,8 @@ run dir, so a resume keeps it. A peer keeps the machine's servers.
 
 | tier | planner | implementer (chain, cheapest first) | reviewer |
 |---|---|---|---|
-| trivial | none run (sonnet high cell kept valid) | 6-luna xhigh → haiku xhigh (no plan; starts on codex like standard) | sonnet high |
-| standard | opus medium | 6-luna xhigh → haiku xhigh | opus medium |
+| trivial | none run (sonnet high cell kept valid) | 6-luna xhigh → haiku high (no plan; starts on codex like standard) | sonnet medium |
+| standard | opus medium | 6-luna xhigh → sonnet medium | opus medium |
 | complex | opus high | sonnet high | opus high |
 
 The expensive model spends one bounded pass planning (`consult.sh plan`, posted to the issue as

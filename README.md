@@ -198,7 +198,7 @@ Each plugin's own `README.md` carries its full file tree and per-piece reference
 the `claude` CLI and uses `curl`. Ponytail needs Node ≥ 18. The issue loop (`/to-prd`, `/to-issues`,
 `/orchestrate`) needs the [`gh` CLI](https://cli.github.com) installed and
 `gh auth login`'d; the setup just warns if it's absent. The shipped model roster builds
-trivial and standard issues on the `codex` CLI first (6-luna, then haiku); without
+trivial and standard issues on the `codex` CLI first (6-luna, then sonnet); without
 it, `spawn.sh` refuses those spawns and tells you to write a claude-only table at
 `~/.claude/model-tiers.json`.
 
