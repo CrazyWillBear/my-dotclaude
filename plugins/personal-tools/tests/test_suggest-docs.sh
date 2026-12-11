@@ -135,6 +135,10 @@ out=$(printf '{"hook_event_name":"Stop","session_id":"sid-d7","stop_hook_active"
     | HOME="$GLOBAL_HOME" CLAUDE_PROJECT_DIR="$PROJECT_DIR" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
         CLAUDE_CONFIG_DIR="$GLOBAL_HOME/.claude/kit/boxes/reviewer" bash "$SUGGEST")
 assert_empty "worker box: silent" "$out"
+out=$(printf '{"hook_event_name":"Stop","session_id":"sid-d8","stop_hook_active":false}' \
+    | HOME="$GLOBAL_HOME" CLAUDE_PROJECT_DIR="$PROJECT_DIR" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
+        CLAUDE_BOX_ROOT="$WORK/altboxes" CLAUDE_CONFIG_DIR="$WORK/altboxes/reviewer" bash "$SUGGEST")
+assert_empty "worker box under a moved CLAUDE_BOX_ROOT: silent" "$out"
 
 # ---------------------------------------------------------------------------
 echo "test: no git / python3 on PATH fails open (exit 0, silent)"

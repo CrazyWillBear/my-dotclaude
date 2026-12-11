@@ -130,6 +130,7 @@ fi
 echo "test: a plugin retired from the kit (context) is uninstalled"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
     assert_contains "uninstalls context" "$(cat "$CLAUDE_STUB_LOG")" "plugin uninstall context@my-dotclaude"
+    assert_contains "and says so" "$out" "removed retired plugin context"
 else
     no "cannot check uninstall call — log missing"
 fi

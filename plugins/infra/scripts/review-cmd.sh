@@ -20,7 +20,7 @@
 # launcher that spawns a subagent. ~7k tokens to start instead of a full user config's ~44k.
 #
 # MODEL AND EFFORT are the reviewer cell's: `--model` and `--effort` on the command line beat
-# the agent frontmatter's `model: opus` / `effort: xhigh` (verified 2026-10-17 with haiku:
+# the agent frontmatter's `model: opus` / `effort: high` (verified 2026-10-17 with haiku:
 # `--effort low` thought 289 tokens, `--effort max` 18,261, on the same review).
 #
 # Usage:
