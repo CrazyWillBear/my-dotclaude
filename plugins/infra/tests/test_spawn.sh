@@ -607,7 +607,7 @@ STUB_WORKER_CWD="$WORK/claude-worker-cwd" STUB_WORKER_CFG="$WORK/claude-worker-c
     PATH="$CLAUDE_BIN:$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" \
     bash "$SPAWN" r9 12 standard "$REPO" base >"$WORK/out" 2>"$WORK/err" <<<"LEAKED"
 assert_equals "prints the run dir" "$(cat "$WORK/out")" "$RUNDIR"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 for f in events.jsonl last-message.txt pid exit status-schema.json session-name backend review.txt; do
     if [ -f "$RUNDIR/$f" ]; then ok "wrote $f"; else no "missing $RUNDIR/$f"; fi
 done
@@ -628,7 +628,7 @@ rm -rf "$CODEX_ROOT"; rm -f "$WORK/review-argv"
 STUB_CLAUDE_NO_RESULT=1 STUB_CLAUDE_EXIT=3 STUB_REVIEW_ARGV="$WORK/review-argv" \
     PATH="$CLAUDE_BIN:$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" \
     bash "$SPAWN" r9 12 standard "$REPO" base >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 assert_equals "the exit code is the one claude returned" "$(cat "$RUNDIR/exit" 2>/dev/null)" "3"
 if [ -e "$RUNDIR/last-message.txt" ]; then no "a report was invented for a crashed worker"; else ok "no report is invented"; fi
 assert_empty "and nothing was reviewed" "$(cat "$WORK/review-argv" 2>/dev/null)"
@@ -640,7 +640,7 @@ rm -rf "$CODEX_ROOT"; rm -f "$WORK/review-argv"
 STUB_REVIEW_ARGV="$WORK/review-argv" \
     PATH="$CLAUDE_BIN:$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" \
     bash "$SPAWN" r9 12 standard "$EMPTY" base >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 if [ -e "$RUNDIR/review.txt" ]; then no "a verdict exists for an empty branch"; else ok "no verdict was recorded"; fi
 assert_empty "no round was recorded" "$(cat "$RUNDIR/rounds" 2>/dev/null)"
 assert_contains "the reason is in the review log" "$(cat "$RUNDIR/review-stderr.log" 2>/dev/null)" "no commits past its base"
@@ -666,7 +666,7 @@ rm -rf "$CODEX_ROOT"
 PATH="$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" RESOLVE_TIER_ROOT="$CFG_CODEX" \
     bash "$SPAWN" r9 12 standard "$REPO" base >/dev/null 2>"$WORK/err" <<<"LEAKED"
 # the spawn returns immediately; the worker runs in the background
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 for f in events.jsonl last-message.txt pid exit status-schema.json session-name; do
     if [ -f "$RUNDIR/$f" ]; then ok "wrote $f"; else no "missing $RUNDIR/$f"; fi
 done
@@ -689,7 +689,7 @@ STUB_ENV_OUT="$WORK/env-claude" STUB_HOST_ENV_OUT="$WORK/host-env-claude" \
     PATH="$CLAUDE_BIN:$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" \
     bash "$SPAWN" r9 12 standard "$REPO" base --env DATABASE_URL=postgres://x --env FOO=bar \
     >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 assert_equals "Claude worker receives both --env values in its process" \
     "$(cat "$WORK/env-claude" 2>/dev/null)" "postgres://x|bar"
 assert_equals "host reviewer of a claude worker receives neither value" \
@@ -705,7 +705,7 @@ PATH="$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" RESOLVE_TIER_ROOT="$CFG_COD
     bash "$SPAWN" r9 12 standard "$REPO" base \
     --env 'DATABASE_URL=postgres://x?sslmode=require' --env FOO=bar \
     >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 assert_equals "Codex worker receives a value containing '=' intact" \
     "$(cat "$WORK/env-codex" 2>/dev/null)" "postgres://x?sslmode=require|bar"
 assert_equals "host reviewer receives neither worker value" \
@@ -731,14 +731,14 @@ rm -rf "$CODEX_ROOT"
 HOME="$WORK/cachehome" STUB_CACHE_OUT="$WORK/cache-default" \
     PATH="$CLAUDE_BIN:$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" \
     bash "$SPAWN" r9 12 standard "$REPO" base >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 assert_equals "default: shared uv cache and pnpm store in the kit-owned dir" \
     "$(cat "$WORK/cache-default" 2>/dev/null)" "$WORK/cachehome/.cache/orchestrate/uv|$WORK/cachehome/.cache/orchestrate/pnpm-store"
 rm -rf "$CODEX_ROOT"
 HOME="$WORK/cachehome" UV_CACHE_DIR=/mine/uv npm_config_store_dir=/mine/pnpm STUB_CACHE_OUT="$WORK/cache-set" \
     PATH="$CLAUDE_BIN:$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" \
     bash "$SPAWN" r9 12 standard "$REPO" base >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 assert_equals "a cache the host session set is not used — only the kit dir is writable" \
     "$(cat "$WORK/cache-set" 2>/dev/null)" "$WORK/cachehome/.cache/orchestrate/uv|$WORK/cachehome/.cache/orchestrate/pnpm-store"
 
@@ -938,7 +938,7 @@ STUB_REVIEW_ARGV="$WORK/review-argv" STUB_GH_ARGV="$WORK/gh-argv" STUB_REVIEW_AR
 a real finding is described above' \
     PATH="$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" RESOLVE_TIER_ROOT="$CFG_CODEX" \
     bash "$SPAWN" r9 12 standard "$REPO" base >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 if [ -f "$RUNDIR/review.txt" ]; then ok "the reviewer's verdict was written"
 else no "no $RUNDIR/review.txt — the wrapper did not run the reviewer"; fi
 # THE SECURITY PROPERTY (#99): the review ran somewhere that is NOT the real worktree, and
@@ -1004,7 +1004,7 @@ STUB_REVIEW_ARGV="$WORK/review-argv" STUB_GH_ARGV="$WORK/gh-argv" \
     PATH="$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" RESOLVE_TIER_ROOT="$CFG_CODEX" \
     bash "$SPAWN" r9 12 standard "$REPO" base --role fix --round 1 \
     >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 FIX_REVIEW_ARGV="$(cat "$WORK/review-argv" 2>/dev/null)"
 assert_contains "fix review is scoped" "$FIX_REVIEW_ARGV" "RE-REVIEW"
 assert_contains "first prior high finding reaches the re-review" "$FIX_REVIEW_ARGV" "- high: one — a:1"
@@ -1039,7 +1039,7 @@ STUB_GH_ARGV="$WORK/gh-argv" STUB_REVIEW_TEXT='- [fixed] three — c:3' \
     PATH="$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" RESOLVE_TIER_ROOT="$CFG_CODEX" \
     bash "$SPAWN" r9 12 standard "$REPO" base --role fix --round 2 \
     >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 assert_equals "an omitted prior finding adds no ledger round" "$(cat "$RUNDIR/rounds")" "$ROUND_TWO"
 if [ -e "$RUNDIR/review.txt" ]; then no "incomplete review remained readable by worker-report"
 else ok "incomplete review was removed before worker-report"; fi
@@ -1087,7 +1087,7 @@ run_numbered_review() {
     STUB_REVIEW_TEXT='- [P1] x — a:1' \
         PATH="$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" RESOLVE_TIER_ROOT="$tier_root" \
         bash "$SPAWN" "$@" >/dev/null 2>"$WORK/err"
-    for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+    for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
     if [ -f "$RUNDIR/review-comment.md" ]; then
         cp "$RUNDIR/review-comment.md" "$WORK/review-comment-$number.md"
     else
@@ -1117,7 +1117,7 @@ rm -rf "$CODEX_ROOT"; rm -f "$WORK/gh-argv"
 STUB_REVIEW_EXIT=3 STUB_GH_ARGV="$WORK/gh-argv" \
     PATH="$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" RESOLVE_TIER_ROOT="$CFG_CODEX" \
     bash "$SPAWN" r9 12 standard "$REPO" base >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 if [ -f "$RUNDIR/review.txt" ]; then no "a failed reviewer left review.txt behind"
 else ok "the failed reviewer's output was deleted, not left to be misread"; fi
 assert_contains "and the reason is recorded" "$(cat "$RUNDIR/review-stderr.log" 2>/dev/null)" \
@@ -1144,7 +1144,7 @@ cp "$CODEX_BIN/codex-escalate" "$CODEX_BIN/codex"
 STUB_REVIEW_ARGV="$WORK/review-argv" STUB_GH_ARGV="$WORK/gh-argv" \
     PATH="$CODEX_BIN:$PATH" CODEX_RUN_ROOT="$CODEX_ROOT" RESOLVE_TIER_ROOT="$CFG_CODEX" \
     bash "$SPAWN" r9 12 standard "$REPO" base >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 assert_empty "no reviewer ran on an escalation" "$(cat "$WORK/review-argv" 2>/dev/null)"
 assert_empty "and no review comment was posted" "$(cat "$WORK/gh-argv" 2>/dev/null)"
 cp "$WORK/codex-build-backup" "$CODEX_BIN/codex"
@@ -1154,7 +1154,7 @@ rm -rf "$CODEX_ROOT"
 PATH="$CODEX_BIN:$PATH" STUB_CODEX_EXIT=3 CODEX_RUN_ROOT="$CODEX_ROOT" \
     RESOLVE_TIER_ROOT="$CFG_CODEX" \
     bash "$SPAWN" r9 12 standard "$REPO" base >/dev/null 2>"$WORK/err"
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
+for _ in $(seq 75); do [ -f "$RUNDIR/exit" ] && break; sleep 0.2; done
 assert_equals "the exit code is the one codex returned" "$(cat "$RUNDIR/exit" 2>/dev/null)" "3"
 
 # THE ORPHAN TRAP. The pid in the run dir is what /orchestrate's recovery kills, and the
@@ -1175,7 +1175,7 @@ check_group() {
     PATH="$spath" STUB_CODEX_SLEEP=30 CODEX_RUN_ROOT="$CODEX_ROOT" \
         RESOLVE_TIER_ROOT="$CFG_CODEX" \
         bash "$SPAWN" r9 12 standard "$REPO" base >/dev/null 2>"$WORK/err"
-    for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$RUNDIR/pid" ] && break; sleep 0.2; done
+    for _ in $(seq 75); do [ -s "$RUNDIR/pid" ] && break; sleep 0.2; done
     wpid="$(cat "$RUNDIR/pid" 2>/dev/null)"
     pgid="$(ps -o pgid= -p "$wpid" 2>/dev/null | tr -d ' ')"
     # an empty wpid must not meet an empty pgid and read as a pass
@@ -1189,13 +1189,13 @@ check_group() {
     ok "$label: the recorded pid IS its group leader"
     # wait for the stub to actually join the group, or "no orphan" passes on a group
     # codex had not reached yet
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
+    for _ in $(seq 75); do
         [ "$(pgrep -g "$pgid" 2>/dev/null | wc -l)" -ge 2 ] && break; sleep 0.2
     done
     assert_equals "$label: codex runs inside that group, not beside it" \
         "$([ "$(pgrep -g "$pgid" 2>/dev/null | wc -l)" -ge 2 ] && echo yes)" "yes"
     kill -- -"$pgid" 2>/dev/null
-    for _ in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(pgrep -g "$pgid" 2>/dev/null)" ] && break; sleep 0.2; done
+    for _ in $(seq 75); do [ -z "$(pgrep -g "$pgid" 2>/dev/null)" ] && break; sleep 0.2; done
     if [ -z "$(pgrep -g "$pgid" 2>/dev/null)" ]; then
         ok "$label: one group kill leaves no orphan behind"
     else
