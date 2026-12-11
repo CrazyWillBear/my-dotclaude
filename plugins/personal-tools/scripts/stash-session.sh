@@ -5,7 +5,7 @@
 # Stashes this session's transcript_path to a temp file so the /verify-plan skill
 # (which never receives session_id/transcript_path in its execution context) can find
 # the current session log. Keyed by sha1(canonical --git-common-dir)[:16] — the same
-# key the skill recomputes, and the same recipe save-handoff.sh uses — so hook and
+# key the skill recomputes, and the same recipe run-log.sh uses — so hook and
 # skill always agree from any subdirectory AND from any linked worktree of the repo
 # (the toplevel changes on EnterWorktree; the common dir never does).
 #
