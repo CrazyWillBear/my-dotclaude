@@ -83,5 +83,11 @@ echo "test: \$ARGUMENTS passes through as the target"
 assert_contains 'ARGUMENTS pass-through' "$content" '$ARGUMENTS'
 
 # ---------------------------------------------------------------------------
+echo "test: the launcher picks effort from the tier and passes it"
+assert_contains "trivial -> medium" "$(cat "$SKILL_FILE")" "trivial → \`medium\`"
+assert_contains "standard -> high" "$(cat "$SKILL_FILE")" "standard → \`high\`"
+assert_contains "complex -> xhigh" "$(cat "$SKILL_FILE")" "complex → \`xhigh\`"
+assert_contains "passed on the Agent call" "$(cat "$SKILL_FILE")" '`effort: "<effort>"`'
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

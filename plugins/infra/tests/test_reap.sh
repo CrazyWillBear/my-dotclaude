@@ -30,6 +30,13 @@ fi
 
 # start <tag> — a sleeper carrying the tag, detached from this shell's process group
 start() { ORCH_WORKER="$1" setsid sleep 300 >/dev/null 2>&1 & PIDS+=("$!"); LAST="$!"; }
+# daemon <tag> — a tagged process whose comm is "sccache": bash renames itself, then blocks on a
+# fifo. Not a renamed copy of sleep: a multi-call coreutils (uutils) exits under an unknown name.
+mkfifo "$WORK/fifo"
+daemon() {
+    ORCH_WORKER="$1" setsid bash -c 'printf sccache >/proc/self/comm; read -r <>"$0"' "$WORK/fifo" >/dev/null 2>&1 &
+    PIDS+=("$!"); LAST="$!"
+}
 alive() { kill -0 "$1" 2>/dev/null; }
 settle() { sleep 0.3; }
 
@@ -68,12 +75,23 @@ ORCH_WORKER=r4/1 bash -c 'bash "$1" r4/1; echo "survived rc=$?"' _ "$REAP" >"$WO
 assert_contains "the caller lived to see the exit code" "$(cat "$WORK/self")" "survived rc=0"
 
 echo "test: a per-user shared daemon the worker started is left alone"
-cp "$(command -v sleep)" "$WORK/sccache"
-ORCH_WORKER=r5/1 setsid "$WORK/sccache" 300 >/dev/null 2>&1 &
-PIDS+=("$!"); D="$!"
+daemon r5/1; D="$LAST"
 sleep 0.3
+alive "$D" && ok "the fake daemon is running" || no "the fake daemon never started"
 bash "$REAP" r5/1 >/dev/null 2>&1
 alive "$D" && ok "sccache survived the reap" || no "a shared daemon was killed"
+
+echo "test: --list prints the worker's pids, kills nothing, and leaves out shared daemons"
+start r6/1; L="$LAST"
+daemon r6/1; LD="$LAST"
+sleep 0.3
+OUT="$(bash "$REAP" --list r6/1 2>/dev/null)"; RC=$?
+assert_equals "exit 0" "$RC" "0"
+assert_equals "lists only the worker's own process" "$OUT" "$L"
+alive "$L" && ok "--list killed nothing" || no "--list killed the process"
+alive "$LD" && ok "the shared daemon is running, just not listed" || no "the fake daemon is gone"
+assert_equals "no match prints nothing" "$(bash "$REAP" --list nope/1 2>/dev/null)" ""
+kill -9 "$L" "$LD" 2>/dev/null
 
 echo "test: nothing matching is not an error"
 OUT="$(bash "$REAP" nope/1 2>&1)"; RC=$?

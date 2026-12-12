@@ -86,7 +86,7 @@ assert_not_contains "never claims success on an unvalidated roster" "$BODY" "wit
 echo "test: it does not clobber an existing roster/charter/briefs on a re-run"
 assert_contains "checks for existing state before writing" "$BODY" "existing"
 assert_contains "shows a diff before overwriting" "$BODY" "diff"
-assert_contains "asks before overwriting, same precedent as init-python-project" "$BODY" "ask before overwriting"
+assert_contains "asks before overwriting" "$BODY" "ask before overwriting"
 assert_contains "never clobbers silently" "$BODY" "never clobber silently"
 
 # The skill writes the roster and stops. Someone who has just run it needs the one
@@ -179,14 +179,6 @@ if [ -f "$SCRATCH/.claude/swarm/roster.json" ]; then ok "roster.json written"; e
 if [ -f "$SCRATCH/.claude/swarm/charter.md" ]; then ok "charter.md written"; else no "charter.md missing"; fi
 assert_equals "charter.md matches the shipped template verbatim" \
     "$(cat "$SCRATCH/.claude/swarm/charter.md")" "$(cat "$TEMPLATES/charter.md")"
-# Rotation's first lost-message window (docs/swarm-design.md § Rotation): a brief lands
-# while the peer is writing its handoff. Nothing in a script can catch that one — only
-# the charter closes it, so the line has to actually ship.
-CHARTER="$(cat "$TEMPLATES/charter.md")"
-assert_contains "the charter closes the mid-handoff window" "$CHARTER" "after you start"
-assert_contains "naming the command it applies to" "$CHARTER" "/handoff"
-assert_contains "and saying the message goes in verbatim" "$CHARTER" "verbatim"
-
 for role in $CHOSEN; do
     if [ -f "$SCRATCH/.claude/swarm/inbox/$role/brief.md" ]; then
         ok "brief written for chosen role $role"

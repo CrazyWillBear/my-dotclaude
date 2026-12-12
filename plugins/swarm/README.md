@@ -2,7 +2,7 @@
 
 Roster-driven **multi-session teams**. `/init-swarm` scaffolds a project's roster, charter and
 briefs; `swarm.sh` runs the team. See
-[`docs/swarm-design.md` § Roster / § Lifecycle / § Rotation](../../docs/swarm-design.md).
+[`docs/swarm-design.md` § Roster / § Lifecycle](../../docs/swarm-design.md).
 
 ```
 plugins/swarm/
@@ -10,7 +10,7 @@ plugins/swarm/
 ├── skills/
 │   └── init-swarm/SKILL.md           # /init-swarm — write .claude/swarm/ for this project; spawns nothing
 ├── scripts/
-│   ├── swarm.sh                      # run the team: up | down | rotate | attach | brief
+│   ├── swarm.sh                      # run the team: up | down | attach | brief
 │   ├── roster.sh                     # validate roster.json, and answer get/list against it
 │   └── memory.sh                     # scaffold .claude/swarm/memory/ (real wilcus-vault, or a fallback tree)
 ├── templates/
@@ -47,11 +47,11 @@ overwritten.
 ## Three kinds of row, and only one of them is a session
 
 `roster.json` is one object keyed by role name, each row carrying `kind`, `backend`, `model`,
-`effort` (plus optional `rotate_at` / `autocompact`, defaulting to 300000 / 400000).
+`effort` (plus an optional `autocompact` window, default 400000 — a peer compacts itself at that size).
 
 | kind | what it is |
 |---|---|
-| `manager`, `doer` | a **peer** — a standing `claude --bg` session named by its role, which idles between briefs and is replaced by rotation |
+| `manager`, `doer` | a **peer** — a standing `claude --bg` session named by its role, which idles between briefs |
 | `orchestrator` | **your own interactive session**, the one that relays and merges. Not a peer; `swarm.sh` never starts or stops it as one |
 | `worker` | never a session at all — one-shot task work, spawned per issue by `/orchestrate` |
 
@@ -62,7 +62,6 @@ A `worker` row must name its `manager`, and that manager must exist in the same 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/swarm.sh" up          [project-dir]
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/swarm.sh" down        [project-dir]
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/swarm.sh" rotate <role> <handoff-path> [project-dir]
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/swarm.sh" attach <role> [project-dir]
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/swarm.sh" brief  <role> <file> [project-dir]
 ```
@@ -74,22 +73,16 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/swarm.sh" brief  <role> <file> [project-dir]
   A peer that fails to spawn aborts `up` **before** the orchestrator: a half-built swarm the
   orchestrator cannot see is worse than no swarm at all.
 - **`down`** stops this project's live peers. Never the orchestrator.
-- **`rotate`** replaces one peer's process while keeping its name — wait for idle, stop, respawn
-  with the predecessor's handoff prepended. It is the peer equivalent of `/clear` then `go`.
-  Nothing here measures context: the peer nudges itself from its own transcript (the
-  [`context`](../context/README.md) plugin's watchdog), and you rotate it once it replies that it
-  is ready.
 - **`brief`** copies a file into a role's inbox — a manual, occasional call; nothing in `up`,
-  `down`, `rotate` or `attach` invokes it. In practice an inbox holds only the role's
-  standing `brief.md` from init; a peer lists it once after a handoff, but ongoing
-  coordination is `SendMessage`, not a file drop.
+  `down` or `attach` invokes it. In practice an inbox holds only the role's
+  standing `brief.md` from init; ongoing coordination is `SendMessage`, not a file drop.
 
 **Addressing is the one thing to get right.** `claude stop` and `claude attach` take a session
 **id** and reject a name outright; the name is what `SendMessage` uses. Every id here comes from
 `session-status.sh`, column 2.
 
 **Peers are scoped by cwd, not by name.** A peer carries no run prefix — the name is the stable
-address a rotation reuses — so two projects each running a `swe-manager` share a name. That is why
+address `up` and `down` reuse — so two projects each running a `swe-manager` share a name. That is why
 a peer is spawned *from* its project directory, and why `down` in one project cannot reach
 another's.
 

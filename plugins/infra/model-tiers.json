@@ -3,15 +3,15 @@
     "planner":     { "backend": "claude", "model": "sonnet", "effort": "high" },
     "implementer": [
       { "backend": "codex",  "model": "gpt-6-luna",    "effort": "xhigh" },
-      { "backend": "claude", "model": "haiku",         "effort": "xhigh" }
+      { "backend": "claude", "model": "haiku",         "effort": "high" }
     ],
-    "reviewer":    { "backend": "claude", "model": "sonnet", "effort": "high" }
+    "reviewer":    { "backend": "claude", "model": "sonnet", "effort": "medium" }
   },
   "standard": {
     "planner":     { "backend": "claude", "model": "opus",  "effort": "medium" },
     "implementer": [
       { "backend": "codex",  "model": "gpt-6-luna",    "effort": "xhigh" },
-      { "backend": "claude", "model": "haiku",         "effort": "xhigh" }
+      { "backend": "claude", "model": "sonnet",        "effort": "medium" }
     ],
     "reviewer":    { "backend": "claude", "model": "opus",  "effort": "medium" }
   },

@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
 #
-# Docs-staleness nudge — a Stop hook for the context plugin.
+# Docs-staleness nudge — a Stop hook for personal-tools.
 #
 # When a batch changed code but touched NO docs, give a soft "heads up — docs may
 # be stale" so the docs get folded into the same commit. It never edits or commits
 # anything itself: a Stop hook can only refuse the stop and hand the agent a
 # suggestion. The block + per-HEAD dedupe means it fires at most once per batch.
-#
-# This is an independent soft nudge that rides out on the same Stop batch as the
-# watchdog — cross-plugin Stop ordering does not matter, since each surfaces its
-# own advisory and none suppresses another.
 #
 # Design notes:
 #   * Hooks are plain shell; they cannot edit docs or call tools for the user. So
@@ -17,6 +13,10 @@
 #   * Fail open: any error / missing dependency exits 0 so we never wedge a session.
 #   * Deduped once per batch: we record the current HEAD per session and stay
 #     silent until a commit moves HEAD, so we nudge at most once per batch.
+
+# Never inside a kit worker box: those are `claude -p` sessions (the reviewer loads
+# personal-tools via --plugin-dir), where a Stop block replaces the final output (#83).
+case "${CLAUDE_CONFIG_DIR:-}" in "${CLAUDE_BOX_ROOT:-${HOME:-/nonexistent}/.claude/kit/boxes}"/*) cat >/dev/null; exit 0 ;; esac
 
 # Capture the hook JSON into an env var (avoids stdin/quoting headaches in python).
 export HOOK_INPUT="$(cat)"

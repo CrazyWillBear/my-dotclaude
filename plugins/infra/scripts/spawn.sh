@@ -9,7 +9,7 @@
 # argv from worker-cmd.sh). Both run through the SAME wrapper and leave the SAME run dir
 # (§ THE RUN DIR below) — the backend changes the command, nothing else.
 #
-# A PEER is a standing role session that idles between briefs and is rotated by handoff:
+# A PEER is a standing role session that idles between briefs:
 # a `claude --bg` session (docs/swarm-design.md § Topology, § Charter, § Lifecycle).
 #
 # Usage:
@@ -29,16 +29,13 @@
 #     --env NAME=VALUE      repeatable; exported into the worker's process, never logged
 #     --browser             give a CLAUDE worker the Playwright MCP server (default: none)
 #   peer:
-#     --name NAME           the role name. This IS the session's stable address: a
-#                           rotation stops the process and respawns under the same
-#                           name, so no run prefix (§ Rotation).
+#     --name NAME           the role name. This IS the session's stable address, so
+#                           no run prefix.
 #     --brief FILE          the role's standing brief; its TEXT becomes the prompt
 #     --charter FILE        the team charter; its TEXT is appended to the system
 #                           prompt. There is no --append-system-prompt-file on the
 #                           CLI, so it is read here.
-#     --handoff FILE        rotating a peer: prepend a read-this-first instruction
-#                           naming the predecessor's handoff doc
-#     --autocompact WINDOW  compaction backstop (default 400k, § Rotation)
+#     --autocompact WINDOW  compaction backstop (default 400k)
 #     --orchestrator NAME   who the peer reports to; resolved from this session when
 #                           omitted (session-status.sh --self)
 #   both:
@@ -60,8 +57,8 @@
 #   --system-prompt-snapshot off
 #                               `on` (the default) records the rendered system prompt on
 #                               the conversation's first request and replays it verbatim
-#                               forever, so a rotated peer would keep the charter text it
-#                               was born with. Off re-renders it every request.
+#                               forever, so a long-lived peer would keep the charter text
+#                               it was born with. Off re-renders it every request.
 #   --disallowedTools ...       the irreversible, outward-facing writes stay on the
 #                               main thread (#77). The list is worker-cmd.sh's — IDENTICAL
 #                               for both forms: a peer has more standing, not more reach.
@@ -95,7 +92,7 @@ if [ "${1:-}" = peer ]; then
 # PEER — a standing role session.
 # ---------------------------------------------------------------------------
 shift
-BRIEF=""; CHARTER=""; HANDOFF=""; AUTOCOMPACT=400k
+BRIEF=""; CHARTER=""; AUTOCOMPACT=400k
 while [ $# -gt 0 ]; do
     case "$1" in
         --name)         need $# --name;         NAME="$2";        shift 2 ;;
@@ -103,7 +100,6 @@ while [ $# -gt 0 ]; do
         --charter)      need $# --charter;      CHARTER="$2";     shift 2 ;;
         --model)        need $# --model;        MODEL="$2";       shift 2 ;;
         --effort)       need $# --effort;       EFFORT="$2";      shift 2 ;;
-        --handoff)      need $# --handoff;      HANDOFF="$2";     shift 2 ;;
         --autocompact)  need $# --autocompact;  AUTOCOMPACT="$2"; shift 2 ;;
         --orchestrator) need $# --orchestrator; ORCH="$2";        shift 2 ;;
         --dry-run)      DRY=1; shift ;;
@@ -123,14 +119,13 @@ done
 usable() { [ -f "$2" ] && [ -s "$2" ] || die "$1 file is missing or empty: $2"; }
 usable brief   "$BRIEF"
 usable charter "$CHARTER"
-[ -z "$HANDOFF" ] || usable handoff "$HANDOFF"
 
 else
 # ---------------------------------------------------------------------------
 # WORKER — one issue, one-shot.
 # ---------------------------------------------------------------------------
 [ $# -ge 5 ] || die "usage: spawn.sh <runid> <issue> <tier> <worktree> <base-branch> [--role build|fix] [--round N] [--attempt N] [--env NAME=VALUE]... [--browser] [--dry-run]
-       spawn.sh peer --name NAME --brief FILE --charter FILE --model M --effort E [--handoff FILE] [--autocompact WINDOW] [--orchestrator NAME] [--dry-run]"
+       spawn.sh peer --name NAME --brief FILE --charter FILE --model M --effort E [--autocompact WINDOW] [--orchestrator NAME] [--dry-run]"
 
 RUNID="$1"; ISSUE="${2#\#}"; TIER="$3"; WORKTREE="$4"; BASE="$5"
 shift 5
@@ -209,17 +204,9 @@ fi
 
 if [ -z "$WORKTREE" ]; then
 # ---------------------------------------------------------------------------
-# The peer's prompt: [handoff instruction] + the brief + the report paragraph.
+# The peer's prompt: the brief + the report paragraph.
 # ---------------------------------------------------------------------------
-HANDOFF_BLOCK=""
-if [ -n "$HANDOFF" ]; then
-    HANDOFF_BLOCK="You are RESUMING the $NAME role. FIRST read your handoff at $HANDOFF, in
-full: it is your predecessor's state — what is in flight, what is blocked, and what was
-promised to whom. Then continue from there. Your standing role follows.
-
-"
-fi
-TASK="$HANDOFF_BLOCK$(cat "$BRIEF")
+TASK="$(cat "$BRIEF")
 
 REPORT WITH SendMessage. Your plain text output is INVISIBLE to every other session —
 anything anyone else needs MUST go through the SendMessage tool, addressed to \"$ORCH\".
@@ -315,7 +302,7 @@ ${PLAN_STEP}1. Read the issue AND its comments first: \`gh issue view $ISSUE --c
    mechanism, not hygiene: if this session is killed, its replacement resumes from
    your last commit instead of restarting the issue.
    You are the implementer: follow the contract in
-   $CONTRACT — dedup-search before writing new code,
+   $CONTRACT — search for code to reuse before writing new code,
    build the slice's central mechanism FOR REAL, and if you genuinely must defer real
    wiring, DECLARE it: "Mocked: <what>. Real wiring blocked by: #N | deferred to
    integration", in the commit body and in your report. An undeclared central
@@ -619,7 +606,7 @@ bash -c '
     (cd "$worktree" && "${worker[@]}") >"$rundir/events.jsonl" 2>"$rundir/stderr.log" </dev/null
     rc=$?
     for name in "${env_names[@]}"; do unset "$name"; done
-    # A claude worker has no -o: its report is the stream'\''s last result event.
+    # A claude worker has no -o: its report is the stream'\''s last structured_output.
     bash "$report" "$rundir"
     # Anything the worker may have left at the reviewer path is gone before the reviewer
     # writes: with a non-default CODEX_RUN_ROOT the run dir can land somewhere the worker

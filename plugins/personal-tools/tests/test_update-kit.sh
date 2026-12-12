@@ -110,7 +110,7 @@ fi
 # ---------------------------------------------------------------------------
 echo "test: one marketplace-update call plus one plugin-update call per manifest plugin"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
-    count=$(wc -l < "$CLAUDE_STUB_LOG")
+    count=$(grep -vc 'plugin uninstall' "$CLAUDE_STUB_LOG")
     want=$(( $(grep -c '"source": "./plugins/' "$REPO_ROOT/.claude-plugin/marketplace.json") + 1 ))
     assert_equals "marketplace call + one per real manifest plugin" "$count" "$want"
 else
@@ -127,10 +127,19 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-echo "test: context, personal-tools and workflow are each updated (order not asserted)"
+echo "test: a plugin retired from the kit (context) is uninstalled"
+if [ -f "$CLAUDE_STUB_LOG" ]; then
+    assert_contains "uninstalls context" "$(cat "$CLAUDE_STUB_LOG")" "plugin uninstall context@my-dotclaude"
+    assert_contains "and says so" "$out" "removed retired plugin context"
+else
+    no "cannot check uninstall call — log missing"
+fi
+
+# ---------------------------------------------------------------------------
+echo "test: swarm, personal-tools and workflow are each updated (order not asserted)"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
     calls="$(cat "$CLAUDE_STUB_LOG")"
-    assert_contains "updates context"       "$calls" "plugin update context"
+    assert_contains "updates swarm"         "$calls" "plugin update swarm"
     assert_contains "updates personal-tools" "$calls" "plugin update personal-tools"
     assert_contains "updates workflow"       "$calls" "plugin update workflow"
 else
@@ -149,7 +158,7 @@ cat > "$FAKE_ROOT/.claude-plugin/marketplace.json" <<'EOF'
   "plugins": [
     {"name": "personal-tools"},
     {"name": "workflow"},
-    {"name": "context"}
+    {"name": "extra"}
   ]
 }
 EOF
@@ -168,11 +177,20 @@ assert_equals "exits 0 with a third plugin in the manifest" "$rc3" "0"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
     calls3="$(cat "$CLAUDE_STUB_LOG")"
     count3=$(wc -l < "$CLAUDE_STUB_LOG")
-    assert_equals "four claude calls (marketplace + 3 plugins)" "$count3" "4"
-    assert_contains "updates the third, unnamed plugin" "$calls3" "plugin update context"
+    assert_equals "five claude calls (marketplace + 3 plugins + retired uninstall)" "$count3" "5"
+    assert_contains "updates the third, unnamed plugin" "$calls3" "plugin update extra"
 else
     no "no claude calls recorded for the third-plugin manifest"
 fi
+
+echo "test: a retired name the manifest still lists is updated, never uninstalled"
+cat > "$FAKE_ROOT/.claude-plugin/marketplace.json" <<'EOF'
+{ "plugins": [ {"name": "personal-tools"}, {"name": "context"} ] }
+EOF
+rm -f "$CLAUDE_STUB_LOG"
+PATH="$WORK/bin:$PATH" HOME="$THIRD_HOME" bash "$SCRIPT" >/dev/null 2>&1
+assert_contains "context still updated" "$(cat "$CLAUDE_STUB_LOG" 2>/dev/null)" "plugin update context"
+assert_not_contains "and not uninstalled" "$(cat "$CLAUDE_STUB_LOG" 2>/dev/null)" "plugin uninstall"
 
 # ---------------------------------------------------------------------------
 # A plugin added to the manifest after the user installed the kit (e.g. infra)
@@ -380,7 +398,7 @@ case "$url" in
   "plugins": [
     {"name": "personal-tools"},
     {"name": "workflow"},
-    {"name": "context"}
+    {"name": "extra"}
   ]
 }
 MANIFEST
@@ -400,7 +418,7 @@ rc3r=$?
 assert_equals "exit 0 with the remote common.sh fallback" "$rc3r" "0"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
     calls3r="$(cat "$CLAUDE_STUB_LOG")"
-    assert_contains "remote fallback still updates context"        "$calls3r" "plugin update context"
+    assert_contains "remote fallback still updates swarm"          "$calls3r" "plugin update swarm"
     assert_contains "remote fallback still updates personal-tools" "$calls3r" "plugin update personal-tools"
     assert_contains "remote fallback still updates workflow"       "$calls3r" "plugin update workflow"
 else
@@ -428,9 +446,9 @@ rc3rt=$?
 assert_equals "exit 0 with the remote fallback third-plugin manifest" "$rc3rt" "0"
 if [ -f "$CLAUDE_STUB_LOG" ]; then
     calls3rt="$(cat "$CLAUDE_STUB_LOG")"
-    assert_equals "four claude calls via remote fallback (marketplace + 3 plugins)" \
-        "$(wc -l < "$CLAUDE_STUB_LOG")" "4"
-    assert_contains "remote fallback updates the third, unnamed plugin" "$calls3rt" "plugin update context"
+    assert_equals "five claude calls via remote fallback (marketplace + 3 plugins + retired uninstall)" \
+        "$(wc -l < "$CLAUDE_STUB_LOG")" "5"
+    assert_contains "remote fallback updates the third, unnamed plugin" "$calls3rt" "plugin update extra"
 else
     no "no claude calls recorded for the remote-fallback third-plugin manifest"
 fi
@@ -493,7 +511,7 @@ fi
 
 # ---------------------------------------------------------------------------
 # Review round 1 (issue #84): the manual `claude plugin install` fallback had
-# fallen behind the marketplace manifest (missing the context plugin) — assert
+# fallen behind the marketplace manifest (missing a plugin) — assert
 # against the real manifest, derived the same way tcr_install_our_plugins does,
 # so a future plugin addition can't drift out of this doc silently again.
 # ---------------------------------------------------------------------------

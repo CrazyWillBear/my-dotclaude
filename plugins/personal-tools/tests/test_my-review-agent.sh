@@ -6,11 +6,8 @@
 # the content obligations the severity-routing contract depends on:
 #
 #   1. File exists at the expected discovery path.
-#   2. Frontmatter pins model: opus and effort: xhigh. The Agent tool has no
-#      effort parameter, so this pin GOVERNS every Agent-tool spawn — including
-#      a caller's tier-routed one, which overrides model per call but cannot
-#      touch effort. (Workflow agent() does take opts.effort, so /orchestrate
-#      routes it per call.)
+#   2. Frontmatter pins model: opus and effort: high — the fallback for any spawn
+#      that passes no model/effort (the /my-review launcher passes both by tier).
 #   3. The 4-tier severity taxonomy (critical/high/medium/low) is present and
 #      the old blocker/warning/nit vocabulary is gone.
 #   4. The verdict line re-anchors APPROVE WITH NITS to only-low findings.
@@ -64,8 +61,8 @@ assert_not_contains "model: fable is gone" "$content" "model: fable"
 assert_not_contains "model: inherit is gone" "$content" "model: inherit"
 
 # ---------------------------------------------------------------------------
-echo "test: frontmatter pins effort: xhigh"
-assert_contains "effort pinned to xhigh" "$content" "effort: xhigh"
+echo "test: frontmatter pins effort: high"
+assert_contains "effort pinned to high" "$content" "effort: high"
 assert_not_contains "effort: max is gone" "$content" "effort: max"
 
 # ---------------------------------------------------------------------------
