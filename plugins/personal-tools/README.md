@@ -8,28 +8,23 @@ plugins/personal-tools/
 ├── .claude-plugin/plugin.json     # manifest
 ├── skills/
 │   ├── check-updates/SKILL.md     # /check-updates — report whether a newer kit release is available
-│   ├── dedup-search/SKILL.md      # /dedup-search — search for reusable code before writing new code
-│   ├── diagnose/SKILL.md          # /diagnose — root-cause debugging workflow (6 phases)
-│   ├── explain/SKILL.md           # /explain — whole-codebase overview
 │   ├── grill-me/SKILL.md          # /grill-me — interrogate the task, emit a shared-understanding summary
-│   ├── init-python-project/SKILL.md  # /init-python-project — scaffold Python project docs
 │   ├── my-review/SKILL.md         # /my-review [PR#] — deep, security-weighted review; forward-or-judge model pick
 │   ├── update-kit/SKILL.md        # /update-kit — apply the latest kit release
 │   └── verify-plan/SKILL.md       # /verify-plan — check plan/PRD/issues vs session decisions
 ├── agents/
-│   └── my-review.md               # my-review — the reviewer brain (opus, xhigh); also runs the central-mechanism/mock-drift audit on issue branches
+│   └── my-review.md               # my-review — the reviewer brain (opus, high fallback); also runs the central-mechanism/mock-drift audit on issue branches
 ├── hooks/
-│   └── hooks.json                 # PreToolUse (worktree-guard) + SessionStart (notify-update, worktree-gc) + UserPromptSubmit (stash-session)
+│   └── hooks.json                 # PreToolUse (worktree-guard) + SessionStart (notify-update, worktree-gc) + UserPromptSubmit (stash-session) + Stop (suggest-docs)
 ├── scripts/
 │   ├── check-update.sh            # backing script for /check-updates — compares installed vs latest release
 │   ├── update-kit.sh              # backing script for /update-kit — marketplace entry, every listed plugin, status line
-│   ├── dedup-search.sh            # backing script for /dedup-search — ripgrep/ctags candidate table for the given terms
 │   ├── notify-update.sh           # SessionStart hook — surfaces an available update (reuses check-update.sh, throttled, fail-open)
+│   ├── suggest-docs.sh            # Stop hook — one soft "docs may be stale" nudge per batch that changed code but no docs (fail-open)
 │   ├── stash-session.sh           # UserPromptSubmit hook — stashes transcript_path for /verify-plan (fail-open)
 │   ├── distill-transcript.sh      # strips a transcript to its spoken turns (~12x) so /verify-plan reads dialogue, not tool output
 │   ├── worktree-guard.sh          # PreToolUse hook — denies Edit/Write/NotebookEdit into the primary tree; forces a worktree (fail-open)
 │   └── worktree-gc.sh             # SessionStart hook — sweeps crash-orphaned .claude/worktrees/* (clean + no-commits + old, fail-open)
-├── templates/                     # language-neutral CLAUDE.md + STYLEGUIDE.md, filled by the init-* skills
 └── README.md                      # this file
 ```
 
@@ -48,32 +43,11 @@ plugins/personal-tools/
   results and tool-call parameters, so measuring the raw file tripped the size cap on exactly the
   long, reversal-heavy sessions this check is worth running on. Pairs with `/grill-me` →
   `/to-prd` → `/to-issues`.
-- **`/dedup-search [task]`** — search the repo for reusable or extendable code before writing
-  anything new. It extracts 3–8 concrete search terms from the task description, runs the
-  `scripts/dedup-search.sh` helper against the repo, and triages each candidate into
-  **reuse** (call it directly), **extend** (targeted addition needed), or **none**
-  (coincidental match). Emits a ranked reuse-candidate list, or an explicit
-  "searched, nothing reusable" statement so the caller knows the search ran.
-- **`/diagnose [bug]`** — root-cause a bug through a disciplined 6-phase loop: build a feedback
-  loop → reproduce → rank falsifiable hypotheses → instrument → fix with a regression test →
-  clean up + post-mortem. Runs on the main thread (your model); reuses the project's TDD +
-  done-check rather than restating them.
-- **`/explain`** — a plain-English architecture overview of the *whole* codebase. It runs
-  on the main thread (Sonnet) and spawns the **Explore** agent to map the repo first,
-  then synthesizes. It runs in the main thread on purpose: only the main thread can spawn
-  Explore — subagents can't spawn subagents.
-- **`/init-python-project [dir]`** — minimal scaffold for a Python project: drops a filled
-  `CLAUDE.md`, `STYLEGUIDE.md`, and a Python `.gitignore` into the target dir, wired for a
-  **uv + ruff + mypy + pytest** toolchain. It reads the language-neutral base in
-  `templates/` and substitutes the Python commands; it does *not* create a
-  `pyproject.toml` or venv (left to `uv init`). The base templates are shared, so a future
-  `init-node` / `init-go` can fill the same files for another stack.
 - **`/my-review [PR#] [--complexity <tier>]`** — a deep, **security-weighted** code review of your
   local working diff (no arg) or a named **PR** (`/my-review 42`). It picks the reviewer model
   **forward-or-judge**: `--complexity <tier>` wins, else a tier already confirmed this session, else
   it judges one from a cheap **diff peek** (`git diff HEAD --stat` / `gh pr diff <N> --stat`) — then
-  a **complex** diff prompts **opus** (default) vs **fable** while anything lighter runs **opus**
-  with no prompt. It then spawns the `my-review` agent (**xhigh** reasoning) on that model: a
+  it picks **opus** (fable only for a large, subtle complex diff), never asking. It then spawns the `my-review` agent on that model, at an effort set by the tier (trivial medium, standard high, complex xhigh): a
   dedicated security pass first (injection, authn/authz, secrets, unsafe deserialization, SSRF,
   crypto misuse, …), then a general correctness/quality pass driven by the repo's own
   `STYLEGUIDE.md` / `CLAUDE.md`. **Read-only, report-only** — emits a verdict plus findings graded
@@ -99,10 +73,14 @@ plugins/personal-tools/
   non-blocking notice naming the version and telling you to run `/update-kit`.
 - **`/update-kit`** — apply the latest kit release on this machine. Runs
   `claude plugin marketplace update my-dotclaude`, then updates every plugin listed in its
-  manifest via `claude plugin update`, then refreshes the status line (`global/statusline.py`
+  manifest via `claude plugin update` (uninstalling the retired `context` plugin), then refreshes the status line (`global/statusline.py`
   plus its `settings.json` wiring — not plugin payload, so the plugin updates don't carry it;
   a refresh failure is non-fatal), then prints a reminder to restart Claude Code.
-  No arguments needed; works for both developer and simple-setup audiences.
+  No arguments needed.
+- **Docs-staleness nudge** (`scripts/suggest-docs.sh`, a `Stop` hook) — when a batch changed
+  code but touched no docs, it refuses the stop once with a "docs may be stale" suggestion so
+  the docs land in the same commit. It never edits anything, dedupes per HEAD so it fires at
+  most once per batch, and **fails open**.
 - **Worktree isolation** (`scripts/worktree-guard.sh` + `scripts/worktree-gc.sh`, wired in
   `hooks/hooks.json`) — enforces the global "worktree per coding task" rule so parallel sessions
   never collide in one checkout. **`worktree-guard.sh`** (`PreToolUse` on `Edit|Write|NotebookEdit`)
@@ -114,14 +92,14 @@ plugins/personal-tools/
   than `MYDOTCLAUDE_WORKTREE_GC_AGE` (default `43200`s / 12h). Both **fail open**. Set
   `MYDOTCLAUDE_WORKTREE_GUARD=0` to disable the guard (e.g. on a Claude Code without
   `EnterWorktree`). **Requires** a Claude Code with the `EnterWorktree` tool and the
-  `worktree.baseRef` setting — the setup scripts install `worktree.baseRef=head` so a new worktree
+  `worktree.baseRef` setting — the setup script installs `worktree.baseRef=head` so a new worktree
   branches off the current `HEAD`. **Gap:** raw Bash mutations (`sed -i`, `>`, `tee`, `git apply`)
   bypass the guard — it gates the `Edit`/`Write`/`NotebookEdit` tools only.
 
 ## How the pieces map to Claude Code
 
 - **Skills** (`skills/<name>/SKILL.md`) become slash commands named after the directory:
-  `diagnose/` → `/diagnose`. Frontmatter sets the description, argument hint, and the `model` to
+  `grill-me/` → `/grill-me`. Frontmatter sets the description, argument hint, and the `model` to
   run on. (Claude Code also supports an `agent:` field to run a skill *inside* a subagent, but
   no skill here uses it — `/my-review` now spawns its agent explicitly so it can pick the model
   first.)

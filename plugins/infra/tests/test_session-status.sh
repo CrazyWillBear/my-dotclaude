@@ -146,7 +146,7 @@ assert_equals "a session with no name exits 1" "$?" "1"
 
 # ---------------------------------------------------------------------------
 # --peers resolves a ROLE NAME to an id. A peer is named by its role with NO run
-# prefix (docs/swarm-design.md § Rotation: the name is the stable address), so the
+# prefix (docs/swarm-design.md § Topology: the name is the stable address), so the
 # runid filter above cannot see one at all. swarm.sh up needs this to know which
 # roster peers are missing; down and attach need it because `claude stop` and
 # `claude attach` take an id and reject a name.
@@ -176,7 +176,7 @@ echo "test: a peer entry with no cwd cannot be claimed by this project"
 stub_claude 0 '[{ "id": "p444", "kind": "background", "name": "swe-manager", "state": "idle" }]'
 assert_contains "unattributable -> gone" "$(run --peers /proj swe-manager)" "swe-manager - - gone"
 
-# A rotation stops a peer and respawns it under the SAME name, so both the corpse and
+# A `down` then `up` stops a peer and respawns it under the SAME name, so both the corpse and
 # the successor are in the list. Answer with the live one or `down` stops nothing and
 # `up` sees a peer that is really gone.
 echo "test: on a duplicate name the LIVE session wins"

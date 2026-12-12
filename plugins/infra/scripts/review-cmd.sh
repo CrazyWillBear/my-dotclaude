@@ -15,12 +15,12 @@
 # § Codex backend, #100). This argv is `claude -p` IN THE REVIEWER BOX (a per-role
 # CLAUDE_CONFIG_DIR link-kit.sh builds: the user's credentials, a reviewer CLAUDE.md, no user
 # hooks or MCP servers, and of the plugins only personal-tools — whose own hooks therefore
-# load too; none is a Stop hook), running AS the `my-review` agent — `--plugin-dir
+# load too; its suggest-docs Stop hook bows out inside a box, #83), running AS the `my-review` agent — `--plugin-dir
 # ~/.claude/kit/personal-tools --agent my-review` — on the commit range: one session, not a
 # launcher that spawns a subagent. ~7k tokens to start instead of a full user config's ~44k.
 #
 # MODEL AND EFFORT are the reviewer cell's: `--model` and `--effort` on the command line beat
-# the agent frontmatter's `model: opus` / `effort: xhigh` (verified 2026-10-17 with haiku:
+# the agent frontmatter's `model: opus` / `effort: high` (verified 2026-10-17 with haiku:
 # `--effort low` thought 289 tokens, `--effort max` 18,261, on the same review).
 #
 # Usage:

@@ -2,7 +2,7 @@
 #
 # Tests for scripts/notify-update.sh — the SessionStart update-notify hook.
 #
-# Black-box (watchdog-test style): we stub `curl` on PATH, point the throttle
+# Black-box: we stub `curl` on PATH, point the throttle
 # cache at an isolated dir via NOTIFY_UPDATE_CACHE_DIR, feed a SessionStart hook
 # payload on stdin, run the real hook, and assert on the JSON it prints plus the
 # cache file it writes:

@@ -13,9 +13,10 @@
 #   * no tracked changes -> silent;
 #   * same HEAD twice -> second call deduped silent;
 #   * stop_hook_active -> silent (no re-loop);
+#   * inside a kit worker box (a `claude -p` session) -> silent, never blocks;
 #   * no git / python3 on PATH -> fail open (exit 0, silent).
 #
-# Run: bash plugins/context/tests/test_suggest-docs.sh  (non-zero if any fail)
+# Run: bash plugins/personal-tools/tests/test_suggest-docs.sh  (non-zero if any fail)
 
 set -u
 
@@ -28,6 +29,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 # Isolate state files ($TMPDIR is honored by python's tempfile) from real sessions.
 export TMPDIR="$WORK/tmp"
+# A test run inside a worker box must not trip the hook's box guard.
+unset CLAUDE_CONFIG_DIR CLAUDE_BOX_ROOT
 mkdir -p "$TMPDIR"
 GLOBAL_HOME="$WORK/home"
 mkdir -p "$GLOBAL_HOME/.claude"
@@ -121,6 +124,21 @@ init_repo
 stage_change src/app.sh "echo hi"
 out=$(run_suggest sid-d5 true)
 assert_empty "stop_hook_active true: silent" "$out"
+
+# ---------------------------------------------------------------------------
+# The reviewer box runs `claude -p --plugin-dir personal-tools`, so this hook loads there.
+# A Stop block inside -p prints the reply to the nudge instead of the verdict (#83).
+echo "test: inside a kit worker box (claude -p) stays silent"
+init_repo
+stage_change src/app.sh "echo hi"
+out=$(printf '{"hook_event_name":"Stop","session_id":"sid-d7","stop_hook_active":false}' \
+    | HOME="$GLOBAL_HOME" CLAUDE_PROJECT_DIR="$PROJECT_DIR" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
+        CLAUDE_CONFIG_DIR="$GLOBAL_HOME/.claude/kit/boxes/reviewer" bash "$SUGGEST")
+assert_empty "worker box: silent" "$out"
+out=$(printf '{"hook_event_name":"Stop","session_id":"sid-d8","stop_hook_active":false}' \
+    | HOME="$GLOBAL_HOME" CLAUDE_PROJECT_DIR="$PROJECT_DIR" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
+        CLAUDE_BOX_ROOT="$WORK/altboxes" CLAUDE_CONFIG_DIR="$WORK/altboxes/reviewer" bash "$SUGGEST")
+assert_empty "worker box under a moved CLAUDE_BOX_ROOT: silent" "$out"
 
 # ---------------------------------------------------------------------------
 echo "test: no git / python3 on PATH fails open (exit 0, silent)"

@@ -362,12 +362,10 @@ assert_contains "INSTALL_FAILED set to 1"     "$out" "INSTALL_FAILED=1"
 calls_pacman=$(stub_calls pacman)
 assert_equals   "pacman was NOT invoked"      "$calls_pacman" ""
 
-# ---- test: setup-dev.sh calls tcr_install_ctags; setup-simple.sh does not --
-echo "test: setup-dev.sh wires tcr_install_ctags; setup-simple.sh does not"
+# ---- test: setup-dev.sh calls tcr_install_ctags ----------------------------
+echo "test: setup-dev.sh wires tcr_install_ctags"
 dev_calls=$(grep -c "tcr_install_ctags" "$SETUP_DIR/setup-dev.sh" || true)
-simple_calls=$(grep -c "tcr_install_ctags" "$SETUP_DIR/setup-simple.sh" || true)
 assert_equals "setup-dev.sh calls tcr_install_ctags once" "$dev_calls" "1"
-assert_equals "setup-simple.sh does not call tcr_install_ctags" "$simple_calls" "0"
 
 # ---------------------------------------------------------------------------
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

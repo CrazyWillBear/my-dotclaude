@@ -23,8 +23,8 @@
 #           must not read as "nothing to check".
 #
 # `--peers` is the same question for a SWARM PEER. A peer is named by its role with no
-# run prefix — the name is the stable address a rotation reuses (docs/swarm-design.md
-# § Rotation) — so the run-prefix filter above cannot see one. It prints one line per
+# run prefix — the name is the stable address (docs/swarm-design.md
+# § Topology) — so the run-prefix filter above cannot see one. It prints one line per
 # role asked for, in that order, `gone` for a role with no session, and swarm.sh up /
 # down / attach all read column 2 from it.
 #
@@ -188,7 +188,7 @@ if peers_mode:
         cwd = agent.get("cwd")
         if not cwd or os.path.realpath(cwd) != project_dir:
             continue
-        # A rotation leaves the stopped predecessor in the list under the SAME name.
+        # A `down` then `up` leaves the stopped predecessor in the list under the SAME name.
         # A running entry always wins it, so one line per role is the live one.
         name = agent["name"]
         if name in live and state_of(live[name]) in LIVE and state_of(agent) not in LIVE:

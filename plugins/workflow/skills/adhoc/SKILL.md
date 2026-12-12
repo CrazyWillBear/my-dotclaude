@@ -21,7 +21,7 @@ becomes `opus`.
 3. **Plan (complex only)** — spawn `workflow:planner` at the planner cell. Trivial and standard
    self-plan.
 4. **Build** — spawn `workflow:implementer` at the implementer cell, handing it the work order:
-   the plan (or the task), the absolute worktree path, the branch, and a commit-scope hint.
+   the plan (or the task), the absolute worktree path, and the branch.
 5. **Review** — spawn `personal-tools:my-review` at the reviewer cell on the branch's commits.
    Always a subagent you spawn: it never inherits this conversation, so the review is fresh.
 6. **Fix rounds** — a **fresh** `workflow:implementer` per round, handed the review's high and

@@ -11,10 +11,11 @@
 #      manifest later gets updated here too:
 #        claude plugin update <name>   # for each plugin in the manifest
 #      falling back to `claude plugin install <name>@my-dotclaude` for a plugin
-#      the manifest gained after this machine installed the kit.
+#      the manifest gained after this machine installed the kit. Plugins retired
+#      from the manifest (context) are uninstalled.
 #      setup/lib/common.sh is sourced from the local marketplace repo copy when
-#      found, else fetched over curl (same bootstrap setup-dev.sh/setup-simple.sh
-#      use) so this still derives the list instead of falling back to hardcoding.
+#      found, else fetched over curl (same bootstrap setup-dev.sh
+#      uses) so this still derives the list instead of falling back to hardcoding.
 #   3. Refresh the status line. global/statusline.py and its settings.json
 #      `statusLine` wiring are NOT plugin payload, so steps 1-2 do not carry
 #      them. But the marketplace update in step 1 refreshes the local copy of
@@ -108,6 +109,13 @@ if declare -F tcr_our_plugin_names >/dev/null; then
     [ -n "$name" ] || continue
     claude plugin update "$name" || tcr_install_plugin "${name}@${OUR_MARKETPLACE}"
   done <<< "$names"
+  # A plugin retired from the manifest stays installed (and its hooks keep firing)
+  # unless removed; uninstalling one that isn't there just fails quietly.
+  retired=context
+  if [ -n "$names" ] && ! grep -qxF "$retired" <<< "$names" \
+      && claude plugin uninstall "${retired}@${OUR_MARKETPLACE}" >/dev/null 2>&1; then
+    printf 'removed retired plugin %s\n' "$retired"
+  fi
 fi
 
 # refresh_statusline — copy the latest status line out of the marketplace's

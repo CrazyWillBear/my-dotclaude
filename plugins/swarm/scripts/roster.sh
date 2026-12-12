@@ -14,12 +14,10 @@
 # roster.json, per docs/swarm-design.md § Roster: one object, keyed by role name.
 #   { "<role>": { "kind": "orchestrator|manager|doer|worker", "backend": "...",
 #                 "model": "...", "effort": "...",
-#                 "rotate_at": <int>, "autocompact": <int>,     # optional, see below
+#                 "autocompact": <int>,                         # optional, see below
 #                 "manager": "<role>" } }                       # required iff kind == worker
 #
-# rotate_at/autocompact are optional — the design doc's own shipped example omits
-# them — and fall back to the Rotation section's documented defaults (300000 /
-# 400000) when a row doesn't set them.
+# autocompact is optional and falls back to 400000 when a row doesn't set it.
 #
 # Every command validates the WHOLE roster before answering anything: a get/list
 # against a roster with one bad row anywhere fails exactly like `validate` would,
@@ -102,7 +100,7 @@ path = os.path.join(project_dir, ".claude", "swarm", "roster.json")
 
 KINDS = {"orchestrator", "manager", "doer", "worker"}
 REQUIRED_FIELDS = ("backend", "model", "effort")
-DEFAULTS = {"rotate_at": 300000, "autocompact": 400000}
+DEFAULTS = {"autocompact": 400000}
 
 def fail(msg):
     print("error: " + msg, file=sys.stderr)

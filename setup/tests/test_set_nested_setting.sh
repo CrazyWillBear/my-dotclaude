@@ -105,12 +105,10 @@ H="$WORK/h5"; mkdir -p "$H"
 run_nested "$H" a.b.c deep >/dev/null
 [ "$(nv "$H/.claude/settings.json" a.b.c)" = '"deep"' ] && ok "deep nested created" || no "deep nested created"
 
-# ---- both setups wire it ---------------------------------------------------
-echo "test: both setups wire worktree.baseRef=head exactly once"
-for s in setup-dev.sh setup-simple.sh; do
-  n=$(grep -c 'tcr_set_nested_setting worktree.baseRef head' "$SETUP_DIR/$s")
-  [ "$n" -eq 1 ] && ok "$s wires it once" || no "$s wires it ($n times)"
-done
+# ---- setup wires it --------------------------------------------------------
+echo "test: setup-dev.sh wires worktree.baseRef=head exactly once"
+n=$(grep -c 'tcr_set_nested_setting worktree.baseRef head' "$SETUP_DIR/setup-dev.sh")
+[ "$n" -eq 1 ] && ok "setup-dev.sh wires it once" || no "setup-dev.sh wires it ($n times)"
 
 # ---------------------------------------------------------------------------
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

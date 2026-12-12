@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Bash, Glob, AskUserQuestion
 
 Scaffold `.claude/swarm/` for the current project: a roster of peer roles, the shared
 charter, one brief per role chosen, and the vault-scoped memory tree. This implements
-`docs/swarm-design.md` § Roster / § Roles shipped in v1 / § Charter / § Memory tiers.
+`docs/swarm-design.md` § Roster / § Roles shipped / § Charter / § Memory tiers.
 It does **not** spawn anything: this command only writes the roster, the charter, the
 briefs, and memory. Starting the roles is
 `bash "${CLAUDE_PLUGIN_ROOT}/scripts/swarm.sh" up`, afterwards.
@@ -35,8 +35,8 @@ briefs, and memory. Starting the roles is
 4. **Check for existing state before writing anything.** If any of
    `.claude/swarm/roster.json`, `.claude/swarm/charter.md`, or a chosen role's
    `.claude/swarm/inbox/<role>/brief.md` already exists, show me the diff between it
-   and what Steps 5–7 would write, and ask before overwriting — never clobber silently,
-   same precedent as init-python-project's SKILL.md. A file with no conflict (doesn't
+   and what Steps 5–7 would write, and ask before overwriting — never clobber silently.
+   A file with no conflict (doesn't
    exist yet) is written straight through.
 
 5. **Write `.claude/swarm/roster.json`**: only the rows for the chosen roles, pulled

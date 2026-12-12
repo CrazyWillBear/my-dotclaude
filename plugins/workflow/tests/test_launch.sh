@@ -235,6 +235,17 @@ run r9 --issues 12 --allow-behind
 assert_equals "--allow-behind launches" "$RC" "0"
 assert_contains "and reports it" "$OUT" "upstream=behind:1"
 
+echo "test: an autocompact window above 150k gets a one-line tip on stderr"
+printf '{"autoCompactWindow": 400000}\n' >"$HOME/.claude/settings.json"
+run r11 --issues 12 --allow-behind
+assert_equals "still launches" "$RC" "0"
+assert_contains "tips /autocompact" "$ERR" "/autocompact 150000"
+assert_not_contains "stdout stays one parseable launch line" "$OUT" "autocompact"
+printf '{"autoCompactWindow": 150000}\n' >"$HOME/.claude/settings.json"
+run r12 --issues 12 --allow-behind
+assert_not_contains "no tip at 150k" "$ERR" "/autocompact"
+rm -f "$HOME/.claude/settings.json"
+
 echo "test: bad usage fails loud"
 run ../x --issues 12; assert_equals "traversal runid" "$RC" "1"
 run r10; assert_equals "no scope" "$RC" "1"

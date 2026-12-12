@@ -43,13 +43,9 @@
 # Append-only means no read-modify-write: no lost updates, and no format drift
 # after a compact. Each line gets a `ts` and the event name; the rest is yours.
 #
-# The log lives beside the handoffs, in the same per-repo keyed dir — one keying
-# scheme for the repo, not two. The context plugin's save-handoff.sh owns that keying
-# for handoffs; a marketplace install caches every plugin under its own version
-# directory, so a sibling plugin's script can't be reached by a relative path (see
-# docs/swarm-design.md § Plugin split). run-log.sh stays in workflow and recomputes
-# the identical sha1(canonical --git-common-dir)[:16] key independently instead —
-# the same choice resume.sh already makes for the same reason.
+# The log lives in a per-repo keyed dir, ~/.claude/handoffs/<key>/ (the name predates
+# the removed handoff hooks; kept so existing run logs stay readable). personal-tools'
+# stash-session.sh uses the same sha1(canonical --git-common-dir)[:16] key.
 
 set -uo pipefail
 
@@ -61,8 +57,7 @@ RUNID="${2:-}"
 
 command -v python3 >/dev/null 2>&1 || die "python3 not found"
 
-# Per-repo keyed dir: ~/.claude/handoffs/<sha1(canonical --git-common-dir)[:16]>/,
-# byte-identical to save-handoff.sh's and resume.sh's keying (see comment above).
+# Per-repo keyed dir: ~/.claude/handoffs/<sha1(canonical --git-common-dir)[:16]>/.
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}"
 GCD="$(git -C "$PROJECT_DIR" rev-parse --git-common-dir 2>/dev/null)" || GCD=""
 if [ -n "$GCD" ]; then

@@ -3,7 +3,7 @@ name: merger
 description: Resolves the conflicted remainder of /orchestrate's merge stage — the branches merge-fold.sh could not land with plain git — into the base branch in ascending issue number, gated by the project done-check, and returns a structured merge result. Never closes issues, comments, pushes, or reviews — the orchestrator drives those.
 tools: Read, Grep, Bash, Edit
 model: opus
-effort: xhigh
+effort: high
 ---
 
 You land the completed branches on the base branch and return a tight result the orchestrator
@@ -119,9 +119,8 @@ For each `conflict` branch the fold set aside, `git -C <base> merge issue-<N>`:
   or on a genuinely unresolvable semantic conflict. A stop is the exception, not the reflex — but
   when you do stop, report it honestly with the worktree left intact, and never force a resolution
   past a red gate.
-- Write any merge-commit message in **normal English** even if a terse output mode is active; keep the
-  `Co-Authored-By: Claude <noreply@anthropic.com>` trailer if you author one (a `--no-edit` merge
-  commit keeps git's default message — fine).
+- Write any merge-commit message as one plain-English sentence, with no `Co-Authored-By` trailer
+  (a `--no-edit` merge commit keeps git's default message — fine).
 
 ## Output
 Return, terse and factual (this is data for the orchestrator, not a user-facing message):

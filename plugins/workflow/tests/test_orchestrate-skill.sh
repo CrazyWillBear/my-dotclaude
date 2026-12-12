@@ -114,5 +114,9 @@ for gone in check-inbound notify_when_idle CONTEXT-MAP "claude attach" "claude s
     assert_not_contains "no $gone" "$BODY" "$gone"
 done
 
+echo "test: the launch table relays the autocompact tip to the user"
+assert_contains "tip row present" "$(cat "$SKILL_FILE")" '`tip: autocompact is …`'
+assert_contains "relayed verbatim" "$(cat "$SKILL_FILE")" "relay it to the user verbatim"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -7,13 +7,12 @@
 # (this test is the structural regression lock for the issue contract):
 #
 #   1. File exists at the expected discovery path; model pins to opus (the
-#      fallback for a spawn that omits an override) and effort stays max.
+#      fallback for a spawn that omits an override) and effort is high.
 #   2. Both input shapes are described: issue (number + body + worktree +
-#      issue-<N> branch) and work order (plan text + worktree + branch +
-#      commit-scope hint).
-#   3. Orchestrate obligations intact: dedup-search step, TDD-first,
+#      issue-<N> branch) and work order (plan text + worktree + branch).
+#   3. Orchestrate obligations intact: search-before-writing, TDD-first,
 #      central-mechanism rule, mock-debt declaration, C5 commit rules
-#      (conventional scope, add -u only, co-author trailer, heredoc),
+#      (one-sentence message, add -u only, no co-author trailer, heredoc),
 #      worktree boundaries (never create worktrees, never push/merge).
 #
 # Run: bash plugins/workflow/tests/test_implementer-agent.sh  (non-zero if any fail)
@@ -56,11 +55,12 @@ echo "test: the agent points at the box contract by its stable kit path"
 assert_contains "reads the box file first" "$agent" "~/.claude/kit/infra/boxes/implementer/CLAUDE.md"
 
 # ---------------------------------------------------------------------------
-echo "test: frontmatter — name, model: opus pin, and max effort survive"
+echo "test: frontmatter — name, model: opus pin, and high effort"
 assert_contains "name field present" "$content" "name: implementer"
 assert_contains "model pinned to opus" "$content" "model: opus"
 assert_not_contains "no sonnet fallback" "$content" "model: sonnet"
-assert_contains "effort stays max" "$content" "effort: max"
+assert_contains "effort is high" "$content" "effort: high"
+assert_not_contains "never max" "$content" "effort: max"
 
 # ---------------------------------------------------------------------------
 echo "test: issue input shape present (orchestrate contract)"
@@ -73,12 +73,11 @@ assert_contains "absolute worktree path input" "$content" "absolute worktree pat
 echo "test: work order input shape present"
 assert_contains "work order shape named" "$content" "Work order"
 assert_contains "plan text input" "$content" "plan text"
-assert_contains "commit-scope hint input" "$content" "commit-scope hint"
 
 # ---------------------------------------------------------------------------
-echo "test: orchestrate obligations intact — dedup-search step"
-assert_contains "dedup-search skill invoked" "$content" "dedup-search"
-assert_contains "dedup method read by stable kit path" "$content" "~/.claude/kit/personal-tools/skills/dedup-search/SKILL.md"
+echo "test: orchestrate obligations intact — search-before-writing step"
+assert_contains "searches for reusable code first" "$content" "code to reuse or extend"
+assert_not_contains "no deleted dedup-search skill" "$content" "dedup-search"
 
 # ---------------------------------------------------------------------------
 echo "test: orchestrate obligations intact — TDD-first"
@@ -98,15 +97,17 @@ assert_contains "deferred-to-integration escape" "$content" "deferred to integra
 
 # ---------------------------------------------------------------------------
 echo "test: orchestrate obligations intact — C5 commit rules"
-assert_contains "conventional commits with scope" "$content" "Conventional Commits with a scope"
+assert_contains "one-sentence commits" "$content" "One-sentence commit message"
 assert_contains "add -u only" "$content" "add -u"
 assert_not_contains "no git add -A instruction leak" "$content" "use git add -A"
-assert_contains "co-author trailer" "$content" "Co-Authored-By: Claude"
+assert_contains "no co-author trailer" "$content" "No
+  \`Co-Authored-By\` trailer"
 assert_contains "heredoc commit" "$content" 'commit -F -'
 
 # ---------------------------------------------------------------------------
 echo "test: orchestrate obligations intact — worktree boundaries"
-assert_contains "never create worktrees" "$content" "Never run \`git worktree add\`"
+assert_contains "never create worktrees" "$content" "Never create a worktree"
+assert_contains "including EnterWorktree" "$content" "no \`EnterWorktree\`"
 assert_contains "no merge/rebase/branch switching" "$content" "not** merge, rebase"
 assert_contains "never merge, PR, close or edit" "$content" "Never merge, never open a PR, never close or edit"
 # push is DELIBERATELY allowed now — the worker pushes its own branch. Only the

@@ -3,7 +3,6 @@ name: to-prd
 description: Capture a thoroughly discussed idea — a feature, a large change, or a design decision — whole as a Product Requirements Doc (problem, goals, success, solution, every decision with its rationale) and publish it as a labeled GitHub issue via gh, for /to-issues to slice. Use for "/to-prd", "write a PRD", "turn this into a PRD issue".
 argument-hint: "[task or idea; defaults to the current discussion]"
 model: inherit
-effort: xhigh
 allowed-tools: Read, Grep, Glob, Bash, AskUserQuestion
 ---
 

@@ -7,11 +7,6 @@
   },
   "plugins": [
     {
-      "name": "context",
-      "source": "./plugins/context",
-      "description": "Context-window management: the four hooks (watchdog, resume, save-handoff, suggest-docs) that drive deliberate, early /clear and /handoff as a session's window fills, plus /handoff and /handoff-plan themselves. Calls into nothing else, so every other plugin can depend on it."
-    },
-    {
       "name": "personal-tools",
       "source": "./plugins/personal-tools",
       "description": "My personal Claude Code slash commands and subagents."
@@ -29,7 +24,7 @@
     {
       "name": "swarm",
       "source": "./plugins/swarm",
-      "description": "Roster-driven multi-session teams: /init-swarm writes a project's .claude/swarm/roster.json, charter, and one brief per chosen role (orchestrator, swe-manager, performance-engineer), roster.sh validates the roster and answers the get/list queries other swarm tooling routes on, and swarm.sh runs the team: up, down, rotate, attach and brief."
+      "description": "Roster-driven multi-session teams: /init-swarm writes a project's .claude/swarm/roster.json, charter, and one brief per chosen role (orchestrator, swe-manager, performance-engineer), roster.sh validates the roster and answers the get/list queries other swarm tooling routes on, and swarm.sh runs the team: up, down, attach and brief."
     }
   ]
 }
