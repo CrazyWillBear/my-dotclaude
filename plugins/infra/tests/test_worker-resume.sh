@@ -472,7 +472,7 @@ assert_contains "the REVIEWER's verdict reaches the report" "$OUT" \
 assert_not_contains "a full resumed review can pass an empty prior list on bash 3.2" \
     "$ERR" "unbound variable"
 assert_contains "a reviewer really ran — claude -p (#104)" "$(cat "$WORK/review-argv" 2>/dev/null)" "You ARE the my-review agent"
-assert_equals "the prompt reached claude as ONE argument (review round 2)" "$(cat "$WORK/review-argc" 2>/dev/null)" "32"
+assert_equals "the prompt reached claude as ONE argument (review round 2)" "$(cat "$WORK/review-argc" 2>/dev/null)" "34"
 # A SHA, not the branch name it was given: a name could be moved by the worker.
 assert_not_contains "the base is NOT passed as a branch name" \
     "$(cat "$WORK/review-argv" 2>/dev/null)" "base..HEAD"

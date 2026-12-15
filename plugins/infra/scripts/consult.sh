@@ -279,7 +279,7 @@ fi
 # CLAUDE.md, with none of their hooks, plugins, skills, memory or MCP servers.
 BOX="${CLAUDE_BOX_ROOT:-${HOME:-/nonexistent}/.claude/kit/boxes}/planner"
 CMD=(env "CLAUDE_CONFIG_DIR=$BOX" claude -p
-     --model "$MODEL" --effort "$EFFORT"
+     --model "$MODEL" --effort "$EFFORT" --autocompact 256000
      --mcp-config '{"mcpServers":{}}' --strict-mcp-config
      --permission-mode bypassPermissions
      --add-dir "$WORKTREE"

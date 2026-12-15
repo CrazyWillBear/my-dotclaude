@@ -97,6 +97,7 @@ run plan r1 12 standard "$WT" --dry-run
 assert_equals "exit 0" "$RC" "0"
 assert_arg "claude" "$OUT" "claude"
 assert_arg "one-shot print" "$OUT" "-p"
+assert_equals "autocompacts at 256000" "$(printf '%s\n' "$OUT" | grep -xF -A1 -- --autocompact | sed -n 2p)" "256000"
 assert_arg "--model" "$OUT" "--model"
 assert_contains "runs in the planner box — no user hooks or plugins" "$OUT" "CLAUDE_CONFIG_DIR=$HOME/.claude/kit/boxes/planner"
 assert_arg "no MCP servers" "$OUT" '{"mcpServers":{}}'

@@ -81,10 +81,11 @@
 # on the thread would have allowed (review round 2). The same record is what stops a
 # handoff being posted twice for one attempt. (`failed` needs no scoping — spawn.sh clears
 # `exit` and `last-message.txt` on every respawn.)
-#   occupancy      the worker's context is at or above the threshold (256K) — only while
-#                  it is running, or paused on a deviation (a resume would land in a full
-#                  window). A finished worker's last figure says nothing about the FRESH
-#                  session a fix round is.
+#   occupancy      CODEX ONLY: the worker's context is at or above the threshold (256K) —
+#                  only while it is running, or paused on a deviation (a resume would land in
+#                  a full window). A finished worker's last figure says nothing about the FRESH
+#                  session a fix round is. A claude worker auto-compacts at 256000
+#                  (worker-cmd.sh) and is never judged on context size.
 #   stall          the process is alive, no exit code, and the EVENT LOG has not changed
 #                  for the stall window (20 min). Event-log staleness, not worktree mtime:
 #                  the log is touched on every action, the worktree only on writes. NOT
@@ -96,9 +97,7 @@
 #                  `setsid nohup` suite leaves the tree. "Busy" = it used >= ESCALATE_ACTIVE_TICKS
 #                  (100 = 1 CPU-second) since an earlier sample (`cpu-ticks`, taken by dry runs too).
 #
-# WHERE OCCUPANCY COMES FROM. A CLAUDE worker's stream carries `message.usage` on every
-# `assistant` event; the last one's input + cache_read + cache_creation is the live context.
-# For CODEX: `events.jsonl`'s `turn.completed` usage block is the TURN'S
+# WHERE OCCUPANCY COMES FROM (codex only). `events.jsonl`'s `turn.completed` usage block is the TURN'S
 # CUMULATIVE input (a real run: 2.9M over one turn), not the context size, and it lands
 # only when the turn ends. Codex writes the live per-request figure to the worker's own
 # rollout under ~/.codex/sessions as `token_count` events carrying `last_token_usage`
@@ -386,7 +385,6 @@ if reason is None and not spent and not at_top:
         if h > 0 or med > 0:
             reason = ("review-cap", "review %d (%s this attempt) still has %d high, %d medium" % (n, ordinal(len(rounds)), h, med))
 
-# --- the rollout: live context occupancy ------------------------------------------------
 # The marker holds the stall signal off only for as long as a review may reasonably run:
 # past the stall window a wedged `claude -p` reviewer is a stall like any other (the
 # marker has no other bound, and a hung review would otherwise be invisible forever).
@@ -410,16 +408,8 @@ def events():
             continue
         if isinstance(e, dict):
             yield e
-if reason is None and (running or status == "escalate") and backend == "claude":
-    last = None
-    for e in events():
-        u = (e.get("message") or {}).get("usage") if e.get("type") == "assistant" else None
-        if isinstance(u, dict):
-            last = sum(int(u.get(k, 0) or 0) for k in
-                       ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
-    if last is not None and last >= occ_max:
-        reason = ("occupancy", "context at %d tokens, threshold %d" % (last, occ_max))
-elif reason is None and (running or status == "escalate"):
+# --- the rollout: live context occupancy (codex only) -----------------------------------
+if reason is None and (running or status == "escalate") and backend != "claude":
     ev = read("events.jsonl") or ""
     m = re.search(r'"thread_id"\s*:\s*"([^"]+)"', ev)
     if m:

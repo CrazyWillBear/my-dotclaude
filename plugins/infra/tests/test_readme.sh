@@ -51,7 +51,7 @@ assert_contains "review-cap never fires at the top of the chain" "$BODY" "never 
 top of the chain"
 assert_not_contains "no separate claude review cap" "$BODY" "five fix-round"
 assert_contains "codex occupancy is read from the rollout, not the turn total" "$BODY" "joined by the thread id"
-assert_contains "claude occupancy is the last assistant usage" "$BODY" "last \`assistant\` usage"
+assert_contains "claude workers compact instead of being replaced" "$BODY" "--autocompact 256000"
 assert_matches "the top of the chain drains" "$BODY" "drains as .?failed.? does"
 assert_matches "the reviewer is claude on the reviewer cell" "$BODY" "It is the claude reviewer"
 assert_matches "a deviation goes to a consult, not a human" "$BODY" "deviation:.*false plan assumption"

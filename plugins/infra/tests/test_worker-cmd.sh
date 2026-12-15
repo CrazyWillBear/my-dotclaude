@@ -34,6 +34,7 @@ assert_equals "starts with the box env" "$(printf '%s\n' "$out" | sed -n 1,4p | 
     "env CLAUDE_CONFIG_DIR=$HOME/.claude/kit/boxes/implementer claude -p "
 assert_arg "model" "$out" "sonnet"
 assert_arg "effort" "$out" "high"
+assert_equals "autocompacts at 256000" "$(printf '%s\n' "$out" | grep -xF -A1 -- --autocompact | sed -n 2p)" "256000"
 assert_arg "add-dir" "$out" "/wt"
 assert_arg "schema passed inline" "$out" '{"type":"object"}'
 assert_arg "stream-json" "$out" "stream-json"
@@ -45,7 +46,7 @@ b" | tr -cd '\0' | wc -c)
 last=$(bash "$CMD" sonnet high /wt '{}' -- "a
 b" | tr '\0' '\n' | tail -2 | tr '\n' '|')
 assert_equals "the multi-line prompt is ONE trailing argument" "$last" "a|b|"
-assert_equals "argument count" "$n" "34"
+assert_equals "argument count" "$n" "36"
 
 echo "test: --resume and --browser"
 out=$(argv opus max /wt '{}' --browser --resume sess-1 -- p)

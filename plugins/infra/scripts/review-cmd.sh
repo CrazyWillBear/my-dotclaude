@@ -217,7 +217,7 @@ fi
 KIT="${HOME:-/nonexistent}/.claude/kit"
 BOX="${CLAUDE_BOX_ROOT:-$KIT/boxes}/reviewer"
 set -- env "CLAUDE_CONFIG_DIR=$BOX" claude -p \
-    --model "$MODEL" --effort "$EFFORT" \
+    --model "$MODEL" --effort "$EFFORT" --autocompact 256000 \
     --permission-mode bypassPermissions \
     --plugin-dir "$KIT/personal-tools" --agent my-review \
     --mcp-config '{"mcpServers":{}}' --strict-mcp-config \

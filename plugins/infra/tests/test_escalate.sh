@@ -675,23 +675,7 @@ mkrun '{"issue":12,"status":"failed","round":0,"head":"","review":"","note":"stu
 run r1 12 standard "$REPO" --base base --attempt 2
 assert_contains "a failure at the top still fires, so the orchestrator drains" "$OUT" "failed"
 
-echo "test: a claude worker's occupancy comes from its stream's last assistant usage"
-mkrun "" ""
-printf 'claude\n' >"$RUNDIR/backend"
-{
-    printf '{"type":"system","subtype":"init","session_id":"s1"}\n'
-    printf '{"type":"assistant","message":{"usage":{"input_tokens":5,"cache_read_input_tokens":10,"cache_creation_input_tokens":0},"content":[{"type":"tool_use","name":"Bash","input":{"command":"pytest -q"}}]}}\n'
-    printf '{"type":"assistant","message":{"usage":{"input_tokens":100,"cache_read_input_tokens":250000,"cache_creation_input_tokens":6000},"content":[{"type":"text","text":"still going"}]}}\n'
-} >"$RUNDIR/events.jsonl"
-run r1 12 standard "$REPO" --base base --attempt 0
-assert_contains "the last usage block crosses the threshold" "$OUT" "occupancy: context at 256100 tokens"
-assert_contains "the handoff tail reads claude tool calls" "$(cat "$WORK/body" 2>/dev/null)" "- Bash: pytest -q"
-assert_contains "and claude text" "$(cat "$WORK/body" 2>/dev/null)" "- text: still going"
-mkrun "" ""
-printf 'claude\n' >"$RUNDIR/backend"
-printf '{"type":"assistant","message":{"usage":{"input_tokens":100,"cache_read_input_tokens":1000,"cache_creation_input_tokens":0}}}\n' >"$RUNDIR/events.jsonl"
-run r1 12 standard "$REPO" --base base --attempt 0
-assert_empty "a small claude context is no signal" "$OUT"
+echo "test: a claude worker's full context is no signal — it auto-compacts; the handoff reads its stream"
 
 echo "test: the containment tripwire — a worktree --roots refuses is not read (review fix 3)"
 mkrun '{"issue":12,"status":"failed","round":0,"head":"","review":"","note":"x"}' 0

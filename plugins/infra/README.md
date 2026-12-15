@@ -433,10 +433,10 @@ which prints `<reason>: <detail>` or nothing, from artifacts that already exist 
 report or crash, a third `**Deviation**` comment (consults are capped at two), the
 `ESCALATE_REVIEW_CAP`-th `**Review round**` of the attempt (default 2: the first fix round's)
 still carrying high or medium findings — one fix round on the same model, then the next; never at the
-top of the chain, where there is nowhere stronger to go — a context at or past 256K (a claude
-worker's last `assistant` usage in `events.jsonl`; a codex worker's own rollout under
-`~/.codex/sessions`, joined by the thread id — the event log's `turn.completed` usage is the
-turn's cumulative total, not the context size),
+top of the chain, where there is nowhere stronger to go — a codex context at or past 256K (read from the
+worker's own rollout under `~/.codex/sessions`, joined by the thread id — the event log's
+`turn.completed` usage is the turn's cumulative total, not the context size; claude workers,
+reviewers and planners run with `--autocompact 256000` and compact instead of being replaced),
 or an event log untouched for 20 minutes while the pid lives. On a hit it posts the mechanical
 `**Handoff**` comment (reason, commits since base, last event-log activity); the orchestrator
 group-kills the worker, logs `escalated`, and respawns `spawn.sh --attempt <A+1>` with the same `--role` and `--round`
@@ -450,7 +450,7 @@ does not reduce high + medium findings, and `backstop:` ends it at `ESCALATE_ROU
 review rounds across attempts and backends; both signals post no handoff and cause no respawn,
 and the orchestrator logs the reason before the issue joins the merge queue capped.
 Thresholds: `ESCALATE_STALL_MINUTES=20`,
-`ESCALATE_OCCUPANCY_TOKENS=256000`, `ESCALATE_CONSULT_CAP=2`, `ESCALATE_RECURRENCE_WINDOW=2`,
+`ESCALATE_OCCUPANCY_TOKENS=256000` (codex only), `ESCALATE_CONSULT_CAP=2`, `ESCALATE_RECURRENCE_WINDOW=2`,
 `ESCALATE_ROUND_BACKSTOP=6`, `ESCALATE_REVIEW_MINUTES=45` (the
 post-build review's own, longer budget — an event log untouched for the STALL window is not a
 stall while the sibling reviewer is running and younger than this). A `quota` reason (a usage-limit

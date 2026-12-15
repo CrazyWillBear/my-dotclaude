@@ -79,8 +79,8 @@ Workers are routed by the **tier table** (`plugins/infra/model-tiers.json`), rea
 - `spawn.sh --attempt N` launches chain position N. Every worker, codex or claude, is judged
   by `escalate.sh`, which decides from the run dir, the issue thread and the worker's
   transcript when to move to the next position: a `failed` report, a third deviation, a
-  second review round with findings, a stall (event-log mtime, 20 min) or occupancy
-  (256K tokens). `ESCALATE_REVIEW_CAP` (default 2) and `ESCALATE_ROUND_BACKSTOP` (default 6)
+  second review round with findings, a stall (event-log mtime, 20 min) or, for a codex
+  worker, occupancy (256K tokens; a claude worker auto-compacts at 256000 instead). `ESCALATE_REVIEW_CAP` (default 2) and `ESCALATE_ROUND_BACKSTOP` (default 6)
   bound the review loop. It posts a `**Handoff**` comment and the orchestrator respawns at
   attempt+1 onto the same worktree; at the top of the chain the run drains.
 - A planner posts the plan to the issue thread via `consult.sh plan` before the build spawn

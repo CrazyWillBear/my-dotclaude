@@ -963,7 +963,7 @@ assert_contains "a reviewer really ran" "$(cat "$WORK/review-argv" 2>/dev/null)"
 # --strict-mcp-config, --disallowedTools + 15 rules, --, and
 # the prompt as ONE argument. A newline-split reader hands claude 52 and it keeps line one.
 assert_equals "the multi-line prompt reached claude as ONE argument" \
-    "$(cat "$WORK/review-argc" 2>/dev/null)" "32"
+    "$(cat "$WORK/review-argc" 2>/dev/null)" "34"
 assert_contains "against a base SHA, not the branch name it was passed" \
     "$(cat "$WORK/review-argv" 2>/dev/null)" "$(git -C "$REPO" rev-parse --verify 'base^{commit}')"
 assert_not_contains "never the branch name" \

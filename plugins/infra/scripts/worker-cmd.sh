@@ -25,6 +25,9 @@
 #                       last `result` with a `structured_output` carries the report.
 #   --json-schema       forces the final answer into the status schema — the role
 #                       codex's --output-schema plays.
+#   --autocompact 256000
+#                       a long build compacts its own context and keeps going; a full window
+#                       is never a reason to replace or drain a claude worker (escalate.sh).
 #   --permission-mode bypassPermissions
 #                       nobody is there to answer a permission prompt.
 #   --mcp-config ... --strict-mcp-config
@@ -77,6 +80,7 @@ MCP_JSON='{"mcpServers":{}}'
 CMD=(env "CLAUDE_CONFIG_DIR=$BOX" claude -p)
 [ -z "$RESUME" ] || CMD+=(--resume "$RESUME")
 CMD+=(--model "$MODEL" --effort "$EFFORT"
+      --autocompact 256000
       --permission-mode bypassPermissions
       --system-prompt-snapshot off
       --mcp-config "$MCP_JSON" --strict-mcp-config
