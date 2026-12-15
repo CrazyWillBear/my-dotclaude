@@ -9,8 +9,9 @@
 #
 # Output: ONE line on stdout — `<reason>: <detail>` — when a signal fires, NOTHING when
 # none does. Exit 0 either way. Exit 1 only when it cannot read what it needs (bad usage,
-# an unreadable worktree, a thread it could not fetch). Both backends are judged the same way;
-# the run dir's `backend` file only picks the parser for occupancy and the handoff tail. An
+# an unreadable worktree, a thread it could not fetch). Both backends are judged the same way,
+# except occupancy, which is codex-only (claude auto-compacts); the run dir's
+# `backend` file says which, and picks the parser for the handoff tail. An
 # attempt AT THE TOP of its chain (attempt+1 >= implementer_chain, asked of resolve-tier.sh)
 # is never escalated for review-cap — there is nowhere stronger to go, so its fix rounds run
 # on until the backstop or no-progress ends the loop. Every other signal still fires there,
