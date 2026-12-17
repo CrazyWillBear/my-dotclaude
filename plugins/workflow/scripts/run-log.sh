@@ -5,40 +5,29 @@
 # Usage:
 #   bash run-log.sh append <runid> <event> ['{"json":"payload"}']
 #   bash run-log.sh replay <runid>        # every event, in order, as JSONL
-#   bash run-log.sh state  <runid>        # the folded state, as key=value lines, plus one
-#                                         # follow-up=<n>:<child> waited=<deps> per follow-up
+#   bash run-log.sh state  <runid>        # the folded state, as key=value lines
 #   bash run-log.sh path   <runid>        # where the log lives
 #
-# Events — THE WHOLE VOCABULARY, deliberately: scope · admitted · merged · held · respawned ·
-# decision · planned · consulted · escalated · follow-up · integration-review · released. An unknown event
-# is an error, so the vocabulary cannot drift by accident. `admitted` / `merged` are what the
-# orchestration scripts (admit.sh, handle-report.sh) keep the in-flight set with across Bash
-# calls: a model holding that set in its head is the arithmetic this design keeps out of
-# prose. `state` folds them into `in_flight=` (admitted − merged − held) and `merged=`. `follow-up` (#117) records the one place the run
-# adds to its own scope: parent, child, re-blocked.
+# Events — THE WHOLE VOCABULARY, deliberately: scope · admitted · merged · held · released ·
+# escalated · integration-review. An unknown event is an error, so the vocabulary cannot drift
+# by accident. `admitted` / `merged` are what the orchestration scripts (admit.sh,
+# handle-report.sh) keep the in-flight set with across Bash calls: a model holding that set in
+# its head is the arithmetic this design keeps out of prose. `state` folds them into
+# `in_flight=` (admitted − merged − held) and `merged=`.
 #
-# The issue thread is the coordination medium (decision 12), which makes almost
-# everything a run log would traditionally store redundant — and a stored copy is
-# worse than redundant, because it can disagree with the truth:
+# The issue thread is the coordination medium, which makes almost everything a run log would
+# traditionally store redundant — and a stored copy is worse than redundant, because it can
+# disagree with the truth:
 #
 #   not stored          recovered from
 #   ----------          --------------
-#   spawned             session-status.sh / the run dir
+#   started, status     the module's run dir (pid, status)
 #   reviewed, cycles    the round lines of $RUNDIR/rounds — never a field
-#   escalated + fix     the issue comment the escalation protocol requires
 #
-# `respawned` is genuinely underivable: nothing in git or GitHub records that a
-# session was killed and restarted. `held` is stored because a user's hold (or a failed
-# `follow-up.sh`'s fallback hold) is an in-run judgment, not a fact on the issue. A
-# capped merge no longer holds anything. `released` is the human lifting a hold (`handle-report.sh
-# --retry`): it drops the issue from `held` AND from `admitted` — a retry is a fresh admission
-# — and forgets that issue's own `drain:` decision (another issue's drain still stops the run), so a hold is never a dead end for the run. `planned` / `consulted` / `escalated`
-# (#104) ARE on the issue thread as **Plan** / **Consult** / **Handoff** comments, but
-# they are stored here anyway, per issue with the attempt and the reason, because the
-# deviation rate is the DATA that later decides whether a cheaper model can take the
-# complex implementer slot — and that is a question across runs, not one thread. The
-# escalation reasons include failed, quota, deviation-cap, review-cap, occupancy, stall,
-# no-progress and backstop; the last two end the issue loop without posting a Handoff.
+# `held` is stored because a hold is an in-run judgment, not a fact on the issue. `released` is
+# the human lifting a hold (`handle-report.sh --retry`): it drops the issue from `held` AND from
+# `admitted` — a retry is a fresh admission. `escalated` (from, to, reason) is on the thread as a
+# **Handoff** too, but stored here so escalation rates can be compared across runs.
 #
 # Append-only means no read-modify-write: no lost updates, and no format drift
 # after a compact. Each line gets a `ts` and the event name; the rest is yours.
