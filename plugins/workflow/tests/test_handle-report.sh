@@ -656,6 +656,7 @@ mkbranch 36; rl append r1 admitted '{"n":36,"tier":"x"}' >/dev/null; reset; mkru
 printf 'fold-queued\nqueued #36 its fold waits for the merger on #99\n' >"$(rdir 36)/paused"   # no merger holds any more
 run --wait
 assert_contains "drained" "$OUT" "merged #36"
+assert_equals "and folded exactly once (not re-acted in the same call)" "$(grep -c "^merged #36 " <<<"$OUT")" "1"
 assert_equals "and unpaused" "$(ls "$(rdir 36)" | grep -c '^paused$')" "0"
 
 echo "test: --merged finds a reverted fold by structure, whatever the merge message"
