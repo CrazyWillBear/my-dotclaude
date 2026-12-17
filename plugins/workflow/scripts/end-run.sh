@@ -55,7 +55,7 @@ HEAD="$(git rev-parse HEAD)"
 # --- 1. integration review -----------------------------------------------------------
 if [ "$HEAD" = "$BASE_SHA" ]; then
     INTEG="integration review: nothing merged"
-elif bash "$WF/follow-up.sh" --integration "$RUNID" "$BASE_SHA" "$HEAD" "$GRAPH" >"$TMP/int.out" 2>"$TMP/int.err"; then
+elif bash "$WF/follow-up.sh" --integration "$RUNID" "$BASE_SHA" "$HEAD" "$GRAPH" >"$TMP/int.out" 2>"$TMP/int.err" 9>&-; then
     INTEG="integration review: $(tail -1 "$TMP/int.out" 2>/dev/null)$(tail -1 "$TMP/int.err" 2>/dev/null | sed 's/^/ /')"
 else
     INTEG="integration review FAILED: $(tail -1 "$TMP/int.err")"
@@ -63,7 +63,7 @@ fi
 
 # --- 2. end-merge preview ------------------------------------------------------------
 UP="$(git rev-parse --abbrev-ref --symbolic-full-name "$BASE_BRANCH@{upstream}" 2>/dev/null)" || UP=""
-PREVIEW="preview vs ${UP:-$BASE_BRANCH (no upstream)}: $(bash "$WF/merge-fold.sh" --preview "${UP:-$BASE_BRANCH}" 2>&1 | tail -1)"
+PREVIEW="preview vs ${UP:-$BASE_BRANCH (no upstream)}: $(bash "$WF/merge-fold.sh" --preview "${UP:-$BASE_BRANCH}" 2>&1 9>&- | tail -1)"
 
 # --- the table -----------------------------------------------------------------------
 runlog replay "$RUNID" >"$TMP/log.jsonl" 2>/dev/null || : >"$TMP/log.jsonl"
@@ -116,11 +116,11 @@ PR="pr: none — nothing merged"
 if [ -n "${MERGED// /}" ]; then
     if ! git remote get-url origin >/dev/null 2>&1; then
         PR="pr: none — no origin remote; the work is on $ORCH_BRANCH"
-    elif ! git push -q -u origin "$ORCH_BRANCH" >"$TMP/push.out" 2>&1; then
+    elif ! git push -q -u origin "$ORCH_BRANCH" >"$TMP/push.out" 2>&1 9>&-; then
         PR="pr: none — push failed: $(tail -1 "$TMP/push.out")"
     else
         TITLE="orchestrate $RUNID: ${PRD:+PRD #$PRD, }$(printf '%s' "$MERGED" | xargs | sed 's/[0-9][0-9]*/#&/g; s/ /, /g')"
-        if URL="$(gh pr create --base "$BASE_BRANCH" --head "$ORCH_BRANCH" --title "$TITLE" --body-file "$TMP/body.md" 2>"$TMP/pr.err")"; then
+        if URL="$(gh pr create --base "$BASE_BRANCH" --head "$ORCH_BRANCH" --title "$TITLE" --body-file "$TMP/body.md" 2>"$TMP/pr.err" 9>&-)"; then
             PR="pr: $(printf '%s' "$URL" | tail -1)"
         else
             PR="pr: none — gh pr create failed: $(tail -1 "$TMP/pr.err")"

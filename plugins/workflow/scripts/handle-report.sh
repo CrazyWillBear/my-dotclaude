@@ -143,7 +143,6 @@ fold() {
     # A post-fold check that cannot finish in this call must not run after the merge and be read as a
     # failure: leave the issue as it is (still reported next call) and fold it then.
     if repo_hook post-fold "$TMP/post-fold.sh" && [ $(( $(budget_left) - 20 )) -lt "$(hook_timeout "${POSTFOLD_TIMEOUT:-300}")" ]; then
-        mv -f "$(issue_dir "$n")/status.acted" "$(issue_dir "$n")/status" 2>/dev/null   # un-consumed: acted on next call
         echo "deferred #$n not enough call budget left for its post-fold check; it folds on the next call"; return
     fi
     out="$(cd "$ORCH_WT" && bash "$WF/merge-fold.sh" --allow-behind "$ORCH_BRANCH" "issue-$n" 2>&1)"
@@ -220,8 +219,11 @@ case "$MODE" in
             exited "$n" || continue
             d="$(issue_dir "$n")"
             # The worker can forge it: one line, capped, no control characters (no terminal escapes).
-            # Consumed (renamed) before acting: a crash mid-act must not act on it again next call.
-            if [ -s "$d/status" ] && mv -f "$d/status" "$d/status.acted"; then act "$n" "$(clean <"$d/status.acted")"
+            # Consumed (renamed) before acting, so a crash mid-act cannot act on it twice — except
+            # `done`: its fold is idempotent (merge-fold reports an already-merged branch as merged),
+            # and a crash mid-fold must re-fold, not read as "exited without a status".
+            if [ -s "$d/status" ] && [ "$(head -c 5 "$d/status")" = "done" ]; then act "$n" "$(clean <"$d/status")"
+            elif [ -s "$d/status" ] && mv -f "$d/status" "$d/status.acted"; then act "$n" "$(clean <"$d/status.acted")"
             else act "$n" "failed module exited without a status: $(tail -1 "$d/run.log" 2>/dev/null | clean)"; fi
             next; exit 0
         done

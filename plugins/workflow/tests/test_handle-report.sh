@@ -457,5 +457,14 @@ run --answer 21; assert_equals "no answer" "$RC" "1"
 run --resource 22 DATABASE_URL=x; assert_equals "pairs need --env" "$RC" "1"
 OUT="$(bash "$WF/handle-report.sh" nope --wait 2>&1)"; assert_contains "unlaunched run" "$OUT" "no launched run"
 
+echo "test: a crash after the merge but before 'merged' is logged re-folds next call (done is never consumed)"
+mkbranch 25; git -C "$ORCH_WT" merge -q --no-ff -m "crashed fold" issue-25
+rl append r1 admitted '{"n":25,"tier":"x"}' >/dev/null; reset; mkrun 25 done
+run --wait
+assert_contains "the leftover done re-folds" "$OUT" "merged #25"
+assert_not_contains "never held as exited without a status" "$OUT" "held #25"
+assert_contains "logged merged" "$(state)" "25"
+assert_equals "done is never consumed, so a crash mid-fold re-folds instead of holding" "$(cat "$(rdir 25)/status" 2>/dev/null)" "done"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
