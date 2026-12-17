@@ -13,10 +13,13 @@
 #   4. No tier→roster mapping here: the tier is a routing label and /orchestrate owns
 #      the models; the old tier resolver and its table are gone.
 #   5. Issue resolution via `gh issue view <N> --json title,body,labels`.
-#   6. Grounding fan-out spawns Explore agents (model: "sonnet"), 1 vs 2–3 by
-#      scope; never the word "explorer".
-#   7. The rubric: size is not the signal; the trivial/standard/complex signals.
-#   8. Four reasoning questions + an AskUserQuestion confirm/override.
+#   6. Interactive grounding fans out Explore agents (model: "sonnet"), 1 vs 2–3 by
+#      scope; batch mode is one pass over the issue + its PRD with no fan-out;
+#      never the word "explorer".
+#   7. The rubric (docs/tier-modules.md § Rubric): routability gate, complex if any
+#      of five, the pinned-decision exemption, trivial if all hold, else standard,
+#      when unsure → standard, the traps, pitfalls are planner checklist items.
+#   8. An AskUserQuestion confirm/override outside batch mode.
 #   9. The load-bearing output contract is now two lines — tier= + rationale= —
 #      and the old planner=/implementer=/reviewer= lines are gone.
 #
@@ -79,7 +82,7 @@ assert_contains "gh issue view named" "$content" "gh issue view"
 assert_contains "json fields title,body,labels" "$content" "title,body,labels"
 
 # ---------------------------------------------------------------------------
-echo "test: grounding fan-out spawns Explore agents"
+echo "test: interactive grounding fans out Explore agents"
 assert_contains "Explore agent named" "$content" "**Explore**"
 assert_contains "Explore spawned on sonnet" "$content" 'model: "sonnet"'
 assert_not_contains "never the word explorer" "$content" "explorer"
@@ -90,16 +93,39 @@ assert_contains "clearly-scoped single agent" "$content" "clearly scoped"
 assert_contains "multiple distinct areas" "$content" "distinct"
 
 # ---------------------------------------------------------------------------
-echo "test: rubric — size is not the signal, tier signals"
-assert_contains "size is not the signal" "$content" "Size is not the signal"
-assert_contains "trivial signal" "$content" "no design decisions"
-assert_contains "complex signal — seams move" "$content" "seams move"
-assert_contains "complex signal — new infrastructure" "$content" "new infrastructure"
-assert_contains "complex signal — downstream" "$content" "downstream consequences"
+echo "test: batch mode is a single pass over the issue + its PRD, no fan-out"
+assert_contains "batch mode has no Explore fan-out" "$content" "no Explore fan-out"
+assert_contains "the PRD is read via Part of" "$content" "Part of #M"
 
 # ---------------------------------------------------------------------------
-echo "test: four reasoning questions + confirm/override"
-assert_contains "four reasoning questions" "$content" "four"
+echo "test: rubric — routability gate"
+assert_contains "gate named" "$content" "Routable?"
+assert_contains "unstateable pass/fail is needs-spec" "$content" "needs-spec"
+assert_contains "no-diff investigation is a spike" "$content" "spike"
+assert_contains "too big splits first" "$content" "split first"
+assert_contains "hardware/prod verification is hitl" "$content" "hitl"
+
+echo "test: rubric — complex if any of five"
+assert_contains "wide and needs one design" "$content" "Wide and needs one design"
+assert_contains "security-sensitive" "$content" "Security-sensitive"
+assert_contains "concurrency or ordering" "$content" "Concurrency or ordering"
+assert_contains "unknown root cause" "$content" "Unknown root cause"
+assert_contains "public contract designed here" "$content" "public contract is designed here"
+assert_contains "pinned-decision exemption" "$content" "pins the decision"
+
+echo "test: rubric — trivial if all hold, otherwise standard, unsure → standard"
+assert_contains "trivial needs all" "$content" "trivial** if all hold"
+assert_contains "trivial needs a loud check" "$content" "loud check"
+assert_contains "otherwise standard" "$content" "Otherwise standard"
+assert_contains "when unsure → standard" "$content" "When unsure"
+assert_contains "tier by how a miss shows up" "$content" "how a miss would show up"
+assert_contains "the traps" "$content" "Traps"
+assert_contains "pitfalls are planner checklist items" "$content" "planner checklist"
+assert_not_contains "old seam-move rubric gone" "$content" "seams move"
+assert_not_contains "old under-tiering bias gone" "$content" "under-tiering is the expensive"
+
+# ---------------------------------------------------------------------------
+echo "test: confirm/override"
 assert_contains "AskUserQuestion confirm" "$content" "AskUserQuestion"
 assert_contains "override option" "$content" "override"
 assert_contains "proceed option" "$content" "proceed"
