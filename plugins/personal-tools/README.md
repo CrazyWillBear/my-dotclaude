@@ -73,7 +73,7 @@ plugins/personal-tools/
   non-blocking notice naming the version and telling you to run `/update-kit`.
 - **`/update-kit`** — apply the latest kit release on this machine. Runs
   `claude plugin marketplace update my-dotclaude`, then updates every plugin listed in its
-  manifest via `claude plugin update` (uninstalling the retired `context` plugin), then refreshes the status line (`global/statusline.py`
+  manifest via `claude plugin update` (uninstalling the retired `context` and `swarm` plugins), then refreshes the status line (`global/statusline.py`
   plus its `settings.json` wiring — not plugin payload, so the plugin updates don't carry it;
   a refresh failure is non-fatal), then prints a reminder to restart Claude Code.
   No arguments needed.

@@ -12,7 +12,7 @@
 #        claude plugin update <name>   # for each plugin in the manifest
 #      falling back to `claude plugin install <name>@my-dotclaude` for a plugin
 #      the manifest gained after this machine installed the kit. Plugins retired
-#      from the manifest (context) are uninstalled.
+#      from the manifest (context, swarm) are uninstalled.
 #      setup/lib/common.sh is sourced from the local marketplace repo copy when
 #      found, else fetched over curl (same bootstrap setup-dev.sh
 #      uses) so this still derives the list instead of falling back to hardcoding.

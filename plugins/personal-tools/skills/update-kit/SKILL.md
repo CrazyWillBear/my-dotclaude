@@ -22,7 +22,7 @@ Apply the latest kit release on this machine. No arguments needed.
    `.claude-plugin/marketplace.json` (derived, not hardcoded, so a plugin added
    to the manifest later gets updated here too). A listed plugin that isn't
    installed yet is installed with `claude plugin install <name>@my-dotclaude`
-   instead. A plugin retired from the kit (`context`) is uninstalled, with a
+   instead. A plugin retired from the kit (`context`, `swarm`) is uninstalled, with a
    `removed retired plugin …` line. If that install fails too, the script still finishes the other
    plugins and the status line, then exits non-zero.
 

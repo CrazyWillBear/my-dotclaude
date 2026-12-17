@@ -89,7 +89,7 @@ Releases and reach the machine like this:
 - **`/check-updates`** asks on demand, printing `kit is up to date (vX.Y.Z)` or
   `vX.Y.Z available — run /update-kit to upgrade`.
 - **`/update-kit`** applies the latest release: it updates the `my-dotclaude` marketplace
-  entry and every plugin listed in its manifest, uninstalls the retired `context` plugin,
+  entry and every plugin listed in its manifest, uninstalls the retired `context` and `swarm` plugins,
   refreshes the status line, then reminds the
   user to **restart Claude Code** so the new versions load.
 
