@@ -53,10 +53,13 @@ the session restarted and killed it). So a merge in progress (`MERGE_HEAD`) or t
 worktree are **a dead predecessor merger's leftovers**: `git -C <base> merge --abort`, then
 `git -C <base> checkout -- .` (tracked files only — never `clean`), then start.
 
-If an issue's `issue-<N>` is **already an ancestor of HEAD** (a predecessor committed its merge, or
-the merge is a post-fold one), do not re-merge it: run the done-check gate on HEAD. Green → report it
-merged, with that merge commit's sha. Red → fix it with a new commit, or follow the red-gate rules in
-Step 2 (revert, conflict-stop).
+Only for a `conflict` pause: if `issue-<N>` is **already an ancestor of HEAD** because a predecessor
+committed its merge, do not re-merge it. Reverted since (a later commit says
+`This reverts commit <merge sha>`) → report a conflict-stop. Not reverted →
+run the done-check gate on HEAD: green → report it merged, with that merge commit's sha; red → fix it
+with a new commit, or follow the red-gate rules in Step 2 (revert, conflict-stop).
+A `post-fold` pause always takes Step 2's post-fold path (fix, then re-run the post-fold check and the
+done-check). After any fix commit, run the gate again.
 
 ### Step 1 — run the fold first. Always. Before you merge anything by hand.
 ```

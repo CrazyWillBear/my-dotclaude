@@ -73,6 +73,10 @@ assert_contains "a merge in progress is aborted" "$content" "a dead predecessor 
 assert_contains "tracked edits only are dropped" "$content" "git -C <base> checkout -- .\` (tracked files only"
 assert_contains "Boundaries allow exactly that" "$content" "beyond Step 0's"
 assert_contains "an issue already in HEAD is not re-merged" "$content" "already an ancestor of HEAD"
+assert_contains "only a conflict pause whose merge was committed and not reverted" "$content" "Only for a \`conflict\` pause"
+assert_contains "a reverted predecessor merge is a conflict-stop" "$content" "\`This reverts commit <merge sha>\`) → report a conflict-stop"
+assert_contains "a post-fold pause always takes the post-fold path" "$content" "A \`post-fold\` pause always takes Step 2's post-fold path"
+assert_contains "every fix commit is gated again" "$content" "After any fix commit, run the gate again"
 assert_contains "but gated on the done-check" "$content" "run the done-check gate on HEAD"
 
 echo "test: the merger runs merge-fold.sh first and only resolves the remainder"
