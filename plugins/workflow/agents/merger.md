@@ -101,7 +101,7 @@ remainder**, no conflict resolution is involved — report a `doneCheckRed` stop
 editing.
 
 ### Step 2 — resolve the remainder, serially, in ascending issue number
-For each `conflict` branch the fold set aside, `git -C <base> merge issue-<N>`:
+For each `conflict` branch the fold set aside, `git -C <base> merge --no-ff issue-<N>` (always a merge commit, never a fast-forward: the run finds each fold by its merge commit):
 
 1. **It merges clean now** (an earlier resolution changed the base) → continue to the next branch.
 2. **Conflict** → **resolve it. This is your default path, not an exception.** The done-check

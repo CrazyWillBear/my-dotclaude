@@ -95,6 +95,8 @@ assert_contains "remainder fold allows upstream drift after the launch check" "$
 assert_contains "the fold runs before any hand merge" "$content" "run the fold first"
 assert_contains "merged lines are not re-merged" "$content" "Do not re-merge it"
 assert_contains "the agent's job is the remainder" "$content" "resolve the remainder"
+assert_contains "every hand merge is a merge commit (fold_sha finds folds by their merge commit)" "$content" "\`git -C <base> merge --no-ff issue-<N>\`"
+assert_not_contains "no fast-forwardable hand merge" "$content" "\`git -C <base> merge issue-<N>\`"
 assert_contains "explains the fold is order-dependent by design" "$content" "order-dependent by design"
 
 # ---------------------------------------------------------------------------
