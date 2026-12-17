@@ -91,7 +91,7 @@ assert_contains "a cleanup is reported done only from an exit status" "$BODY" "o
 assert_contains "then --merged" "$BODY" "handle-report.sh <runid> --merged N"
 assert_contains "a merger is recorded before it is spawned" "$BODY" "first run \`handle-report.sh <runid> --merging N\`; only when it prints \`merging #N recorded\`"
 assert_contains "a recorded merger is never spawned again" "$BODY" "| \`merging #N — …\` | a merger for #N is already recorded"
-assert_contains "the base merge never races a merger or a fold" "$BODY" "only when no \`conflict\` is outstanding"
+assert_contains "the base merge never races a merger or a fold" "$BODY" "run \`handle-report.sh <runid> --merge-base\` — never merge by hand"
 assert_contains "error stops the loop" "$BODY" "| \`error: …\` | stop the loop"
 assert_contains "everything else is the scripts' doing" "$BODY" "nothing — the scripts acted"
 

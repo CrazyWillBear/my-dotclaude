@@ -143,7 +143,7 @@ fi
 # Nothing is admitted in the pass that says it, so the orchestrator can act first.
 CLOSED=0
 for b in $(bash "$WF/refresh-blockers.sh" "$GRAPH" "$BASE_REPO" 2>/dev/null | sed -n 's/^blocker-closed //p'); do
-    echo "note: blocker $b closed after launch — its code may be on $BASE_BRANCH but not on $ORCH_BRANCH; if a dependent needs $b, merge $BASE_BRANCH into $ORCH_BRANCH (only once no conflict is outstanding), then call --next again (dependents are admitted on that call)"
+    echo "note: blocker $b closed after launch — its code may be on $BASE_BRANCH but not on $ORCH_BRANCH; if a dependent needs $b, run handle-report.sh $RUNID --merge-base (it admits them); otherwise call --next again"
     CLOSED=1
 done
 if [ "$CLOSED" -eq 1 ]; then

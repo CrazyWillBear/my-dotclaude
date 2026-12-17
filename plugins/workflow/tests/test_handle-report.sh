@@ -535,5 +535,31 @@ if [ $((SECONDS - T0)) -lt 20 ]; then ok "the call returns (killed, not waited o
 assert_contains "and counts as a failed check" "$OUT" "conflict #26 post-fold"
 run --merged 26
 
+echo "test: --merge-base merges the launch branch's upstream into the run branch, never beside a merger"
+git init -q --bare "$WORK/up.git"
+git -C "$REPO" remote add origin "$WORK/up.git"; git -C "$REPO" push -q -u origin dev
+git clone -q -b dev "$WORK/up.git" "$WORK/clone"
+git -C "$WORK/clone" config user.email t@t.t; git -C "$WORK/clone" config user.name t
+printf 'g\n' >"$WORK/clone/g"; git -C "$WORK/clone" add g; git -C "$WORK/clone" commit -qm "blocker landed"
+git -C "$WORK/clone" push -q origin dev
+mkdir -p "$(rdir 98)"; printf 'conflict\nconflict #98 x\n' >"$(rdir 98)/paused"
+run --merge-base
+assert_equals "refused while a conflict is outstanding" "$RC" "1"
+assert_contains "naming it" "$ERR" "#98"
+assert_equals "and nothing merged" "$(git -C "$ORCH_WT" show HEAD:g 2>/dev/null)" ""
+rm -rf "$(rdir 98)"
+run --merge-base
+assert_equals "exit 0" "$RC" "0"
+assert_contains "says so" "$OUT" "base-merged origin/dev into orchestrate-r1"
+assert_equals "the upstream's new commit is on the run branch (fetched, not the stale local dev)" "$(git -C "$ORCH_WT" show HEAD:g 2>/dev/null)" "g"
+printf 'clash\n' >"$WORK/clone/f"; git -C "$WORK/clone" commit -qam clash; git -C "$WORK/clone" push -q origin dev
+H="$(git -C "$ORCH_WT" rev-parse HEAD)"
+run --merge-base
+assert_equals "a conflicting base merge fails" "$RC" "1"
+assert_contains "loudly" "$ERR" "error: base merge conflicts"
+assert_equals "the run branch did not move" "$(git -C "$ORCH_WT" rev-parse HEAD)" "$H"
+if git -C "$ORCH_WT" rev-parse -q --verify MERGE_HEAD >/dev/null; then no "a half merge was left behind"; else ok "the merge was aborted"; fi
+assert_equals "and the worktree is clean" "$(git -C "$ORCH_WT" status --porcelain --untracked-files=no)" ""
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
