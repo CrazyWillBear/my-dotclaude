@@ -91,6 +91,13 @@ if [ -f "$ENV" ]; then ok "run.env written"; else no "no run.env"; fi
 assert_equals "run.env round-trips" "$(cat "$WORK/envvals")" "dev|$REPO|orchestrate-r1|4|$ORCH_RUN_ROOT/r1/graph.json"
 assert_equals "no PRD, no PRD size" "$( . "$ENV"; printf '%s' "${PRD_SLICES-unset}")" ""
 assert_contains "the graph is kept in the run dir" "$(cat "$ORCH_RUN_ROOT/r1/graph.json")" '"n":12'
+assert_equals "the resolved infra is pinned in run.env" "$( . "$ENV"; printf '%s' "${INFRA_PIN-unset}")" "$(cd "$REAL_INFRA" && pwd -P)"
+# A session started mid-run relinks ~/.claude/kit/infra (link-kit.sh is a SessionStart hook): the
+# run must keep the infra it launched with, and hand it to every child through ORCH_INFRA.
+mkdir -p "$WORK/otherhome/.claude/kit/infra/scripts"
+assert_equals "load_run uses the pin, not a relinked kit" \
+    "$(env -u ORCH_INFRA HOME="$WORK/otherhome" bash -c '. "$1/run-env.sh"; load_run r1; printf "%s|%s" "$INFRA" "$ORCH_INFRA"' _ "$WF")" \
+    "$(cd "$REAL_INFRA" && pwd -P)|$(cd "$REAL_INFRA" && pwd -P)"
 assert_contains "scope is in the run log" "$(cd "$REPO" && bash "$WF/run-log.sh" state r1)" "scope=12,13"
 
 echo "test: --max defaults to 6, the global worker cap"

@@ -25,13 +25,16 @@ check_runid() {
 }
 
 # load_run <runid> — RUNID BASE_SHA BASE_BRANCH BASE_REPO ORCH_BRANCH ORCH_WT GRAPH MAX PRD SKIP_UNKNOWN
-# PRD_SLICES (the PRD's child count; empty without --prd)
+# PRD_SLICES (the PRD's child count; empty without --prd) INFRA_PIN (infra's scripts at launch)
 load_run() {
     check_runid "$1"
     RUN_DIR="$RUNROOT/$1"
     [ -f "$RUN_DIR/run.env" ] || die "no launched run '$1' (no $RUN_DIR/run.env)"
     # shellcheck disable=SC1091
     . "$RUN_DIR/run.env"
+    # The infra the run launched with, not whatever the shared kit link points at now (a session
+    # started mid-run relinks it); exported so modules, reviews and follow-up inherit it.
+    if [ -z "${ORCH_INFRA:-}" ] && [ -n "${INFRA_PIN:-}" ]; then INFRA="$INFRA_PIN"; export ORCH_INFRA="$INFRA_PIN"; fi
 }
 
 runlog() { CLAUDE_PROJECT_DIR="$BASE_REPO" bash "$WF/run-log.sh" "$@"; }
