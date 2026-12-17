@@ -353,6 +353,7 @@ readmit 16
 reset; mkrun 16 done
 STUB_POSTFOLD_FAIL=1 run --wait
 assert_contains "handed to the merger with the check's message" "$OUT" "conflict #16 post-fold"
+assert_contains "recording the merger first" "$OUT" "run handle-report.sh r1 --merging 16, then spawn workflow:merger to FIX it"
 assert_contains "naming the failure" "$OUT" "two alembic heads"
 assert_not_contains "and not logged merged" "$(state | grep '^merged=')" "16"
 assert_equals "and parks it as post-fold (admission and other folds wait)" "$(head -1 "$(rdir 16)/paused")" "post-fold"
@@ -381,13 +382,13 @@ run --wait
 assert_contains "19 merges" "$OUT" "merged #19"
 mkrun 20 done
 run --wait
-assert_contains "20 conflicts, and the caller is told what to do" "$OUT" "conflict #20 f — spawn workflow:merger"
+assert_contains "20 conflicts, and the caller is told to record the merger before spawning it" "$OUT" "conflict #20 f — run handle-report.sh r1 --merging 20, then spawn workflow:merger"
 mkrun 21 done
 run --wait
 assert_contains "21 is queued behind the merger on #20" "$OUT" "queued #21 its fold waits for the merger on #20"
-assert_contains "and the conflict line is re-printed, whole, until --merged" "$OUT" "conflict #20 f — spawn workflow:merger"
+assert_contains "and the conflict line is re-printed, whole, until --merged" "$OUT" "conflict #20 f — run handle-report.sh r1 --merging 20, then spawn workflow:merger"
 OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
-assert_contains "admit.sh --next re-prints it too" "$OUT" "conflict #20 f — spawn workflow:merger"
+assert_contains "admit.sh --next re-prints it too" "$OUT" "conflict #20 f — run handle-report.sh r1 --merging 20, then spawn workflow:merger"
 run --merging 12
 assert_equals "--merging refuses an issue not paused on a conflict" "$RC" "1"
 run --merging 20

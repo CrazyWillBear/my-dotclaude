@@ -31,7 +31,7 @@
 #   (none, pid dead)    held: the module exited without a status
 #
 # Then admit.sh --next refills the freed slots. Every outcome is ONE line; the caller acts only
-# on: needs-human (relay to the human), conflict (spawn workflow:merger, then --merged), and
+# on: needs-human (relay to the human), conflict (--merging, then spawn workflow:merger, then --merged), and
 # error:. A paused issue's needs-human / conflict line is kept in its `paused` file and re-printed
 # by every --wait (and admit.sh --next) until resolved. Exit 0 except on bad usage or error:.
 
@@ -172,7 +172,7 @@ fold() {
             # claim the next number: different files, no conflict, two heads). The repo's own
             # post-fold.sh decides; a failure goes to the merger, with the merge already committed.
             if ! chk="$(post_fold "$n")"; then
-                pause "$n" post-fold "conflict #$n post-fold — issue-$n is merged into $ORCH_BRANCH (merge commit ${sha:0:7}) but the repo's post-fold check failed ($chk): spawn workflow:merger to FIX it with a new commit in $ORCH_WT (no reset), then: handle-report.sh $RUNID --merged $n"
+                pause "$n" post-fold "conflict #$n post-fold — issue-$n is merged into $ORCH_BRANCH (merge commit ${sha:0:7}) but the repo's post-fold check failed ($chk): run handle-report.sh $RUNID --merging $n, then spawn workflow:merger to FIX it with a new commit in $ORCH_WT (no reset), then: handle-report.sh $RUNID --merged $n"
                 return
             fi
             # Unrecorded, the `done` status stays: the next call re-folds (idempotent) and records it.
@@ -181,7 +181,7 @@ fold() {
             unpause "$n"
             echo "merged #$n ${sha:0:7}" ;;
         conflict)
-            pause "$n" conflict "conflict #$n $(printf '%s\n' "$out" | awk -v b="issue-$n" '$1 == "conflict" && $2 == b {print $3}') — spawn workflow:merger for issue-$n into $ORCH_BRANCH in $ORCH_WT, then: handle-report.sh $RUNID --merged $n" ;;
+            pause "$n" conflict "conflict #$n $(printf '%s\n' "$out" | awk -v b="issue-$n" '$1 == "conflict" && $2 == b {print $3}') — run handle-report.sh $RUNID --merging $n, then spawn workflow:merger for issue-$n into $ORCH_BRANCH in $ORCH_WT, then: handle-report.sh $RUNID --merged $n" ;;
         *)
             hold "$n" "fold failed: $(printf '%s' "$out" | tail -1)" ;;
     esac
