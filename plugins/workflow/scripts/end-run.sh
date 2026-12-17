@@ -85,8 +85,12 @@ for line in open(sys.argv[2]):
     elif e == "released": held.pop(n, None); admitted.discard(n)
     elif e == "escalated": esc.setdefault(n, []).append("%s→%s (%s)" % (r.get("from") or "?", r.get("to") or "?", cell(r.get("reason")) or "?"))
     elif e == "admitted": admitted.add(n)
-# a blocker that closed after launch (refresh-blockers.sh): its dependents wait for a relaunch
-late = {str(n) for n, s in (graph.get("blockerStates") or {}).items() if s == "closed-after-launch"}
+# a blocker that closed after launch (refresh-blockers.sh): its dependents wait for a relaunch —
+# unless one is also behind a blocker outside the scope that is still open (or unknown)
+states = graph.get("blockerStates") or {}
+late = {str(n) for n, s in states.items() if s == "closed-after-launch"}
+own = {str(i.get("n")) for i in graph.get("issues") or []}
+stuck = {str(n) for n, s in states.items() if s in ("open", "unknown") and str(n) not in own}
 print("| # | title | tier | outcome | escalations |")
 print("|---|---|---|---|---|")
 for i in graph.get("issues") or []:
@@ -94,7 +98,8 @@ for i in graph.get("issues") or []:
     if n in merged: out = "merged %s" % merged[n]
     elif n in held: out = "held: %s" % held[n]
     elif n in admitted: out = "in flight at end"
-    elif any(str(b) in late for b in i.get("blockedBy") or []):
+    elif (any(str(b) in late for b in i.get("blockedBy") or [])
+          and not any(str(b) in stuck for b in i.get("blockedBy") or [])):
         out = "waits for a relaunch (%s closed after launch)" % ", ".join(
             "#%s" % b for b in i.get("blockedBy") or [] if str(b) in late)
     else: out = "not built"
