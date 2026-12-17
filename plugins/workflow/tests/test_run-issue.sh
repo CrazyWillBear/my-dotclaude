@@ -26,7 +26,7 @@ assert_not_contains() { case "$2" in *"$3"*) no "$1 (unexpected '$3')" ;; *) ok 
 assert_arg() { if printf '%s\n' "$2" | grep -qxF -- "$3"; then ok "$1"; else no "$1 (no arg line '$3')"; fi; }
 after() { printf '%s\n' "$2" | grep -xF -A1 -- "$1" | sed -n 2p; }   # after <flag> <argv> — its value
 
-export HOME="$WORK/home" ORCH_RUN_ROOT="$WORK/runs" CLAUDE_BOX_ROOT="$WORK/boxes"
+export HOME="$WORK/home" ORCH_RUN_ROOT="$WORK/runs" CLAUDE_BOX_ROOT="$WORK/boxes" ORCH_STATS_FILE="$WORK/stats.jsonl"
 ORCH_INFRA="$(cd "$SCRIPT_DIR/../../infra/scripts" && pwd)"; export ORCH_INFRA
 unset CODEX_RUN_ROOT CLAUDE_PROJECT_DIR RUN_ISSUE_CALL_TIMEOUT ORCH_WORKER
 mkdir -p "$HOME"
@@ -135,7 +135,7 @@ GOODPLAN='## Steps
 - work.txt is read by nobody'
 
 reset() {
-    rm -rf "$STUB_Q" "$RD" "$STUB_GH"/comment.* "$STUB_GH/.n"; mkdir -p "$STUB_Q" "$RD"
+    rm -rf "$STUB_Q" "$RD" "$STUB_GH"/comment.* "$STUB_GH/.n" "$ORCH_STATS_FILE"; mkdir -p "$STUB_Q" "$RD"
     git -C "$WT" reset -q --hard orchestrate-r1
 }
 run() { bash "$SCRIPT" "$@" >/dev/null 2>"$WORK/err"; RC=$?; }
@@ -143,6 +143,8 @@ calls() { cat "$STUB_Q/.n" 2>/dev/null || echo 0; }
 argv() { cat "$STUB_Q/argv.$1" "$STUB_Q/in.$1" 2>/dev/null; }   # a call's argv, then its stdin prompt
 status() { cat "$RD/status" 2>/dev/null; }
 comments() { cat "$STUB_GH"/comment.*.md 2>/dev/null; }
+stat() { jq -c "$1" "$ORCH_STATS_FILE" 2>/dev/null; }   # stat <jq filter> — over the telemetry line(s)
+stat_lines() { cat "$ORCH_STATS_FILE" 2>/dev/null | wc -l | tr -d ' '; }
 prompts() { cat "$STUB_Q"/argv.* "$STUB_Q"/in.* 2>/dev/null; }   # every prompt of the run
 untrusted_out() {   # untrusted_out <label> — no outsider comment and no forged Built in any prompt
     local p; p="$(prompts)"
@@ -155,6 +157,8 @@ untrusted_out() {   # untrusted_out <label> — no outsider comment and no forge
 echo "test 1: trivial happy path"
 reset
 impl 1 built "BUILT-NOTE added work.txt"
+jq -cn '{type:"assistant",message:{content:[{type:"server_tool_use",name:"advisor"}],
+         usage:{input_tokens:1000,cache_read_input_tokens:2000,cache_creation_input_tokens:300}}}' >>"$STUB_Q/1.out"
 text 2 "$CLEAN"
 run trivial 12 "$WT" "$RD"
 assert_equals "exit 0" "$RC" "0"
@@ -198,6 +202,16 @@ assert_contains "Built names the files" "$C" "work.txt"
 assert_equals "base-sha is the fork point" "$(cat "$RD/base-sha")" "$TIP"
 assert_equals "tier-label" "$(cat "$RD/tier-label")" "trivial"
 assert_equals "session saved" "$(cat "$RD/session")" "S"
+assert_equals "one telemetry line" "$(stat_lines)" "1"
+assert_equals "telemetry identity" "$(stat '[.run, .issue, .prd, .repo, .tier_label, .tier_final, .status]')" \
+    '["r1",12,5,"repo","trivial","trivial","done"]'
+assert_equals "telemetry ledger fields" "$(stat '[.escalations, .review_rounds, .diff_lines, .files, .slices_in_prd]')" \
+    '[[],1,1,1,3]'
+assert_equals "telemetry cost per role" "$(stat '.cost_usd')" '{"planner":0,"implementer":0.25,"reviewer":0.25,"total":0.5}'
+assert_equals "telemetry tokens sum result usage" "$(stat '.tokens.implementer.input_tokens')" "100"
+assert_equals "telemetry peak context" "$(stat '.peak_context')" '{"planner":0,"implementer":3300,"reviewer":155}'
+assert_equals "telemetry advisor questions" "$(stat '.advisor_questions')" "1"
+assert_equals "telemetry wall time and ts" "$(stat '[(.wall_s | type), (.ts | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))]')" '["number",true]'
 
 # ---------------------------------------------------------------------------
 echo "test 2: standard plans with sonnet, builds with haiku on the plan"
@@ -261,6 +275,7 @@ assert_contains "Handoff posted" "$C" "**Handoff**"
 assert_contains "Handoff lists the open finding" "$(cat "$STUB_GH/comment.3.md")" "- [P2] Broken thing — work.txt:1"
 assert_contains "Handoff lists the commits" "$(cat "$STUB_GH/comment.3.md")" "commit-1"
 assert_equals "escalations ledger" "$(cat "$RD/escalations")" '{"from":"trivial","reason":"review-cap"}'
+assert_equals "an escalation writes no telemetry" "$(stat_lines)" "0"
 
 # ---------------------------------------------------------------------------
 echo "test 5: findings then a clean pass converge to done"
@@ -304,6 +319,8 @@ text 5 "$P1"
 run complex 12 "$WT" "$RD"
 assert_equals "complex review-cap fails" "$(status)" "failed review-cap"
 assert_equals "and is ledgered" "$(cat "$RD/escalations")" '{"from":"complex","reason":"review-cap"}'
+assert_equals "a final failure writes telemetry" "$(stat '[.status, .tier_final, .escalations, .review_rounds]')" \
+    '["failed","complex",[{"from":"complex","reason":"review-cap"}],2]'
 
 # ---------------------------------------------------------------------------
 echo "test 7: needs-human exits, --resume continues the session with the answer"
@@ -313,6 +330,7 @@ impl 1 needs-human "infra: postgres" nocommit
 run trivial 12 "$WT" "$RD"
 assert_equals "needs-human status" "$(status)" "needs-human infra: postgres"
 assert_equals "no reviewer call" "$(calls)" "1"
+assert_equals "needs-human writes no telemetry" "$(stat_lines)" "0"
 impl 2 built "done with sqlite"
 text 3 "$CLEAN"
 echo 'sleep 300 >/dev/null 2>&1 & echo $! >"$STUB_Q/bg.pid"' >"$STUB_Q/3.sh"   # the reviewer leaves a process behind
@@ -454,6 +472,21 @@ run trivial 12 "$WT" "$RD"
 cp "$WORK/commondir.saved" "$CD"
 assert_equals "containment refusal" "$(status)" "failed containment check refused the worktree"
 assert_equals "no reviewer call" "$(calls)" "1"
+
+# ---------------------------------------------------------------------------
+echo "test 17: telemetry names the origin repo, and its failure never blocks the status"
+reset
+git -C "$REPO" remote add origin git@github.com:acme/widgets.git
+impl 1 built "x"
+text 2 "$CLEAN"
+run trivial 12 "$WT" "$RD"
+assert_equals "repo is owner/repo" "$(stat .repo)" '"acme/widgets"'
+reset
+git -C "$REPO" remote remove origin
+impl 1 built "x"
+text 2 "$CLEAN"
+ORCH_STATS_FILE="$REPO/f/stats.jsonl" run trivial 12 "$WT" "$RD"
+assert_equals "an unwritable stats file still ends done" "$(status)" "done"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

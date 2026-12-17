@@ -15,6 +15,8 @@
 # {planner,implementer,reviewer}.jsonl (stream-json per role), prompt.md (the latest call's prompt,
 # fed on stdin: one argv string is capped at 128 KiB on Linux), rounds reviewed-head review.txt
 # (the review ledger), env (NUL pairs for the implementer only), stderr.log, status.
+# A final outcome (done or failed) also appends one telemetry line to $ORCH_STATS_FILE
+# (default ~/.claude/orchestrate-stats.jsonl; fields: docs/tier-modules.md § Telemetry).
 
 set -uo pipefail
 # shellcheck source=run-env.sh
@@ -39,11 +41,66 @@ load_run "$RUNID"
 [ "$RD" = "$(issue_dir "$ISSUE")" ] || die "run dir must be $(issue_dir "$ISSUE"), got $RD"
 mkdir -p "$RD" || die "cannot create $RD"
 
+# telemetry <status word> — one JSON line for the issue's final outcome. Best effort: finish
+# swallows any failure, so it never changes or blocks the status.
+telemetry() {
+    python3 - "$RD" "$1" "$RUNID" "$ISSUE" "$PRD" "$TIER" "$BASE_REPO" "$GRAPH" \
+        "${ORCH_STATS_FILE:-${HOME:-/nonexistent}/.claude/orchestrate-stats.jsonl}" \
+        "$(git -C "$BASE_REPO" remote get-url origin 2>/dev/null)" \
+        "$(safe_git "$WT" diff --shortstat "$(base)..HEAD")" <<"PY"
+import json, os, re, sys, time
+rd, status, run, issue, prd, tier, base_repo, graph, out, origin, short = sys.argv[1:]
+def read(name):
+    try: return open(os.path.join(rd, name)).read()
+    except OSError: return ""
+def num(word):
+    m = re.search(r"(\d+) " + word, short)
+    return int(m.group(1)) if m else 0
+cost, tokens, peak, advisor = {}, {}, {}, 0
+for role in ("planner", "implementer", "reviewer"):
+    cost[role], tokens[role], peak[role] = 0, {}, 0
+    for line in read(role + ".jsonl").splitlines():
+        try: e = json.loads(line)
+        except ValueError: continue
+        if not isinstance(e, dict): continue
+        if e.get("type") == "result":
+            cost[role] += e.get("total_cost_usd") or 0
+            for k, v in (e.get("usage") or {}).items():
+                if type(v) in (int, float): tokens[role][k] = tokens[role].get(k, 0) + v
+        elif e.get("type") == "assistant":
+            msg = e.get("message") or {}
+            u = msg.get("usage") or {}
+            peak[role] = max(peak[role], sum(u.get(k) or 0 for k in
+                ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")))
+            advisor += sum(1 for b in msg.get("content") or [] if isinstance(b, dict)
+                           and b.get("type") == "server_tool_use" and b.get("name") == "advisor")
+cost = {k: round(v, 6) for k, v in cost.items()}
+cost["total"] = round(sum(cost.values()), 6)
+m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", origin)
+started = read("started").strip()
+try: slices = len(json.load(open(graph))["issues"])
+except Exception: slices = None
+rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+       "repo": m.group(1) if m else os.path.basename(base_repo.rstrip("/")),
+       "run": run, "issue": int(issue), "prd": int(prd) if prd.isdigit() else None,
+       "tier_label": read("tier-label").strip() or tier, "tier_final": tier, "status": status,
+       "escalations": [json.loads(l) for l in read("escalations").splitlines() if l.strip()],
+       "review_rounds": sum(1 for l in read("rounds").splitlines() if l[:1].isdigit()),
+       "advisor_questions": advisor, "diff_lines": num("insertion") + num("deletion"), "files": num("file"),
+       "slices_in_prd": slices, "cost_usd": cost, "tokens": tokens, "peak_context": peak,
+       "wall_s": int(time.time()) - int(started) if started.isdigit() else None}
+os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+with open(out, "a") as f: f.write(json.dumps(rec) + "\n")
+PY
+}
+
 # finish <line> — the one terminal status: flattened, capped, atomic, once; then exit 0.
 finish() {
     [ -z "${FINISHED:-}" ] || exit 0
     FINISHED=1
     local line="${1//$'\n'/ }"
+    case "$line" in done|"failed "*) telemetry "${line%% *}" >/dev/null 2>>"$RD/stderr.log" \
+        || echo "telemetry failed" >>"$RD/stderr.log" ;; esac
     printf '%s\n' "${line:0:300}" >"$RD/status.tmp" && mv -f "$RD/status.tmp" "$RD/status"
     exit 0
 }
