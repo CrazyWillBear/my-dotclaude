@@ -90,8 +90,11 @@ assert_equals "implementer: worktree-guard hook on Edit|Write|NotebookEdit" \
 assert_contains "implementer: the hook runs worktree-guard through the kit link" \
     "$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$BOXES/implementer/settings.json")" \
     '.claude/kit/personal-tools/scripts/worktree-guard.sh'
-assert_equals "planner: no hooks" "$(jq -c . "$BOXES/planner/settings.json")" "{}"
-assert_equals "reviewer: no hooks" "$(jq -c . "$BOXES/reviewer/settings.json")" "{}"
+for role in implementer planner reviewer; do
+    assert_equals "$role: auto-memory off" "$(jq -c '.autoMemoryEnabled' "$BOXES/$role/settings.json")" "false"
+done
+assert_equals "planner: auto-memory off, no hooks" "$(jq -c . "$BOXES/planner/settings.json")" '{"autoMemoryEnabled":false}'
+assert_equals "reviewer: auto-memory off, no hooks" "$(jq -c . "$BOXES/reviewer/settings.json")" '{"autoMemoryEnabled":false}'
 
 echo "test: a box that refreshed its token hands the newer file back, then is re-linked"
 cred() { printf '{"claudeAiOauth":{"accessToken":"a","refreshToken":"%s","expiresAt":%s}}\n' "$1" "$2"; }
@@ -142,21 +145,9 @@ assert_equals "marketplace: linked to installPath" "$(readlink "$PT_LINK")" "$WO
 run
 
 echo "test: another plugin calls infra's scripts through the link"
-BIN="$WORK/bin"
-mkdir -p "$BIN"
-cat > "$BIN/claude" <<'STUB'
-#!/usr/bin/env bash
-printf '[{ "id": "aa11", "kind": "background", "sessionId": "sess-abc", "name": "my-orchestrator" }]\n'
-STUB
-chmod +x "$BIN/claude"
-SELF="$(PATH="$BIN:$PATH" CLAUDE_CODE_SESSION_ID=sess-abc bash "$LINK/scripts/session-status.sh" --self 2>"$WORK/err")"
-assert_equals "session-status.sh --self via link prints this session's name" "$SELF" "my-orchestrator"
-# CLAUDE_CONFIG_DIR is pinned at a dir with no model-tiers.json: resolve-tier.sh consults the
-# user's table when RESOLVE_TIER_ROOT is unset, and this call deliberately leaves it unset, so
-# without the pin a developer's own table would decide what this assertion sees.
-TIERS="$(CLAUDE_PLUGIN_ROOT="$WORK/other" CLAUDE_CONFIG_DIR="$WORK/other" bash "$LINK/scripts/resolve-tier.sh" complex 2>"$WORK/err")"
-assert_contains "resolve-tier.sh via link resolves complex" "$TIERS" "tier=complex"
-assert_equals "resolve-tier.sh via link: no WARN" "$(cat "$WORK/err")" ""
+printf 'No findings.\n' >"$WORK/clean-review.txt"
+assert_equals "review-counts.sh via link reads a clean review" \
+    "$(bash "$LINK/scripts/review-counts.sh" "$WORK/clean-review.txt" 2>"$WORK/err")" "0 high, 0 medium, 0 low"
 
 echo "test: a real directory in the way is refused, never deleted"
 rm -f "$LINK"
