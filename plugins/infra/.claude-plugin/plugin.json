@@ -1,6 +1,6 @@
 {
   "name": "infra",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "description": "Scripts-only shared layer: the per-role worker boxes (claude -p config dirs) and the independent reviewer's plumbing. A SessionStart hook links ~/.claude/kit/infra to this plugin and builds the boxes, so other plugins call its scripts by one fixed path.",
   "author": {
     "name": "William Chastain",
