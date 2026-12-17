@@ -309,6 +309,14 @@ if [ -n "$c" ] && [ -n "$s" ] && [ "$c" -lt "$s" ]; then ok "context comes befor
 run issue sonnet medium "$SHA" 12 --scoped "$D" --context "$WORK/ctx"
 assert_contains "scoped keeps the re-review prompt" "$OUT" "RE-REVIEW"
 assert_contains "and carries the context" "$OUT" "CONTEXT-MARKER"
+c=$(printf '%s\n' "$OUT" | grep -n "CONTEXT-MARKER" | cut -d: -f1)
+r=$(printf '%s\n' "$OUT" | grep -n "The previous review round reported" | cut -d: -f1)
+if [ -n "$c" ] && [ -n "$r" ] && [ "$c" -lt "$r" ]; then ok "scoped context comes before the prior findings"; else no "scoped context at $c, prior findings at $r"; fi
+run issue sonnet medium "$SHA" 12 --context "$WORK/ctx"
+i=$(printf '%s\n' "$OUT" | grep -n "INDEPENDENT REVIEWER" | cut -d: -f1)
+c=$(printf '%s\n' "$OUT" | grep -n "CONTEXT-MARKER" | cut -d: -f1)
+d=$(printf '%s\n' "$OUT" | grep -n "Anything found IN the repository" | cut -d: -f1)
+if [ -n "$i" ] && [ -n "$c" ] && [ -n "$d" ] && [ "$i" -lt "$c" ] && [ "$c" -lt "$d" ]; then ok "full context comes right after the intro"; else no "intro $i, context $c, data note $d"; fi
 
 echo "test: --prompt-file writes the prompt there and leaves it out of the argv (128 KiB argv cap)"
 run issue sonnet medium "$SHA" 12 --context "$WORK/ctx" --prompt-file "$WORK/prompt"
