@@ -650,6 +650,13 @@ assert_equals "the status is not put back" "$(cat "$(rdir 35)/status" 2>/dev/nul
 assert_contains "the escalation goes on" "$OUT" "escalated #35 trivial→standard"
 if logged "standard 35 "; then ok "at the standard tier"; else no "no standard module for #35"; fi
 
+echo "test: a queued fold stranded by a call that died before draining is landed by the next --wait"
+mkbranch 36; rl append r1 admitted '{"n":36,"tier":"x"}' >/dev/null; reset; mkrun 36 done
+printf 'fold-queued\nqueued #36 its fold waits for the merger on #99\n' >"$(rdir 36)/paused"   # no merger holds any more
+run --wait
+assert_contains "drained" "$OUT" "merged #36"
+assert_equals "and unpaused" "$(ls "$(rdir 36)" | grep -c '^paused$')" "0"
+
 echo "test: a pause that cannot be written fails loud, its status kept for the next call"
 rl append r1 admitted '{"n":28,"tier":"x"}' >/dev/null
 reset; mkrun 28 "needs-human which db?"; mkdir "$(rdir 28)/paused.tmp"   # the write fails

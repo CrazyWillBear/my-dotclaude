@@ -232,6 +232,9 @@ case "$MODE" in
     [ $# -eq 0 ] || die "$USAGE"
     WAITSET=(); PAUSED=()
     INF="$(run_state in_flight)" || exit 1
+    # --merged / --hold lift the merger's pause before they drain: a call that died between left
+    # queued folds no one would ever land. drain_folds does nothing while a merger holds.
+    drain_folds
     paused_lines
     for n in $INF; do
         # An empty `paused` reads as NOT paused: acted on (a fold re-folds, an exited module is
