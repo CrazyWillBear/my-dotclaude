@@ -35,6 +35,16 @@ assert_not_contains() { case "$2" in *"$3"*) no "$1 (unexpected '$3')" ;; *) ok 
 export HOME="$WORK/home" ORCH_RUN_ROOT="$WORK/runs" STUB_LOG HANDLE_WAIT_TIMEOUT=1 HANDLE_WAIT_INTERVAL=1
 unset CLAUDE_PROJECT_DIR ORCH_LOCKED ORCH_DEADLINE
 RUNS="$ORCH_RUN_ROOT"
+# git behind a probe (put first on PATH for one call): a hook-running or committing git call made
+# while fd 9 (the run lock) is open would hand the lock to anything that call leaves running.
+mkdir -p "$WORK/gitwrap"
+cat >"$WORK/gitwrap/git" <<STUB
+#!/usr/bin/env bash
+case " \$* " in *" merge "*|*" commit "*|*" commit-tree "*|*" fetch "*|*" worktree add "*)
+    { : >&9; } 2>/dev/null && echo "fd 9 open: \$*" >>"\$STUB_LOG.fd9" ;; esac
+exec $(command -v git) "\$@"
+STUB
+chmod +x "$WORK/gitwrap/git"
 
 WF="$WORK/wf"; mkdir -p "$WF"
 for f in handle-report.sh run-env.sh admit.sh ready.sh run-log.sh merge-fold.sh refresh-blockers.sh; do cp "$REAL_WF/$f" "$WF/"; done
@@ -260,7 +270,8 @@ echo "test: failed holds the issue and keeps its work"
 reset; mkrun 12 "failed done-check red"
 printf 'wip\n' >"$REPO/.worktrees/r1/issue-12/dirty"
 HEAD12="$(git -C "$REPO" rev-parse issue-12)"
-run --wait
+PATH="$WORK/gitwrap:$PATH" run --wait
+assert_equals "the salvage commit runs without the run lock's fd 9" "$(cat "$STUB_LOG.fd9" 2>/dev/null)" ""
 assert_contains "held with the reason" "$OUT" "held #12 failed: done-check red"
 assert_contains "and says where the work is" "$OUT" "work kept on prev/issue-12-r1"
 assert_equals "the dirty file was committed onto the salvage branch" \

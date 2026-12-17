@@ -143,10 +143,11 @@ group_kill() {
 # worktree's git admin dir (commondir, config), so first re-run the containment check
 # (common-git-dir.sh --roots), and switch off the config-driven code paths (fsmonitor,
 # hooks) as salvage() does. Fails (1) when the check refuses: the caller leaves that worktree alone.
+# fd 9 closed: callers hold the run lock (see run_lock).
 safe_git() {
     local wt="$1"; shift
     bash "$INFRA/common-git-dir.sh" --roots "$wt" >/dev/null 2>&1 || return 1
-    git -C "$wt" -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"
+    git -C "$wt" -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@" 9>&-
 }
 
 # repo_hook <name> <dest> — copy the repo's .orchestrate/<name>.sh, as of the LAUNCH commit, to

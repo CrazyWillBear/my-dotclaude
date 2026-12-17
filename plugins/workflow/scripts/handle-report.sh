@@ -81,7 +81,7 @@ salvage() {
         tree="$(GIT_INDEX_FILE="$idx" "${g[@]}" write-tree 2>/dev/null)"
         if [ -n "$tree" ] && [ "$tree" != "$("${g[@]}" rev-parse "HEAD^{tree}" 2>/dev/null)" ]; then
             snap="$("${g[@]}" -c user.name=orchestrate -c user.email=orchestrate@localhost \
-                commit-tree "$tree" -p "$head" -m "WIP: salvaged from #$n by run $RUNID" 2>/dev/null)" || snap="$head"
+                commit-tree "$tree" -p "$head" -m "WIP: salvaged from #$n by run $RUNID" 2>/dev/null 9>&-)" || snap="$head"
         fi
     fi
     rm -f "$idx"

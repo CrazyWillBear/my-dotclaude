@@ -86,6 +86,16 @@ EOF2
     # launch.sh's first record: a launched run always has a log.
     (cd "$REPO" && bash "$RUNLOG" append "$1" scope "$(jq -c '{issues: [.issues[].n]}' "$GRAPH")" >/dev/null)
 }
+# git behind a probe (put first on PATH for one call): a hook-running or committing git call made
+# while fd 9 (the run lock) is open would hand the lock to anything that call leaves running.
+mkdir -p "$WORK/gitwrap"
+cat >"$WORK/gitwrap/git" <<STUB
+#!/usr/bin/env bash
+case " \$* " in *" merge "*|*" commit "*|*" commit-tree "*|*" fetch "*|*" worktree add "*)
+    { : >&9; } 2>/dev/null && echo "fd 9 open: \$*" >>"\$STUB_LOG.fd9" ;; esac
+exec $(command -v git) "\$@"
+STUB
+chmod +x "$WORK/gitwrap/git"
 mkenv r1 3
 state() { (cd "$REPO" && bash "$RUNLOG" state "${1:-r1}"); }
 run() { OUT="$(cd "$REPO" && bash "$ADMIT" "$@" 2>"$WORK/err")"; RC=$?; ERR="$(cat "$WORK/err")"; }
@@ -93,7 +103,8 @@ run() { OUT="$(cd "$REPO" && bash "$ADMIT" "$@" 2>"$WORK/err")"; RC=$?; ERR="$(c
 logged() { for _ in $(seq 1 50); do grep -qF -- "$1" "$STUB_LOG.run" && return 0; sleep 0.1; done; return 1; }
 
 echo "test: --next fills MAX slots: every tier starts its module at once"
-run r1 --next
+PATH="$WORK/gitwrap:$PATH" run r1 --next
+assert_equals "no worktree add or fast-forward runs holding the run lock's fd 9" "$(cat "$STUB_LOG.fd9" 2>/dev/null)" ""
 assert_equals "exit 0" "$RC" "0"
 assert_contains "trivial admitted" "$OUT" "admitted #10 tier=trivial"
 assert_contains "standard admitted at once, no plan wait" "$OUT" "admitted #11 tier=standard"
