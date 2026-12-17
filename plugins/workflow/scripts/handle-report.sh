@@ -305,8 +305,8 @@ case "$MODE" in
     INF="$(run_state in_flight)" || exit 1
     case " $INF " in *" $N "*) ;; *) die "#$N is not in flight" ;; esac
     kill_worker "$N" || die "could not stop #$N's module"
-    unpause "$N"
     hold "$N" "${*:-held by the operator}"
+    unpause "$N"   # only once the hold is recorded: a failed one leaves the pause, and --hold can rerun
     drain_folds
     next ;;
 --retry)

@@ -326,6 +326,9 @@ echo "test: a status file does not shield a live module from --hold (the worker 
 readmit 16
 reset; mkrun 16 "needs-human which db?"; live_module 16
 printf 'needs-human\n' >"$(rdir 16)/paused"
+STUB_RUNLOG_FAIL=append run --hold 16
+assert_equals "a hold the run log cannot record fails" "$RC" "1"
+assert_equals "and leaves the pause, so running --hold again is safe" "$(cat "$(rdir 16)/paused" 2>/dev/null)" "needs-human"
 run --hold 16
 if kill -0 "$LEADER" 2>/dev/null; then no "the module survived"; kill -- -"$LEADER" 2>/dev/null; else ok "the module was group-killed"; fi
 assert_contains "held" "$OUT" "held #16 held by the operator"
