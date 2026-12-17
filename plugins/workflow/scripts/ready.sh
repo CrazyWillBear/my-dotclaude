@@ -179,25 +179,30 @@ gate_held = [i for i in remaining
 
 busy = [i["n"] for i in remaining if i["n"] in inflight or i["n"] in held]
 
-def waits_relaunch(i):
-    bs = i.get("blockedBy") or []
-    return (any(b in after_launch for b in bs)
-            and all(b in closed or b in merged or b in after_launch for b in bs))
-relaunch = [i["n"] for i in remaining if waits_relaunch(i)]
-
-# Blocked BEHIND a held/in-flight issue, directly or transitively: waiting on work
-# this run owns, so a designed state. Every blocker must be closed, merged, or itself
-# in the chain — one open out-of-scope blocker keeps it unexplained (loud).
-chain = set(busy) | set(relaunch)
+# Blocked BEHIND a held/in-flight issue or a blocker closed after launch, directly or
+# transitively: waiting on work this run owns, or on a relaunch — a designed state. Every
+# blocker must be closed, merged, closed after launch, or itself in the chain — one open
+# out-of-scope blocker keeps it unexplained (loud).
+chain = set(busy)
 grew = True
 while grew:
     grew = False
     for i in remaining:
         bs = i.get("blockedBy") or []
-        if (i["n"] not in chain and bs and any(b in chain for b in bs)
-                and all(b in closed or b in merged or b in chain for b in bs)):
+        if (i["n"] not in chain and bs and any(b in chain or b in after_launch for b in bs)
+                and all(b in closed or b in merged or b in chain or b in after_launch for b in bs)):
             chain.add(i["n"]); grew = True
-shadowed = sorted(chain - set(busy) - set(relaunch))
+blocks = {i["n"]: (i.get("blockedBy") or []) for i in remaining}
+# Waiting for a relaunch: a direct blocker closed after launch. Behind one: transitively.
+relaunch = sorted(n for n in chain - set(busy) if any(b in after_launch for b in blocks[n]))
+behind_relaunch = set()
+grew = True
+while grew:
+    grew = False
+    for n in chain - set(busy) - set(relaunch) - behind_relaunch:
+        if any(b in relaunch or b in behind_relaunch for b in blocks[n]):
+            behind_relaunch.add(n); grew = True
+shadowed = sorted(chain - set(busy) - set(relaunch) - behind_relaunch)
 
 # WORK IN FLIGHT SETTLES IT. The unexplained-empty error is a LAUNCH guard: it exists
 # to catch a scope that can never start. Once anything is in flight the run is
@@ -249,6 +254,8 @@ elif (busy or relaunch) and all(i["n"] in chain or i["n"] in skipped
     why = "nothing new to admit — " + " · ".join(parts)
     if shadowed:
         why += " · blocked behind held: %s" % ", ".join("#%d" % n for n in shadowed)
+    if behind_relaunch:
+        why += " · behind a relaunch wait: %s" % ", ".join("#%d" % n for n in sorted(behind_relaunch))
     if skipped:
         why += " · skipped, by label: %s" % ", ".join("#%d" % n for n in sorted(skipped))
 else:

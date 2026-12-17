@@ -163,6 +163,20 @@ assert_equals "exit 0: a clean empty, not an error" "$rc" "0"
 assert_contains "names the wait" "$(err)" "waiting for a relaunch (a blocker closed after launch): #10"
 assert_contains "and what is behind it" "$(err)" "#11"
 
+echo "test: closed-after-launch PLUS a held own-run blocker is still a designed wait"
+g=$(graph "" "99=closed-after-launch" -- "$(issue 10 open '' '')" "$(issue 30 open '' 99,10)")
+printf '%s' "$g" | run --held 10 >/dev/null; rc=$?
+assert_equals "exit 0, not an unexplained empty" "$rc" "0"
+assert_contains "#30 waits for a relaunch" "$(err)" "waiting for a relaunch (a blocker closed after launch): #30"
+
+echo "test: closed-after-launch PLUS an own-run blocker that itself waits for a relaunch"
+g=$(graph "" "99=closed-after-launch" -- "$(issue 20 open '' 99)" "$(issue 31 open '' 99,20)" "$(issue 32 open '' 31)")
+printf '%s' "$g" | run >/dev/null; rc=$?
+assert_equals "exit 0, not an unexplained empty" "$rc" "0"
+assert_contains "the direct dependents wait for a relaunch" "$(err)" "waiting for a relaunch (a blocker closed after launch): #20, #31"
+assert_contains "and the one behind them is labelled so" "$(err)" "behind a relaunch wait: #32"
+case "$(err)" in *"blocked behind held"*) no "labelled blocked behind held" ;; *) ok "not labelled blocked behind held" ;; esac
+
 echo "test: a fully merged/closed scope is a CLEAN empty"
 g=$(graph "" "" -- "$(issue 10 closed '' '')" "$(issue 11 open '' '')")
 printf '%s' "$g" | run --merged 11 >/dev/null; rc=$?
