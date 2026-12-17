@@ -53,9 +53,11 @@ assert_contains "reap finds processes by tag" "$BODY" "ORCH_WORKER"
 
 echo "test: the removed machinery is not described"
 for gone in spawn.sh worker-cmd worker-report worker-resume escalate.sh consult.sh claude-report \
-            codex session-status session-gc resolve-tier model-tiers review-guard swarm; do
+            codex session-status session-gc resolve-tier review-guard swarm; do
     assert_not_contains "no $gone" "$BODY" "$gone"
 done
+assert_contains "an old model-tiers.json override is said to be ignored" "$BODY" \
+    "\`~/.claude/model-tiers.json\` override is no longer read"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

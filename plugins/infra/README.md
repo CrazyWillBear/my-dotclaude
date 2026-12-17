@@ -41,6 +41,8 @@ the user's credentials (symlinked), the role's `CLAUDE.md` from `boxes/<role>/`,
 global `CLAUDE.md`. The implementer box also runs personal-tools' worktree guard. A worker
 starts on ~21k tokens (a reviewer on ~7k) instead of a full config's ~44k.
 
+Models are fixed per tier in `run-issue.sh`; a `~/.claude/model-tiers.json` override is no longer read.
+
 ## Review
 
 - **`review-cmd.sh issue <model> <effort> <base-sha> <issue> [--scoped <rundir>] [--context <file>] [--prompt-file <file>]`**

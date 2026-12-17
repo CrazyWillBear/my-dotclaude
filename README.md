@@ -190,7 +190,8 @@ Each plugin's own `README.md` carries its full file tree and per-piece reference
 `bash` and `python3`. The setup script also needs
 the `claude` CLI and uses `curl`. Ponytail needs Node ≥ 18. The issue loop (`/to-prd`, `/to-issues`,
 `/orchestrate`) needs the [`gh` CLI](https://cli.github.com) installed and
-`gh auth login`'d; the setup just warns if it's absent.
+`gh auth login`'d; the setup just warns if it's absent. The models per tier are fixed in
+`run-issue.sh`; a `~/.claude/model-tiers.json` override from an older kit is no longer read.
 
 > **Note:** ponytail's intensity level is set per *machine*, not per project (it has no
 > per-project setting).
