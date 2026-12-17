@@ -98,6 +98,7 @@ assert_contains "no --wait while a merger works" "$BODY" "no \`--wait\` runs whi
 assert_contains "a merger that did not claim gets nothing" "$BODY" "returns \`claim taken …\` or \`error: #N is not paused on a conflict\`, it never claimed: do nothing, and never \`--again\` for it"
 case "$BODY" in *"compacted since"*) no "a compaction does not end a merger" ;; *) ok "a compaction is no reason for --again" ;; esac
 assert_contains "a conflict-stop is held only with the merger gone" "$BODY" "\`handle-report.sh <runid> --hold N --merger-stopped\`"
+assert_contains "a merger that cannot clean is held and reported" "$BODY" "it returns \`cannot clean …\` → \`handle-report.sh <runid> --hold N --merger-stopped\` and tell the user"
 assert_contains "a recorded merger is never spawned again" "$BODY" "| \`merging #N since … — …\` | a merger has claimed #N"
 assert_contains "a blocker closed mid-run defers its dependents to a relaunch" "$BODY" "| \`note: blocker #B closed after launch …\` | nothing to do"
 assert_contains "a relaunch only after this run's PR is merged" "$BODY" "after this run's PR is merged and the base branch pulled"

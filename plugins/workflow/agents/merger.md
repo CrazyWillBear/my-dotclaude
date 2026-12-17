@@ -44,9 +44,9 @@ First claim the conflicted issue, under the run lock:
 ```
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/handle-report.sh" <runid> --merging <N>
 ```
-`merging #N claimed` → go on. `claim taken` (exit 2) → another merger has it: stop at once, touch
-nothing, and return `claim taken`. `error: run … is busy` → a script call holds the lock: retry it
-(for up to 10 minutes).
+`merging #N claimed` → go on. `error: run … is busy` → a script call holds the lock: retry it
+(for up to 10 minutes). Anything else (after the busy retries) → stop at once, touch nothing, and return that line verbatim
+(`claim taken …` means another merger has it; `error: #N is not paused on a conflict` means there is nothing to merge).
 
 A claim is only ever re-armed once the earlier merger for this run is certainly gone (it returned, or
 the session restarted and killed it). So anything left in the base worktree is
@@ -56,7 +56,7 @@ the session restarted and killed it). So anything left in the base worktree is
 3. `git -C <base> restore --source=HEAD --staged --worktree -- .` (index and files, staged leftovers too);
 4. `git -C <base> clean -fd` (no `-x`: this worktree belongs to the run, ignored files stay).
 
-Then `git -C <base> status --porcelain` must be empty; if not, stop and report it, touching nothing more.
+Then `git -C <base> status --porcelain` must be empty; if not, stop, touching nothing more, and return `cannot clean <base>: <the status lines>`.
 
 Only for a `conflict` pause: if `issue-<N>` is **already an ancestor of HEAD** because a predecessor
 committed its merge, do not re-merge it. Reverted since (a later commit says
