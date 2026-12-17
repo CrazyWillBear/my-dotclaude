@@ -157,9 +157,10 @@ safe_git() {
 # hands the issue to the merger), all called with <runid> <issue> <worktree>.
 repo_hook() { git -C "$BASE_REPO" show "$BASE_SHA:.orchestrate/$1.sh" >"$2" 2>/dev/null; }
 
-# hook_timeout <seconds> — a hook's timeout, held to half a call's budget: the slowest path to a
-# hook (--wait sleeps ~150s before it calls admit.sh) still leaves that much, so "not enough budget
-# left" always means "wait for the next call", never "never".
+# hook_timeout <seconds> — a hook's timeout, held to half a call's budget (285 s), so a fresh call
+# always fits it with its kill grace and margin (hook_fits: 285 + 30 + 20 < 570): "not enough budget
+# left" means "wait for the next call", never "never". --wait stops waiting while 360 s are left
+# (≤ 210 s of waiting on a full budget), so a post-fold check at this cap still fits after it.
 hook_timeout() {
     local cap=$(( ${ORCH_BUDGET:-570} / 2 ))
     if [ "$1" -le "$cap" ]; then echo "$1"; else echo "$cap"; fi
