@@ -84,6 +84,7 @@ run_claude() {
     local out="$1" cwd="$2" in="$3" off=0 rc; shift 3
     [ ! -f "$out" ] || off="$(wc -c <"$out")"
     (   cd "$cwd" || exit 1
+        export ORCH_WORKER="$RUNID/$ISSUE"   # every call is tagged, so reap.sh finds what it leaves behind
         if [ -n "${WORKER_ENV:-}" ]; then
             # shellcheck source=/dev/null
             . "$INFRA/worker-env.sh"
@@ -96,7 +97,8 @@ run_claude() {
         # ponytail: a wall-clock cap per call (default 90 min) stands in for a progress-aware stall
         # check — a legitimately longer build is escalated (its commits kept). Upgrade: watch the
         # stream file's mtime and kill only after N idle minutes.
-        exec timeout -k 60 "${RUN_ISSUE_CALL_TIMEOUT:-5400}" "$@"
+        # --foreground keeps the call in the module's process group, so a group kill reaches it.
+        exec timeout --foreground -k 60 "${RUN_ISSUE_CALL_TIMEOUT:-5400}" "$@"
     ) >>"$out" 2>>"$RD/stderr.log" <"$in"
     rc=$?
     RESULT="$(tail -c +"$((off + 1))" "$out" \
@@ -111,7 +113,11 @@ post() { gh_ issue comment "$ISSUE" --body-file "$1" >/dev/null 2>>"$RD/stderr.l
 
 # Who may speak in a prompt: these agents run bypassPermissions, so a thread comment reaches one only
 # from the repo's own people, and a blocker's **Built** only from this module's account (it posts them).
-TRUSTED='select(.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR"))'
+TRUSTED='select(.viewerDidAuthor == true or (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")))'
+# trusted_author <N> — an issue's or PRD's BODY reaches a prompt only when one of those people wrote it
+# (a label is applied once; an outsider could edit their own body after it).
+trusted_author() { gh_ api "repos/{owner}/{repo}/issues/$1" 2>>"$RD/stderr.log" \
+    | jq -e '.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")' >/dev/null 2>&1; }
 
 # ctx <part>… — prd issue built siblings plan; the issue is the task, every other section is data
 ctx() {
@@ -282,6 +288,8 @@ escalate() {
 touch "$RD/rounds"
 gh_ issue view "$ISSUE" --json title,body,comments >"$RD/issue.json" 2>>"$RD/stderr.log" \
     || finish "failed cannot fetch issue #$ISSUE"
+trusted_author "$ISSUE" || finish "failed untrusted issue author on #$ISSUE"
+[ -z "$PRD" ] || trusted_author "$PRD" || finish "failed untrusted PRD author on #$PRD"
 if [ -n "$ANSWER" ]; then
     impl_turn "A human answered your question: $ANSWER
 Continue from where you stopped. $REPORT" --resume

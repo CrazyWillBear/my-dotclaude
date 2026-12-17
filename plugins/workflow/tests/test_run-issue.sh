@@ -50,6 +50,8 @@ cat >"$BIN/gh" <<'STUB'
 case "$1 $2" in
     "issue view")
         [ -f "$STUB_GH/json-$3.json" ] || exit 1; cat "$STUB_GH/json-$3.json" ;;
+    "api repos/{owner}/{repo}/issues/"*)
+        printf '{"author_association":"%s"}\n' "$(cat "$STUB_GH/assoc-${2##*/}" 2>/dev/null || echo OWNER)" ;;
     "issue comment")
         k=$(( $(cat "$STUB_GH/.n" 2>/dev/null || echo 0) + 1 )); echo "$k" >"$STUB_GH/.n"
         while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$STUB_GH/comment.$k.md"; shift; done ;;
@@ -323,7 +325,8 @@ assert_contains "with the answer" "$A" "use sqlite"
 assert_contains "provisioned pair reaches the implementer" "$(cat "$STUB_Q/env.2")" "PROVISIONED=yes"
 assert_not_contains "and never the reviewer" "$(cat "$STUB_Q/env.3")" "PROVISIONED"
 assert_contains "the reviewer is tagged for reap" "$(cat "$STUB_Q/env.3")" "ORCH_WORKER=r1/12"
-if kill -0 "$(cat "$STUB_Q/bg.pid")" 2>/dev/null; then no "the reviewer's leftover is reaped"; kill "$(cat "$STUB_Q/bg.pid")"
+if [ ! -d /proc/self ]; then kill "$(cat "$STUB_Q/bg.pid")" 2>/dev/null   # reap.sh needs /proc
+elif kill -0 "$(cat "$STUB_Q/bg.pid")" 2>/dev/null; then no "the reviewer's leftover is reaped"; kill "$(cat "$STUB_Q/bg.pid")"
 else ok "the reviewer's leftover is reaped"; fi
 
 # ---------------------------------------------------------------------------
@@ -413,6 +416,14 @@ run trivial 12 "$WT" "$RD"
 mv "$WORK/json-12.saved" "$STUB_GH/json-12.json"
 assert_equals "failed fetch" "$(status)" "failed cannot fetch issue #12"
 assert_equals "no claude call" "$(calls)" "0"
+
+echo "test 14b: an outsider-authored issue or PRD body never reaches a prompt"
+reset
+echo NONE >"$STUB_GH/assoc-12"
+run trivial 12 "$WT" "$RD"
+rm -f "$STUB_GH/assoc-12"
+assert_equals "untrusted issue fails" "$(status)" "failed untrusted issue author on #12"
+assert_equals "no claude call (issue)" "$(calls)" "0"
 
 # ---------------------------------------------------------------------------
 echo "test 15: every prompt rides stdin, so a thread past the 128 KiB argv cap still runs"
