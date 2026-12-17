@@ -90,16 +90,23 @@ worktree_of() { printf '%s/.worktrees/%s/issue-%s' "$BASE_REPO" "$RUNID" "$1"; }
 tier_of() { jq -r --argjson n "$1" '.issues[] | select(.n == $n) | .tier // empty' "$GRAPH"; }
 has_label() { jq -e --argjson n "$1" --arg l "$2" '.issues[] | select(.n == $n) | .labels | index($l)' "$GRAPH" >/dev/null 2>&1; }
 # start_module <N> <tier> | start_module <N> --resume <answer> — detach run-issue.sh as its own
-# group leader (kill -- -<pid> stops it), pid recorded; any old status removed FIRST, synchronously,
-# so a --wait never reads the previous module's status as this one's. fd 9 closed (see run_lock), and
-# the lock's flags dropped: an entry point run inside a module (a worker running this repo's tests)
-# would otherwise skip the run lock.
+# group leader (kill -- -<pid> stops it); any old status and pid removed FIRST, synchronously, so a
+# --wait never reads the previous module's status as this one's. The CHILD writes its own pid
+# (temp + rename) before it execs run-issue.sh: a module never runs without its pid recorded, or it
+# could be neither waited on nor stopped. The parent checks the pid landed; if not, it stops the
+# group and fails. fd 9 closed (see run_lock), and the lock's flags dropped: an entry point run
+# inside a module (a worker running this repo's tests) would otherwise skip the run lock.
 start_module() {
-    local n="$1" d; shift
+    local n="$1" d pid; shift
     d="$(issue_dir "$n")"; mkdir -p "$d" || return 1
-    rm -f "$d/status"
+    rm -f "$d/status" "$d/pid" "$d/pid.tmp"
     if [ "$1" = --resume ]; then set -- --resume "$d" "$2"; else set -- "$1" "$n" "$(worktree_of "$n")" "$d"; fi
-    ( set -m; env -u ORCH_LOCKED -u ORCH_DEADLINE nohup bash "$WF/run-issue.sh" "$@" >>"$d/run.log" 2>&1 </dev/null 9>&- & printf '%s\n' "$!" >"$d/pid" )
+    # shellcheck disable=SC2016  # $$ and $0 expand in the child
+    pid="$( set -m; env -u ORCH_LOCKED -u ORCH_DEADLINE nohup bash -c 'echo "$$" >"$0.tmp" && mv -fT "$0.tmp" "$0" && exec bash "$@"' \
+        "$d/pid" "$WF/run-issue.sh" "$@" >>"$d/run.log" 2>&1 </dev/null 9>&- & echo "$!" )"
+    for _ in $(seq 1 50); do [ "$(head -1 "$d/pid" 2>/dev/null)" = "$pid" ] && return 0; sleep 0.1; done
+    kill -- -"$pid" 2>/dev/null
+    return 1
 }
 # current_tier <N> — the tier of the issue's newest module: the last `escalated` .to since its last
 # admission, else its label. From the run log, never the run dir — the worker can write that.

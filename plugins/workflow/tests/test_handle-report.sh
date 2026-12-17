@@ -596,6 +596,8 @@ STUB_RUNLOG_FAIL=append:held run --wait
 assert_equals "exit 1" "$RC" "1"
 assert_equals "the escalation is logged" "$(rl replay r1 | jq -rR 'fromjson? | select(.event == "escalated" and .n == 27) | .to' | tail -1)" "standard"
 assert_equals "and its status is not put back to escalate again (standard → complex)" "$(cat "$(rdir 27)/status" 2>/dev/null)" ""
+assert_equals "no module runs without its pid recorded (one would be unstoppable and never waited on)" \
+    "$(sleep 0.5; grep -c '^standard 27 ' "$STUB_LOG.run")" "0"
 rmdir "$(rdir 27)/pid"; live_module 27
 
 echo "test: --merged refuses an issue whose fold merge was reverted (an ancestor is not landed)"
