@@ -56,7 +56,7 @@
 # THE CALLERS RUN THIS FROM A DISPOSABLE CLONE (#99), never the worktree, with TMPDIR
 # pointed at a scratch dir beside it: my-review may run the project's done-check, and the
 # clone is deleted the moment the review exits. THIS IS NOT A SANDBOX — an ACCEPTED GAP,
-# beside the network and --disallowedTools gaps (docs/tier-modules.md).
+# beside the network and --disallowedTools gaps (docs/tier-modules.md § Accepted gaps).
 # `claude -p --permission-mode bypassPermissions` runs on the host, and its deny rules are PREFIX patterns: Edit/Write,
 # `git commit|push|merge|worktree`, and every `gh` write verb are denied, but `git -C x
 # commit`, `sh -c '…'`, `curl` and reads of the home dir are not. What holds it is prompt

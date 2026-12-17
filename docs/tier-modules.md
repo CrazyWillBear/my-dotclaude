@@ -139,6 +139,26 @@ for comparison. A read-only `run-stats.sh [--repo R] [--since D] [--prd N]` prin
 issues / escalation rate / mean review rounds / $ per issue / p90 peak context. `end-run.sh`
 does **not** print it. No database, no dashboard.
 
+## Accepted gaps
+
+The tier modules are **not a sandbox**. These gaps are known and accepted; each names what holds instead.
+
+- **Agents run on the host.** Every `claude -p` runs `--permission-mode bypassPermissions`, with
+  the network and the user's home dir. Its deny rules are **prefix patterns**: `git commit` is
+  denied, `git -C x commit`, `sh -c '…'` and `curl` are not. They are a tripwire against the
+  obvious commands, not a boundary. The reviewer's disposable clone bounds file damage only.
+- **The implementer can write its own run dir.** So a `status` is trusted only after the module's
+  pid has exited and that pid is proven to be the module (`module_pid` in `run-env.sh`: its own
+  group leader, running `run-issue.sh` on that run dir), and it is read as one capped line with
+  control characters stripped. The tier comes from the run log (`current_tier`); a `--resume`
+  derives its tier and worktree, never reading them from the run dir.
+- **The commondir residual.** A worker can rewrite its worktree's `commondir`.
+  `common-git-dir.sh --roots` refuses such a worktree before any host git trusts it, but a human
+  running git *inside* it still follows the rewrite (see `common-git-dir.sh`).
+- **Prompt injection.** Three layers, none airtight: the author filter (issue and PRD bodies and
+  thread comments only from OWNER / MEMBER / COLLABORATOR, a blocker's `**Built**` only from the
+  module's own account), DATA framing of every section but the task, and an independent reviewer.
+
 ## Removed
 
 - **swarm plugin**: peers, roster, charter, briefs, inbox, vault memory, `/init-swarm`,
