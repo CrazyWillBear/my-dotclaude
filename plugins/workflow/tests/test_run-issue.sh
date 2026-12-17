@@ -410,6 +410,25 @@ assert_equals "nothing committed" "$(status)" "escalate failed: reported built w
 assert_equals "no reviewer call" "$(calls)" "1"
 
 # ---------------------------------------------------------------------------
+echo "test 9a: built with the worktree switched off issue-12 escalates without a review"
+reset
+impl 1 built "all done"
+echo 'git checkout -q -b decoy orchestrate-r1; echo clean >c.txt; git add c.txt; git commit -qm decoy' >>"$STUB_Q/1.sh"
+run trivial 12 "$WT" "$RD"
+assert_equals "not on issue-12" "$(status)" "escalate failed: worktree not on issue-12"
+assert_equals "no reviewer call: the fold merges issue-12, so a review of another branch proves nothing" "$(calls)" "1"
+git -C "$WT" checkout -q issue-12; git -C "$WT" branch -q -D decoy
+
+echo "test 9b: the reviewer's clone is the issue-12 branch"
+reset
+impl 1 built "x"
+text 2 "$CLEAN"
+echo 'git rev-parse --abbrev-ref HEAD >"$STUB_Q/rev-branch"' >"$STUB_Q/2.sh"
+run trivial 12 "$WT" "$RD"
+assert_equals "reviewed on issue-12" "$(cat "$STUB_Q/rev-branch" 2>/dev/null)" "issue-12"
+assert_equals "and the ledger's reviewed head is issue-12's tip" "$(cat "$RD/reviewed-head")" "$(git -C "$REPO" rev-parse issue-12)"
+
+# ---------------------------------------------------------------------------
 echo "test 10: an unreadable review, twice, fails the issue"
 reset
 impl 1 built "x"

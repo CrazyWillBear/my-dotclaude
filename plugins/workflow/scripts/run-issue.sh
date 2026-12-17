@@ -308,7 +308,7 @@ impl_turn() {
 
 open_items() { awk '/^- \[/ { keep = /^- \[P[0-2]\]/ } keep' "$RD/review.txt" 2>/dev/null; }
 
-# review_pass — the independent review, from a disposable clone; sets H M
+# review_pass — the independent review, from a disposable clone of the issue-N branch; sets H M
 review_pass() {
     local scoped=() prior=() cmd=() a counts="" round
     [ "$(cat "$RD/passes")" -eq 0 ] || { scoped=(--scoped "$RD"); prior=(--prior "$RD"); }
@@ -320,7 +320,7 @@ review_pass() {
     for _ in 1 2; do
         rm -rf "$RD/review.txt" "$RD/review-checkout" "$RD/review-scratch"
         mkdir -p "$RD/review-scratch" || continue
-        git clone --quiet --shared -- "$WT" "$RD/review-checkout" >/dev/null 2>>"$RD/stderr.log" || continue
+        git clone --quiet --shared --branch "issue-$ISSUE" -- "$WT" "$RD/review-checkout" >/dev/null 2>>"$RD/stderr.log" || continue
         # Never the provisioned env pairs (run_claude tags and reaps every call).
         run_claude "$RD/reviewer.jsonl" "$RD/review-checkout" "$RD/prompt.md" \
             env "TMPDIR=$RD/review-scratch" "${cmd[@]}"
@@ -393,6 +393,10 @@ while :; do
     # Before any host git: a refusal here would otherwise read as "nothing committed" (safe_git prints nothing).
     bash "$INFRA/common-git-dir.sh" --roots "$WT" >/dev/null 2>>"$RD/stderr.log" \
         || finish "failed containment check refused the worktree"
+    # The fold merges the issue-N branch, so that is what gets reviewed: a worktree switched to
+    # another branch would get a review of the wrong commits.
+    [ "$(safe_git "$WT" symbolic-ref --short HEAD 2>/dev/null)" = "issue-$ISSUE" ] \
+        || escalate "failed: worktree not on issue-$ISSUE"
     [ "$(safe_git "$WT" rev-list --count "$(base)..HEAD")" -gt 0 ] 2>/dev/null \
         || escalate "failed: reported built with nothing committed"
     review_pass

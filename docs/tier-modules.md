@@ -55,6 +55,8 @@ after **2 review passes that still carry findings** (high/medium). Also escalate
 worker report or a stall. Escalation goes trivial → standard → complex; from complex it is
 `failed`. The next tier starts on the **same worktree branch**; a `**Handoff**` comment on the
 issue carries the open findings and what was tried, and the next tier's prompt includes it.
+The reviewer reviews the `issue-N` branch, the one the fold merges; a `built` report from a
+worktree that is not on `issue-N` escalates (`failed: worktree not on issue-N`) unreviewed.
 
 ## Context each agent gets
 
