@@ -3,7 +3,7 @@
 # admit.sh — admit scoped issues into a launched /orchestrate run.
 #
 # Usage:
-#   bash admit.sh <runid> <N>        # admit one issue
+#   bash admit.sh <runid> <N>        # admit one issue (refused when in flight, merged or held)
 #   bash admit.sh <runid> --next     # fill every free slot
 #
 # Admitting an issue: cut its worktree (`issue-<N>` off the orchestration branch, at
@@ -120,6 +120,9 @@ if [ "$2" != --next ]; then
     case "$N" in ''|*[!0-9]*) die "issue must be a number, got '$2'" ;; esac
     case " $(run_state in_flight) $(run_state merged) " in
         *" $N "*) die "#$N is already admitted" ;;
+    esac
+    case " $(run_state held) " in
+        *" $N "*) die "#$N is held — lift it with handle-report.sh $RUNID --retry $N" ;;
     esac
     start "$N"
     final_line

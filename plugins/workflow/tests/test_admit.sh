@@ -132,6 +132,11 @@ git -C "$REPO" branch -f issue-14 oldbase
 git -C "$REPO" checkout -q dev
 run r7 14
 assert_contains "held, naming the stale branch" "$OUT" "held #14 a stale issue-14 branch"
+: >"$STUB_LOG.run"
+run r7 14
+assert_equals "a held issue is refused by the single-issue path" "$RC" "1"
+assert_contains "and points at --retry" "$ERR" "#14 is held"
+assert_not_contains "never re-held or started" "$OUT" "#14"
 
 echo "test: refusals"
 run r1 13; assert_equals "an admitted issue twice is refused" "$RC" "1"
