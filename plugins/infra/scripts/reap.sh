@@ -10,7 +10,8 @@
 # worker-env.sh exports ORCH_WORKER=<runid>/<issue> into the worker's environment, and children
 # inherit it — through setsid, nohup and a daemonizing double fork too. A backgrounded build
 # (`nix build &`) the worker never waited for outlives the worker's process group, so a group
-# kill cannot find it; the tag can. Matching processes get TERM, a few seconds, then KILL.
+# kill cannot find it; the tag can. Matching processes get TERM, a few seconds, then KILL — and the
+# scan repeats until it finds none (at most 5 passes).
 #
 # Never kills itself or an ancestor: a caller may carry the tag too.
 # Reads /proc/<pid>/environ, so it is Linux-only and a silent no-op elsewhere.
@@ -65,15 +66,20 @@ matches() {
 
 PIDS="$(matches)"
 [ -z "$LIST" ] || { [ -z "$PIDS" ] || echo "$PIDS"; exit 0; }
+# Scan, kill, scan again: a process can fork a fresh tagged child after a scan (a build's TERM
+# handler, a supervisor restarting it). Bounded: at most 5 passes.
 N=0
-for pid in $PIDS; do kill -TERM "$pid" 2>/dev/null && N=$((N + 1)); done
-if [ "$N" -gt 0 ]; then
+for pass in 1 2 3 4 5; do
+    [ "$pass" -eq 1 ] || PIDS="$(matches)"
+    [ -n "$PIDS" ] || break
+    LEFT=""
+    for pid in $PIDS; do kill -TERM "$pid" 2>/dev/null && N=$((N + 1)) && LEFT="$LEFT $pid"; done
     for _ in 1 2 3 4 5 6 7 8 9 10; do
-        sleep 0.5
-        LEFT=""
-        for pid in $PIDS; do kill -0 "$pid" 2>/dev/null && LEFT="$LEFT $pid"; done
         [ -n "$LEFT" ] || break
+        sleep 0.5
+        PIDS="$LEFT"; LEFT=""
+        for pid in $PIDS; do kill -0 "$pid" 2>/dev/null && LEFT="$LEFT $pid"; done
     done
-    for pid in ${LEFT:-}; do kill -KILL "$pid" 2>/dev/null; done
-fi
+    for pid in $LEFT; do kill -KILL "$pid" 2>/dev/null; done
+done
 echo "reaped $N process(es)"
