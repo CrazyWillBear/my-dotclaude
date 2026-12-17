@@ -89,6 +89,8 @@ assert_contains "the merger gets the run id for its env-wrapped done-check" "$BO
 assert_contains "a hold names the branch its work was kept on" "$BODY" "work kept on"
 assert_contains "a cleanup is reported done only from an exit status" "$BODY" "only from a command's exit status"
 assert_contains "then --merged" "$BODY" "handle-report.sh <runid> --merged N"
+assert_contains "a repeated conflict never spawns a second merger" "$BODY" "a merger for #N is already running, ignore the repeat"
+assert_contains "the base merge never races a merger or a fold" "$BODY" "only when no \`conflict\` is outstanding"
 assert_contains "error stops the loop" "$BODY" "| \`error: …\` | stop the loop"
 assert_contains "everything else is the scripts' doing" "$BODY" "nothing — the scripts acted"
 
