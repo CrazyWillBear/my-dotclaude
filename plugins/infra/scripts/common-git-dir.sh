@@ -1,30 +1,17 @@
 #!/usr/bin/env bash
 #
-# common-git-dir.sh — a worktree's CANONICAL common git dir, and the narrowed set of
-# writable roots a codex worker needs inside it.
+# common-git-dir.sh — a worktree's CANONICAL common git dir, and the narrowed set of git
+# paths (objects, refs, logs, its own git dir) a commit in that linked worktree writes.
 #
-# `-s workspace-write` keeps `.git` READ-ONLY, and for a LINKED worktree the objects and
-# refs live in the MAIN repo's common git dir. Without those paths in
-# `sandbox_workspace_write.writable_roots`, a codex worker does the entire issue and only
-# then discovers it cannot commit — reporting that fact in its final message, after the
-# work is done and unsaved.
+# The roots were once a sandbox's writable roots; that backend is gone (docs/tier-modules.md).
+# run-issue.sh now runs `--roots` as a CONTAINMENT TRIPWIRE: it refuses a worktree whose git
+# metadata was rewritten to point at another repository, before any host git trusts it.
 #
 # WHY NARROWED, not the whole common dir. That dir also holds `hooks/` and `config`, which
 # git EXECUTES: a worker that writes `hooks/pre-commit`, or sets `core.sshCommand` in
 # `config`, gets code execution on the host the next time ANYONE runs git in that repo —
 # another worker, the merge, or the user in their own checkout. Worktrees isolate working
-# FILES; they all share one `.git`. Granting the whole dir is what made that reachable.
-#
-# Verified on codex-cli 0.154 (2026-09-16), ground-truthed from outside the sandbox on a
-# real ~/code path (NOT under /tmp, which workspace-write allows by default and which
-# silently voids this kind of test):
-#   * with roots narrowed to the set below, a commit still succeeds;
-#   * `.git/hooks/pre-commit` and a canary outside the project are BLOCKED.
-#
-# This is ONE script rather than a copy in each caller because spawn.sh and
-# worker-resume.sh must produce the IDENTICAL value: a resume that resolved it even
-# slightly differently would hand the worker a different writable root than the spawn did,
-# and the failure is silent until the worker cannot commit.
+# FILES; they all share one `.git`.
 #
 # Usage:
 #   bash common-git-dir.sh <worktree>            # the canonical common git dir
@@ -43,9 +30,9 @@ die() { echo "error: $*" >&2; exit 1; }
 # Every git call here must answer for the worktree PATH we were handed. GIT_DIR,
 # GIT_COMMON_DIR and GIT_WORK_TREE all override what `-C <worktree>` would otherwise
 # resolve, and they steer this script with no filesystem write at all — verified
-# 2026-09-17: a bare GIT_DIR emitted another repository's roots at exit 0. spawn.sh and
-# worker-resume.sh inherit the orchestrator's environment, so a value leaking in from a
-# hook or an exporting shell is enough.
+# 2026-09-17: a bare GIT_DIR emitted another repository's roots at exit 0. run-issue.sh
+# inherits the orchestrator's environment, so a value leaking in from a hook or an
+# exporting shell is enough.
 # git 2.55 knows six config-from-environment names. All six are cleared, but for two
 # DIFFERENT reasons, and an earlier version of this comment wrongly gave all six the first
 # one. Only these three can answer the `extensions.worktreeConfig` question below on behalf
@@ -125,7 +112,7 @@ fi
 # requiring that refuses the rewritten shape and nothing else. This closes the
 # roots-steering half of the commondir residual. The other half — git run by a human IN
 # that worktree still follows the rewritten commondir to a planted config — is not closed
-# by this and stays the accepted residual (docs/swarm-design.md § Roster).
+# by this and stays an accepted residual.
 case "$OWN" in
     "$GITDIR"/worktrees/*) ;;
     *) die "this worktree's own git dir is not inside the common git dir it names, so commondir has been rewritten: $WORKTREE
