@@ -273,6 +273,12 @@ reset; mkrun 14 "bogus thing"
 run --wait
 assert_contains "held" "$OUT" "held #14 unknown status: bogus thing"
 
+echo "test: an empty paused file (a torn write) reads as not paused — the issue is never stranded"
+readmit 14
+reset; mkrun 14 "failed x"; : >"$(rdir 14)/paused"
+run --wait
+assert_contains "acted on" "$OUT" "held #14 failed: x"
+
 echo "test: a live module counts as running"
 reset; live_module 16
 run --wait

@@ -103,7 +103,12 @@ runlog_fail() {
     die "cannot $2 the run log — #$1 is left as it was; fix it, then call again"
 }
 # pause <N> <state> <line> — park #N and print <line>, kept beside the state for paused_lines.
-pause() { printf '%s\n%s\n' "$2" "$3" >"$(issue_dir "$1")/paused"; printf '%s\n' "$3"; }
+# Temp file + rename: a crash mid-write never leaves an empty `paused` (which reads as not paused).
+pause() {
+    local f; f="$(issue_dir "$1")/paused"
+    printf '%s\n%s\n' "$2" "$3" >"$f.tmp" && mv -f "$f.tmp" "$f"
+    printf '%s\n' "$3"
+}
 unpause() { rm -f "$(issue_dir "$1")/paused"; }
 
 # kill_worker <N> — stop the module, then reap what it left running (a backgrounded build
@@ -212,7 +217,9 @@ case "$MODE" in
     INF="$(run_state in_flight)" || exit 1
     paused_lines
     for n in $INF; do
-        if [ -f "$(issue_dir "$n")/paused" ]; then PAUSED+=("#$n ($(head -1 "$(issue_dir "$n")/paused"))")
+        # An empty `paused` reads as NOT paused: acted on (a fold re-folds, an exited module is
+        # held), never stranded outside the wait set.
+        if [ -s "$(issue_dir "$n")/paused" ]; then PAUSED+=("#$n ($(head -1 "$(issue_dir "$n")/paused"))")
         else WAITSET+=("$n"); fi
     done
     if [ "${#WAITSET[@]}" -eq 0 ]; then
