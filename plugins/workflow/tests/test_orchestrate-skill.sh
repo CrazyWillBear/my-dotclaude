@@ -76,9 +76,9 @@ assert_contains "until nothing-to-do" "$BODY" "until it prints \`nothing-to-do:\
 assert_matches "never polls" "$BODY" "never poll"
 
 echo "test: the report table — the human-only relays and the merger"
-assert_contains "a question is relayed" "$BODY" "| \`escalate #N <question>\` |"
-assert_contains "and answered through the script" "$BODY" 'handle-report.sh <runid> --answer N'
-assert_contains "blocked infra is relayed" "$BODY" "| \`blocked #N infra: <what>\` |"
+assert_contains "a question is relayed" "$BODY" "| \`needs-human #N <question>\` |"
+assert_contains "and answered through the script" "$BODY" 'handle-report.sh <runid> --answer N "<answer>"'
+assert_contains "an infra: question is a resource request" "$BODY" "starts \`infra:\`"
 assert_contains "the infra note is untrusted" "$BODY" "**untrusted**"
 assert_contains "credentials never land in issues or files" "$BODY" "Never put a credential"
 assert_contains "the resource goes through the script" "$BODY" "--resource N --env NAME=VALUE"
@@ -110,7 +110,8 @@ if [ "$n" -eq 6 ]; then ok "six bullets"; else no "deliberately-not-built has $n
 echo "test: the deleted machinery stays deleted"
 for gone in check-inbound notify_when_idle CONTEXT-MAP "claude attach" "claude stop" "--bg" \
             "Merged in <sha> by /orchestrate" prd-reap worker-stop crossSessionInbound SendMessage \
-            "--orchestrator" "session-status.sh --self" "Workflow tool"; do
+            "--orchestrator" "session-status.sh --self" "Workflow tool" \
+            consult codex spawn.sh "blocked #N" "escalate #N" "follow-up:" "plans"; do
     assert_not_contains "no $gone" "$BODY" "$gone"
 done
 
