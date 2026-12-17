@@ -139,6 +139,9 @@ assert_contains "batch mode skips step 4 confirm" "$content" "skip this step"
 echo "test: output contract is now two lines — tier= + rationale= (roster resolved downstream)"
 assert_contains "tier= line" "$content" "tier="
 assert_contains "rationale= line" "$content" "rationale="
+assert_contains "the not-routable prefix is part of the output contract" "$content" 'must** start with
+`not routable: <needs-spec|spike|split first|hitl>`'
+assert_not_contains "the gate never edits the issue" "$content" "add **hitl**"
 assert_not_contains "planner= line gone" "$content" "planner="
 assert_not_contains "implementer= line gone" "$content" "implementer="
 assert_not_contains "reviewer= line gone" "$content" "reviewer="

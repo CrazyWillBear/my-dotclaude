@@ -42,7 +42,9 @@ Interactive: decide the count yourself from the brief:
 
 Spawn **Explore** agents with the `Agent` tool, `model: "sonnet"`, with targeted prompts (the
 area to map, the contracts it touches, the brief's intent). Each returns the relevant files, the
-contracts / data shapes the change touches, and their downstream consumers.
+contracts / data shapes the change touches, their downstream consumers, whether a **loud check**
+covers the area (tests, compiler, linter), whether a **reference implementation** exists, and
+whether it touches auth/secrets or concurrency.
 
 ## Step 3 — classify
 
@@ -51,10 +53,12 @@ diff). So tier by **how a miss would show up**, not by size or difficulty: hard-
 starts low and escalates; easy-looking-but-silent work starts high.
 
 **0. Routable?** If not, start the rationale with `not routable: <which>` (still emit a tier):
-- Pass/fail can't be stated from the issue + PRD → **needs-spec**, ask.
-- The deliverable is no diff (an investigation) → a **spike**, ask.
-- It doesn't fit one context (≳ 50 edited files) → **split first**.
-- Verifying it needs a device, GPU, prod scale or credentials → not a tier; add **hitl**.
+- Pass/fail can't be stated from the issue + PRD → **needs-spec** (the caller asks for a spec).
+- The deliverable is no diff (an investigation) → **spike** (the caller asks).
+- It doesn't fit one context (≳ 50 edited files) → **split first** (the caller splits).
+- Verifying it needs a device, GPU, prod scale or credentials → **hitl** (the caller labels it).
+
+You only report these; you never edit the issue or prompt in batch mode.
 
 **1. complex** if any holds:
 1. **Wide and needs one design** — a new convention/invariant across ≳ 3 modules whose slices
@@ -105,5 +109,8 @@ Emit exactly these two lines (the confirmed tier plus its rationale):
 tier=trivial|standard|complex
 rationale=<one to three sentences>
 ```
+
+When the routability gate fails, the rationale **must** start with
+`not routable: <needs-spec|spike|split first|hitl>` — `/orchestrate` refuses to label it.
 
 The tier is the whole contract — this skill never emits a model, effort, or backend.
