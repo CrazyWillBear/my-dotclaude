@@ -87,7 +87,8 @@ rl() { (cd "$REPO" && bash "$WF/run-log.sh" "$@") >/dev/null; }
 for n in 11 12 13; do rl append r1 admitted "{\"n\":$n,\"tier\":\"x\"}"; done
 rl append r1 merged '{"n":11,"sha":"aaaaaaa1"}'; rl append r1 merged '{"n":12,"sha":"bbbbbbb2"}'
 rl append r1 escalated '{"n":12,"from":"trivial","to":"standard","reason":"review-cap"}'
-rl append r1 held '{"n":13,"why":"drained: failed"}'
+rl append r1 escalated '{"n":11,"from":"trivial","to":"standard","reason":"a|b"}'   # worker-written: a | must not split the row
+rl append r1 held '{"n":13,"why":"drained: failed | x"}'
 # #14 was held and then released (--retry), and never re-admitted: its old hold must not show
 rl append r1 held '{"n":14,"why":"stale branch"}'; rl append r1 released '{"n":14}'
 
@@ -117,8 +118,9 @@ B="$(cat "$STUB_LOG.body")"
 assert_contains "Closes the first merged slice" "$B" "Closes #11"
 assert_contains "Closes the second" "$B" "Closes #12"
 assert_not_contains "never a held one" "$B" "Closes #13"
-assert_contains "the table names outcomes" "$B" "| #13 | three | complex | held: drained: failed | - |"
+assert_contains "the table names outcomes" "$B" "| #13 | three | complex | held: drained: failed / x | - |"
 assert_contains "and escalations" "$B" "| #12 | two | trivial | merged bbbbbbb | trivial→standard (review-cap) |"
+assert_contains "a | in an escalation reason is escaped" "$B" "| #11 | one | standard | merged aaaaaaa | trivial→standard (a/b) |"
 assert_contains "an issue never admitted is not built" "$B" "| #14 | four | standard | not built | - |"
 assert_contains "the integration review" "$B" "integration review: integration: 0 high"
 assert_contains "the preview against the upstream" "$B" "preview vs origin/dev: clean"

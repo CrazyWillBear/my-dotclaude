@@ -56,6 +56,8 @@ runlog replay "$RUNID" >"$TMP/log.jsonl" 2>/dev/null || : >"$TMP/log.jsonl"
 python3 - "$GRAPH" "$TMP/log.jsonl" >"$TMP/table.md" <<'PY'
 import json, sys
 graph = json.load(open(sys.argv[1]))
+# cell — worker-written text (a reason, a why) and titles, safe inside one table cell
+cell = lambda t: " ".join(str(t or "").replace("|", "/").split())
 merged, held, esc, admitted = {}, {}, {}, set()
 for line in open(sys.argv[2]):
     try:
@@ -64,9 +66,9 @@ for line in open(sys.argv[2]):
         continue
     n, e = r.get("n"), r.get("event")
     if e == "merged": merged[n] = str(r.get("sha") or "")[:7]
-    elif e == "held": held[n] = r.get("why") or ""
+    elif e == "held": held[n] = cell(r.get("why"))
     elif e == "released": held.pop(n, None); admitted.discard(n)
-    elif e == "escalated": esc.setdefault(n, []).append("%s→%s (%s)" % (r.get("from") or "?", r.get("to") or "?", r.get("reason") or "?"))
+    elif e == "escalated": esc.setdefault(n, []).append("%s→%s (%s)" % (r.get("from") or "?", r.get("to") or "?", cell(r.get("reason")) or "?"))
     elif e == "admitted": admitted.add(n)
 print("| # | title | tier | outcome | escalations |")
 print("|---|---|---|---|---|")
@@ -76,8 +78,7 @@ for i in graph.get("issues") or []:
     elif n in held: out = "held: %s" % held[n]
     elif n in admitted: out = "in flight at end"
     else: out = "not built"
-    title = (i.get("title") or "").replace("|", "/")
-    print("| #%s | %s | %s | %s | %s |" % (n, title, i.get("tier") or "-", out, ", ".join(esc.get(n, [])) or "-"))
+    print("| #%s | %s | %s | %s | %s |" % (n, cell(i.get("title")), i.get("tier") or "-", out, ", ".join(esc.get(n, [])) or "-"))
 PY
 MERGED="$(run_state merged)"
 DEFAULT="$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null)"
