@@ -65,6 +65,14 @@ assert_contains "the sha is read off the base branch" "$content" "rev-parse HEAD
 # every conflict-free branch with plain git, and the agent only resolves the
 # remainder. If this wiring rots, the expensive model silently goes back to doing
 # merges that never needed it — and nothing else would catch that.
+echo "test: a dead predecessor merger's leftovers are cleared, and its committed merge gated, never redone"
+assert_contains "a step before everything else" "$content" "### Step 0 — before anything"
+assert_contains "a merge in progress is aborted" "$content" "a dead predecessor merger's leftovers"
+assert_contains "tracked edits only are dropped" "$content" "git -C <base> checkout -- .\` (tracked files only"
+assert_contains "Boundaries allow exactly that" "$content" "beyond Step 0's"
+assert_contains "an issue already in HEAD is not re-merged" "$content" "already an ancestor of HEAD"
+assert_contains "but gated on the done-check" "$content" "run the done-check gate on HEAD"
+
 echo "test: the merger runs merge-fold.sh first and only resolves the remainder"
 assert_contains "invokes the fold helper" "$content" "scripts/merge-fold.sh"
 assert_contains "remainder fold allows upstream drift after the launch check" "$content" 'scripts/merge-fold.sh" --allow-behind <base-branch>'

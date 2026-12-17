@@ -39,6 +39,17 @@ never print, read or echo them — the wrapper puts them in the environment and 
 
 ## How to merge
 
+### Step 0 — before anything: clear a dead predecessor's leftovers
+You are only spawned once any earlier merger for this run is certainly gone (it returned, or the
+session restarted and killed it). So a merge in progress (`MERGE_HEAD`) or tracked edits in the base
+worktree are **a dead predecessor merger's leftovers**: `git -C <base> merge --abort`, then
+`git -C <base> checkout -- .` (tracked files only — never `clean`), then start.
+
+If an issue's `issue-<N>` is **already an ancestor of HEAD** (a predecessor committed its merge, or
+the merge is a post-fold one), do not re-merge it: run the done-check gate on HEAD. Green → report it
+merged, with that merge commit's sha. Red → fix it with a new commit, or follow the red-gate rules in
+Step 2 (revert, conflict-stop).
+
 ### Step 1 — run the fold first. Always. Before you merge anything by hand.
 ```
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/merge-fold.sh" --allow-behind <base-branch> issue-<N1> issue-<N2> ...
@@ -105,7 +116,8 @@ For each `conflict` branch the fold set aside, `git -C <base> merge issue-<N>`:
   conflict markers, or — for a **post-fold failure** — to make the fix that task describes (e.g.
   renumbering a migration). Never edit a worktree's own files, never push, never rebase, never switch
   branches.
-- **Never `git reset`, `checkout`, `clean`, `stash` or any `revert` beyond those.** The orchestrator may have
+- **Never `git reset`, `checkout`, `clean`, `stash` or any `revert` beyond those** (and beyond Step 0's
+  `merge --abort` and tracked-only `checkout -- .`). The orchestrator may have
   other work on the base branch; a hard reset has dropped a merge commit that landed meanwhile. A merge
   in progress is undone with `git merge --abort`; a merge you already committed, with
   `git revert -m 1`. handle-report.sh also holds other folds back while you work, but that is the
