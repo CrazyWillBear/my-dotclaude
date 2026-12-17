@@ -70,7 +70,7 @@ REPO="$WORK/repo"
 git init -q -b dev "$REPO"
 git -C "$REPO" config user.email t@t.t; git -C "$REPO" config user.name t
 printf 'x\n' >"$REPO/f"; mkdir "$REPO/.orchestrate"
-printf '#!/usr/bin/env bash\n[ -z "${STUB_FD9:-}" ] || { ( : >&9 ) 2>/dev/null && { echo "fd 9 leaked"; exit 1; }; }\n[ -z "${STUB_POSTFOLD_FAIL:-}" ] || { echo "two alembic heads" >&2; exit 1; }\n' >"$REPO/.orchestrate/post-fold.sh"
+printf '#!/usr/bin/env bash\n[ -z "${STUB_FD9:-}" ] || { ( : >&9 ) 2>/dev/null && { echo "fd 9 leaked"; exit 1; }; }\n[ -z "${STUB_POSTFOLD_FAIL:-}" ] || { echo "two alembic heads" >&2; exit 1; }\n[ -z "${STUB_POSTFOLD_TRAP:-}" ] || { trap "" TERM; sleep 60; }\n' >"$REPO/.orchestrate/post-fold.sh"
 git -C "$REPO" add f .orchestrate; git -C "$REPO" commit -qm init
 ORCH_WT="$WORK/orchwt"
 git -C "$REPO" worktree add -q -b orchestrate-r1 "$ORCH_WT" dev
@@ -514,6 +514,14 @@ assert_contains "the leftover done re-folds" "$OUT" "merged #25"
 assert_not_contains "never held as exited without a status" "$OUT" "held #25"
 assert_contains "logged merged" "$(state)" "merged=11,16,19,20,21,23,24,25"
 assert_equals "done is never consumed, so a crash mid-fold re-folds instead of holding" "$(cat "$(rdir 25)/status" 2>/dev/null)" "done"
+
+echo "test: a post-fold hook that ignores SIGTERM is killed after its grace, never left running under the lock"
+mkbranch 26; rl append r1 admitted '{"n":26,"tier":"x"}' >/dev/null; reset; mkrun 26 done
+T0=$SECONDS
+POSTFOLD_TIMEOUT=1 HOOK_KILL_AFTER=1 STUB_POSTFOLD_TRAP=1 run --wait
+if [ $((SECONDS - T0)) -lt 20 ]; then ok "the call returns (killed, not waited out)"; else no "the hook ran its full 60 s"; fi
+assert_contains "and counts as a failed check" "$OUT" "conflict #26 post-fold"
+run --merged 26
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

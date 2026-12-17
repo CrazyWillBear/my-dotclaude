@@ -73,7 +73,7 @@ provision() {
     t="$(hook_timeout "${PROVISION_TIMEOUT:-300}")"
     [ $(( $(budget_left) - 20 )) -ge "$t" ] || return 2
     mkdir -p "$(issue_dir "$n")"
-    (cd "$BASE_REPO" && timeout "$t" bash "$hook" "$RUNID" "$n" "$(worktree_of "$n")" >"$TMP/prov-$n.out" 2>"$TMP/prov-$n.err" </dev/null 9>&-) \
+    (cd "$BASE_REPO" && hook_run "$t" bash "$hook" "$RUNID" "$n" "$(worktree_of "$n")" >"$TMP/prov-$n.out" 2>"$TMP/prov-$n.err" </dev/null 9>&-) \
         || { echo "provision.sh failed: $(tail -1 "$TMP/prov-$n.err")" >&2; return 1; }
     while IFS= read -r line; do [ -z "$line" ] || pairs+=("$line"); done <"$TMP/prov-$n.out"
     [ "${#pairs[@]}" -gt 0 ] || return 0

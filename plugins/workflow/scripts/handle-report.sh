@@ -143,7 +143,7 @@ post_fold() {
     repo_hook post-fold "$hook" || return 0
     # fold() already checked the budget. 9>&- so a daemon the hook starts cannot keep the run
     # lock; output to a file, not a pipe it could hold open.
-    (cd "$ORCH_WT" && timeout "$(hook_timeout "${POSTFOLD_TIMEOUT:-300}")" bash "$hook" "$RUNID" "$1" "$ORCH_WT" >"$TMP/post-fold.out" 2>&1 </dev/null 9>&-) && return 0
+    (cd "$ORCH_WT" && hook_run "$(hook_timeout "${POSTFOLD_TIMEOUT:-300}")" bash "$hook" "$RUNID" "$1" "$ORCH_WT" >"$TMP/post-fold.out" 2>&1 </dev/null 9>&-) && return 0
     tail -1 "$TMP/post-fold.out" | tr -d '\n'; return 1
 }
 

@@ -140,6 +140,11 @@ hook_timeout() {
     if [ "$1" -le "$cap" ]; then echo "$1"; else echo "$cap"; fi
 }
 
+# hook_run <seconds> <cmd…> — a repo hook under `timeout`, KILLed HOOK_KILL_AFTER (30) s after the
+# TERM: a hook that traps TERM must not run on forever inside the run lock. The grace fits the call:
+# the callers' 20 s margin plus the 30 s between ORCH_BUDGET (570) and Bash's 600 s cap.
+hook_run() { timeout -k "${HOOK_KILL_AFTER:-30}" "$@"; }
+
 # run_lock — one admit/handle-report at a time per run. A Bash call that outlives its
 # timeout keeps running in the background; without the lock the next call would admit the
 # same issues again. handle-report.sh holds it and exports ORCH_LOCKED, so the admit.sh it

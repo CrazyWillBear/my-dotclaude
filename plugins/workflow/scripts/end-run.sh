@@ -138,7 +138,7 @@ if repo_hook teardown "$TMP/teardown.sh"; then
         [ -d "$d" ] || continue
         n="$(basename "$d")"; n="${n#issue-}"
         case "$n" in ''|*[!0-9]*) continue ;; esac
-        if (cd "$BASE_REPO" && timeout "${TEARDOWN_TIMEOUT:-300}" bash "$WF/with-env.sh" "$RUNID" "$n" -- bash "$TMP/teardown.sh" "$RUNID" "$n" "$(worktree_of "$n")" >/dev/null 2>&1 </dev/null 9>&-); then
+        if (cd "$BASE_REPO" && hook_run "${TEARDOWN_TIMEOUT:-300}" bash "$WF/with-env.sh" "$RUNID" "$n" -- bash "$TMP/teardown.sh" "$RUNID" "$n" "$(worktree_of "$n")" >/dev/null 2>&1 </dev/null 9>&-); then
             TORN=$((TORN + 1)); else TFAIL=$((TFAIL + 1)); fi
     done
     TEARDOWN="teardown ran for $TORN issue(s)$([ "$TFAIL" -eq 0 ] || echo ", $TFAIL FAILED"); "
