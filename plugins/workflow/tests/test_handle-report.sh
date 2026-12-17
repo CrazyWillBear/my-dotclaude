@@ -160,6 +160,7 @@ assert_not_contains "nothing acted on" "$OUT" "#12"
 assert_equals "the status is untouched" "$(cat "$(rdir 12)/status")" "failed x"
 STUB_RUNLOG_FAIL=state run --hold 13
 assert_equals "--hold stops too" "$RC" "1"
+assert_contains "on the unread log, not on an empty in-flight set" "$ERR" "error: cannot read the run log"
 if kill -0 "$(cat "$(rdir 13)/pid")" 2>/dev/null; then ok "and kills nothing"; else no "--hold killed a module on an unread log"; fi
 reset; live_module 12
 
@@ -401,6 +402,9 @@ assert_not_contains "and is not merged" "$(state | grep "^merged=")" "21"
 run --merged 20
 assert_equals "--merged refuses an unmerged branch" "$RC" "1"
 (cd "$ORCH_WT" && git merge -q -X theirs --no-edit issue-20 >/dev/null 2>&1)
+STUB_RUNLOG_FAIL=append run --merged 20
+assert_equals "a landing the run log cannot record fails" "$RC" "1"
+assert_equals "and keeps the pause (merged is written before it is lifted)" "$(head -1 "$(rdir 20)/paused" 2>/dev/null)" "conflict"
 run --merged 20
 assert_contains "--merged logs it" "$OUT" "merged #20"
 assert_contains "and lands the queued fold" "$OUT" "merged #21"
@@ -505,6 +509,9 @@ git -C "$REPO/.worktrees/r1/issue-14" reset -q --hard HEAD~1
 
 echo "test: --retry refuses an issue whose fold was merged and then reverted"
 rl append r1 admitted '{"n":51,"tier":"standard"}' >/dev/null; rl append r1 held '{"n":51,"why":"merger stopped"}' >/dev/null
+STUB_RUNLOG_FAIL=append run --retry 51
+assert_equals "a release the run log cannot record fails" "$RC" "1"
+assert_contains "and #51 stays held" "$(state | grep '^held=')" "51"
 run --retry 51; assert_contains "a hold with no fold on the run branch is released" "$OUT" "released #51"
 rl append r1 held '{"n":51,"why":"merger stopped"}' >/dev/null
 git -C "$REPO" branch issue-51 orchestrate-r1

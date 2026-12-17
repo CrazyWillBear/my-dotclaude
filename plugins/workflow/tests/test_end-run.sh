@@ -27,6 +27,13 @@ export HOME="$WORK/home" ORCH_RUN_ROOT="$WORK/runs" STUB_LOG="$WORK/log" CLAUDE_
 unset CLAUDE_PROJECT_DIR
 WF="$WORK/wf"; mkdir -p "$WF"
 for f in end-run.sh run-env.sh run-log.sh merge-fold.sh with-env.sh; do cp "$REAL_WF/$f" "$WF/"; done
+# run-log.sh behind a switch: STUB_RUNLOG_FAIL=<command> makes that call fail.
+mv "$WF/run-log.sh" "$WF/run-log-real.sh"
+cat >"$WF/run-log.sh" <<'STUB'
+#!/usr/bin/env bash
+[ "$1" != "${STUB_RUNLOG_FAIL:-}" ] || { echo "run-log.sh: boom" >&2; exit 1; }
+exec bash "$(dirname "$0")/run-log-real.sh" "$@"
+STUB
 cat >"$WF/follow-up.sh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG.followup"
@@ -104,12 +111,18 @@ mkdir -p "$CLAUDE_BOX_ROOT/reviewer/projects/q"; : >"$CLAUDE_BOX_ROOT/reviewer/p
 : >"$CLAUDE_BOX_ROOT/implementer/projects/p/sid-other.jsonl"
 
 echo "test: a run log that cannot be read stops end-run.sh before it stops, pushes or tears down anything"
-mkrunenv r9 "$ORCH_WT"
-OUT="$(bash "$WF/end-run.sh" r9 2>&1)"; RC=$?
+# r9 merged #31 (its worktree is on the run branch, so cleanup would remove it), but its log cannot be read.
+git -C "$REPO" worktree add -q -b orchestrate-r9 "$WORK/orchwt9" orchestrate-r1
+git -C "$REPO" worktree add -q -b issue-31 "$REPO/.worktrees/r9/issue-31" orchestrate-r9
+mkrunenv r9 "$WORK/orchwt9"
+rl append r9 admitted '{"n":31,"tier":"x"}'; rl append r9 merged '{"n":31,"sha":"ccccccc3"}'
+OUT="$(STUB_RUNLOG_FAIL=state bash "$WF/end-run.sh" r9 2>&1)"; RC=$?
 assert_equals "exit 1" "$RC" "1"
 assert_contains "says so" "$OUT" "error: cannot read the run log"
-assert_equals "no PR" "$(ls "$STUB_LOG.gh" 2>/dev/null)" ""
-assert_equals "no worktree removed" "$(ls -d "$REPO/.worktrees/r1"/issue-* | wc -l | tr -d ' ')" "3"
+assert_equals "no review, no PR" "$(ls "$STUB_LOG.gh" "$STUB_LOG.followup" 2>/dev/null)" ""
+if [ -d "$REPO/.worktrees/r9/issue-31" ]; then ok "no worktree removed"; else no "a worktree was torn down on an unread log"; fi
+git -C "$REPO" worktree remove --force "$REPO/.worktrees/r9/issue-31"; git -C "$REPO" worktree remove --force "$WORK/orchwt9"
+git -C "$REPO" branch -q -D issue-31 orchestrate-r9; rmdir "$REPO/.worktrees/r9"
 
 echo "test: a run with merged slices pushes and opens ONE PR that closes them"
 OUT="$(bash "$WF/end-run.sh" r1 2>"$WORK/err")"; RC=$?
