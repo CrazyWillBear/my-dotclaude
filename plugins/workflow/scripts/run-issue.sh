@@ -66,9 +66,10 @@ for role in ("planner", "implementer", "reviewer"):
         if e.get("type") == "result":
             # total_cost_usd is cumulative per session across --resume: add only the increase,
             # and a drop means a fresh session under the same id.
-            c, prev = e.get("total_cost_usd") or 0, last.get(e.get("session_id"), 0)
-            cost[role] += c - prev if c >= prev else c
-            last[e.get("session_id")] = c
+            c, prev = e.get("total_cost_usd"), last.get(e.get("session_id"), 0)
+            if type(c) in (int, float):   # a result without a cost leaves the running total alone
+                cost[role] += c - prev if c >= prev else c
+                last[e.get("session_id")] = c
             for k, v in (e.get("usage") or {}).items():
                 if type(v) in (int, float): tokens[role][k] = tokens[role].get(k, 0) + v
         elif e.get("type") == "assistant":
