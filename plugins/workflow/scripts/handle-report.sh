@@ -13,7 +13,8 @@
 #
 # --wait polls the in-flight issues (run-log.sh) that are not PAUSED on a human or a merger, every
 # HANDLE_WAIT_INTERVAL (10 s) for up to HANDLE_WAIT_TIMEOUT (240 s), and acts on the first module
-# that has EXITED: no live module_pid. Only then is its `status` read — the worker runs
+# that has EXITED: no live module_pid. Only then is its `status` read, and consumed (renamed to
+# status.acted) before it is acted on — the worker runs
 # unsandboxed and can write its run dir, so a status beside a live module is never trusted. A
 # missing pid is exited too: start_module writes it under the run lock. One call at a time per run
 # (run_lock).
@@ -139,6 +140,7 @@ fold() {
     # A post-fold check that cannot finish in this call must not run after the merge and be read as a
     # failure: leave the issue as it is (still reported next call) and fold it then.
     if repo_hook post-fold "$TMP/post-fold.sh" && [ $(( $(budget_left) - 20 )) -lt "$(hook_timeout "${POSTFOLD_TIMEOUT:-300}")" ]; then
+        mv -f "$(issue_dir "$n")/status.acted" "$(issue_dir "$n")/status" 2>/dev/null   # un-consumed: acted on next call
         echo "deferred #$n not enough call budget left for its post-fold check; it folds on the next call"; return
     fi
     out="$(cd "$ORCH_WT" && bash "$WF/merge-fold.sh" --allow-behind "$ORCH_BRANCH" "issue-$n" 2>&1)"
@@ -215,7 +217,8 @@ case "$MODE" in
             exited "$n" || continue
             d="$(issue_dir "$n")"
             # The worker can forge it: one line, capped, no control characters (no terminal escapes).
-            if [ -s "$d/status" ]; then act "$n" "$(clean <"$d/status")"
+            # Consumed (renamed) before acting: a crash mid-act must not act on it again next call.
+            if [ -s "$d/status" ] && mv -f "$d/status" "$d/status.acted"; then act "$n" "$(clean <"$d/status.acted")"
             else act "$n" "failed module exited without a status: $(tail -1 "$d/run.log" 2>/dev/null | clean)"; fi
             next; exit 0
         done

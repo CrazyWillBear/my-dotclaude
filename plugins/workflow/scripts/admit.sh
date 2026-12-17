@@ -92,9 +92,11 @@ start() {
     provision "$n" 2>"$TMP/prov-$n.msg"; rc=$?
     [ "$rc" -ne 2 ] || { echo "deferred #$n no time left in this call to provision its env; admitted on the next pass"; return 2; }
     [ "$rc" -eq 0 ] || { hold "$n" "$(tail -1 "$TMP/prov-$n.msg")"; return 1; }
+    # Write-ahead: `admitted` before the module starts. A crash between the two leaves an in-flight
+    # issue with no module, which --wait holds; the other order could admit it twice.
+    runlog append "$RUNID" admitted "{\"n\":$n,\"tier\":\"$(tier_of "$n")\"}" >/dev/null
     start_module "$n" "$(tier_of "$n")" 2>"$TMP/start-$n.err" \
         || { hold "$n" "module failed to start: $(tail -1 "$TMP/start-$n.err")"; return 1; }
-    runlog append "$RUNID" admitted "{\"n\":$n,\"tier\":\"$(tier_of "$n")\"}" >/dev/null
     echo "admitted #$n tier=$(tier_of "$n")"
 }
 

@@ -16,6 +16,17 @@ trap 'rm -rf "${WORK:?}"' EXIT
 WF="$WORK/wf"; mkdir -p "$WF"
 for f in admit.sh run-env.sh ready.sh run-log.sh refresh-blockers.sh; do cp "$REAL_WF/$f" "$WF/"; done
 ADMIT="$WF/admit.sh"; RUNLOG="$WF/run-log.sh"
+# run-log.sh behind a probe: each append records whether the issue's pid and status files exist
+# at that moment — the order of a step's effects (write-ahead `admitted`, a status consumed first).
+mv "$WF/run-log.sh" "$WF/run-log-real.sh"
+cat >"$WF/run-log.sh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" = append ]; then
+    d="$ORCH_RUN_ROOT/$2/issue-$(jq -r '.n' <<<"$4")"
+    echo "$3 $(jq -r '.n' <<<"$4") pid=$([ -e "$d/pid" ] && echo y || echo n) status=$([ -e "$d/status" ] && echo y || echo n)" >>"$STUB_LOG.order"
+fi
+exec bash "$(dirname "$0")/run-log-real.sh" "$@"
+STUB
 # The module stub: logs its args, then lives as long as told (a module is a long-lived process).
 cat >"$WF/run-issue.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -90,6 +101,8 @@ assert_contains "and the line after" "$OUT" "in-flight: 10,11,13"
 if logged "standard 11 $REPO/.worktrees/r1/issue-11 $ORCH_RUN_ROOT/r1/issue-11"; then ok "run-issue.sh got tier, issue, worktree, run dir"
 else no "run-issue.sh args: $(cat "$STUB_LOG.run")"; fi
 assert_equals "its pid is recorded" "$(head -1 "$ORCH_RUN_ROOT/r1/issue-11/pid" | tr -d '0-9')" ""
+assert_contains "admitted is logged BEFORE the module starts (a crash between reads as held, never a second admission)" \
+    "$(cat "$STUB_LOG.order")" "admitted 11 pid=n"
 assert_equals "the worktree is a real branch off orchestrate-r1" \
     "$(git -C "$REPO/.worktrees/r1/issue-11" rev-parse --abbrev-ref HEAD)" "issue-11"
 

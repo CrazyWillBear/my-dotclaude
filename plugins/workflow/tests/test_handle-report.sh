@@ -38,6 +38,17 @@ RUNS="$ORCH_RUN_ROOT"
 
 WF="$WORK/wf"; mkdir -p "$WF"
 for f in handle-report.sh run-env.sh admit.sh ready.sh run-log.sh merge-fold.sh refresh-blockers.sh; do cp "$REAL_WF/$f" "$WF/"; done
+# run-log.sh behind a probe: each append records whether the issue's pid and status files exist
+# at that moment — the order of a step's effects (write-ahead `admitted`, a status consumed first).
+mv "$WF/run-log.sh" "$WF/run-log-real.sh"
+cat >"$WF/run-log.sh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" = append ]; then
+    d="$ORCH_RUN_ROOT/$2/issue-$(jq -r '.n' <<<"$4")"
+    echo "$3 $(jq -r '.n' <<<"$4") pid=$([ -e "$d/pid" ] && echo y || echo n) status=$([ -e "$d/status" ] && echo y || echo n)" >>"$STUB_LOG.order"
+fi
+exec bash "$(dirname "$0")/run-log-real.sh" "$@"
+STUB
 # The module stub: logs its args, then lives until cleanup. No exec: like the real one, the group
 # leader keeps `run-issue.sh … <run-dir>` in its args, which is how a module is told from a reused pid.
 cat >"$WF/run-issue.sh" <<'STUB'
@@ -145,6 +156,8 @@ assert_contains "said, with from→to and the reason" "$OUT" "escalated #17 triv
 if logged "standard 17 $REPO/.worktrees/r1/issue-17 $(rdir 17)"; then ok "run-issue.sh standard 17 … started"
 else no "no standard module for #17: $(cat "$STUB_LOG.run")"; fi
 assert_equals "the old status is gone" "$(ls "$(rdir 17)" | grep -c '^status$')" "0"
+assert_contains "the status was consumed BEFORE escalated is logged (a crash between cannot re-act on it)" \
+    "$(cat "$STUB_LOG.order")" "escalated 17 pid=y status=n"
 assert_equals "the run log has from/to/reason" \
     "$(rl replay r1 | jq -c 'select(.event == "escalated" and .n == 17) | [.from, .to, .reason]')" '["trivial","standard","review-cap"]'
 case " $(state | sed -n 's/^in_flight=//p' | tr ',' ' ') " in *" 17 "*) ok "still in flight" ;; *) no "17 left the in-flight set" ;; esac
