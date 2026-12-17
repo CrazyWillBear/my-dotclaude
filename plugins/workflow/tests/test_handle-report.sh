@@ -227,6 +227,15 @@ assert_not_contains "nothing held" "$OUT" "held #"
 assert_contains "16 is in the wait set" "$OUT" "16"
 if kill -0 "$LEADER" 2>/dev/null; then ok "a live module is never killed by a wait"; else no "the live module died"; fi
 
+echo "test: a resumed module with a >64 KiB answer still counts as running"
+reset
+BIG="$(head -c 100000 /dev/zero | tr '\0' a)"
+set -m; bash "$WF/run-issue.sh" --resume "$(rdir 16)" "$BIG" & LEADER=$!; set +m
+printf '%s\n' "$LEADER" >"$(rdir 16)/pid"
+run --wait
+assert_not_contains "a big-argv module is not held" "$OUT" "held #16"
+if kill -0 "$LEADER" 2>/dev/null; then ok "the big-argv module lives"; else no "the big-argv module died"; fi
+
 echo "test: a missing pid counts as exited (start_module writes it before the lock is released)"
 reset; rm -f "$(rdir 18)/pid"
 run --wait

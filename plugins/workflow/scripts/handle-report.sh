@@ -51,8 +51,9 @@ module_pid() {
     case "$pid" in ''|*[!0-9]*) return 1 ;; esac
     [ "$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$pid" ] || return 1
     # Exact argv bytes from /proc (ps renders non-ASCII as '?' under a C locale).
-    tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | grep -q '/run-issue\.sh$' || return 1
-    tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | grep -qFx -- "$d" || return 1
+    # Captured, never `| grep -q`: under pipefail grep's early exit SIGPIPEs tr on a >64 KiB argv.
+    local args; args="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null)" || return 1
+    grep -q '/run-issue\.sh$' <<<"$args" && grep -qFx -- "$d" <<<"$args" || return 1
     echo "$pid"
 }
 # clean — worker-writable text (status, run.log) as one capped line with no control characters.
