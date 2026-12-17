@@ -101,6 +101,7 @@ run_claude() {
         exec timeout --foreground -k 60 "${RUN_ISSUE_CALL_TIMEOUT:-5400}" "$@"
     ) >>"$out" 2>>"$RD/stderr.log" <"$in"
     rc=$?
+    bash "$INFRA/reap.sh" "$RUNID/$ISSUE" >/dev/null 2>&1   # timeout --foreground spares grandchildren
     RESULT="$(tail -c +"$((off + 1))" "$out" \
         | jq -cR 'fromjson? | select(type == "object" and .type == "result")' 2>/dev/null | tail -1)"
     return "$rc"
@@ -116,8 +117,14 @@ post() { gh_ issue comment "$ISSUE" --body-file "$1" >/dev/null 2>>"$RD/stderr.l
 TRUSTED='select(.viewerDidAuthor == true or (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")))'
 # trusted_author <N> — an issue's or PRD's BODY reaches a prompt only when one of those people wrote it
 # (a label is applied once; an outsider could edit their own body after it).
-trusted_author() { gh_ api "repos/{owner}/{repo}/issues/$1" 2>>"$RD/stderr.log" \
-    | jq -e '.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")' >/dev/null 2>&1; }
+# A failed lookup is reported as a fetch failure, never as an outsider.
+trusted_author() {
+    local a
+    a="$(gh_ api "repos/{owner}/{repo}/issues/$1" 2>>"$RD/stderr.log" | jq -r '.author_association // empty' 2>/dev/null)"
+    [ -n "$a" ] || finish "failed cannot fetch author of #$1"
+    case "$a" in OWNER|MEMBER|COLLABORATOR) return 0 ;; esac
+    return 1
+}
 
 # ctx <part>… — prd issue built siblings plan; the issue is the task, every other section is data
 ctx() {
@@ -211,7 +218,6 @@ implementer() {
     base_argv implementer "${IMPL[@]}"
     ARGV+=(${ADV[@]+"${ADV[@]}"} --add-dir "$WT" "$@" --disallowedTools "${DENY[@]}")
     WORKER_ENV=1 run_claude "$RD/implementer.jsonl" "$WT" "$RD/prompt.md" "${ARGV[@]}"; rc=$?
-    bash "$INFRA/reap.sh" "$RUNID/$ISSUE" >/dev/null 2>&1
     sid="$(field .session_id)"; [ -z "$sid" ] || printf '%s\n' "$sid" >"$RD/session"
     return "$rc"
 }
@@ -254,10 +260,9 @@ review_pass() {
         rm -rf "$RD/review.txt" "$RD/review-checkout" "$RD/review-scratch"
         mkdir -p "$RD/review-scratch" || continue
         git clone --quiet --shared -- "$WT" "$RD/review-checkout" >/dev/null 2>>"$RD/stderr.log" || continue
-        # Tagged so reap.sh finds what it leaves running; never the provisioned env pairs.
+        # Never the provisioned env pairs (run_claude tags and reaps every call).
         run_claude "$RD/reviewer.jsonl" "$RD/review-checkout" "$RD/prompt.md" \
-            env "TMPDIR=$RD/review-scratch" "ORCH_WORKER=$RUNID/$ISSUE" "${cmd[@]}"
-        bash "$INFRA/reap.sh" "$RUNID/$ISSUE" >/dev/null 2>&1
+            env "TMPDIR=$RD/review-scratch" "${cmd[@]}"
         printf '%s\n' "$(field .result)" >"$RD/review.txt"
         counts="$(bash "$INFRA/review-counts.sh" "$RD/review.txt" ${prior[@]+"${prior[@]}"} 2>>"$RD/stderr.log")" \
             && git -C "$RD/review-checkout" rev-parse HEAD >"$RD/reviewed-head" && break

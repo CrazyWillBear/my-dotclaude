@@ -424,6 +424,17 @@ run trivial 12 "$WT" "$RD"
 rm -f "$STUB_GH/assoc-12"
 assert_equals "untrusted issue fails" "$(status)" "failed untrusted issue author on #12"
 assert_equals "no claude call (issue)" "$(calls)" "0"
+reset
+echo NONE >"$STUB_GH/assoc-5"
+run trivial 12 "$WT" "$RD"
+rm -f "$STUB_GH/assoc-5"
+assert_equals "untrusted PRD fails" "$(status)" "failed untrusted PRD author on #5"
+assert_equals "no claude call (PRD)" "$(calls)" "0"
+reset
+echo "" >"$STUB_GH/assoc-12"
+run trivial 12 "$WT" "$RD"
+rm -f "$STUB_GH/assoc-12"
+assert_equals "author lookup failure is a fetch failure" "$(status)" "failed cannot fetch author of #12"
 
 # ---------------------------------------------------------------------------
 echo "test 15: every prompt rides stdin, so a thread past the 128 KiB argv cap still runs"
