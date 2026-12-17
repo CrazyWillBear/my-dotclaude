@@ -44,12 +44,12 @@ mkdir -p "$RD" || die "cannot create $RD"
 # telemetry <status word> — one JSON line for the issue's final outcome. Best effort: finish
 # swallows any failure, so it never changes or blocks the status.
 telemetry() {
-    python3 - "$RD" "$1" "$RUNID" "$ISSUE" "$PRD" "$TIER" "$BASE_REPO" "$GRAPH" \
+    python3 - "$RD" "$1" "$RUNID" "$ISSUE" "$PRD" "$TIER" "$BASE_REPO" "${PRD_SLICES:-}" \
         "${ORCH_STATS_FILE:-${HOME:-/nonexistent}/.claude/orchestrate-stats.jsonl}" \
         "$(git -C "$BASE_REPO" remote get-url origin 2>/dev/null)" \
         "$(safe_git "$WT" diff --shortstat "$(base)..HEAD")" <<"PY"
 import json, os, re, sys, time
-rd, status, run, issue, prd, tier, base_repo, graph, out, origin, short = sys.argv[1:]
+rd, status, run, issue, prd, tier, base_repo, slices, out, origin, short = sys.argv[1:]
 def read(name):
     try: return open(os.path.join(rd, name)).read()
     except OSError: return ""
@@ -82,8 +82,6 @@ cost = {k: round(v, 6) for k, v in cost.items()}
 cost["total"] = round(sum(cost.values()), 6)
 m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", origin)
 started = read("started").strip()
-try: slices = len(json.load(open(graph))["issues"])
-except Exception: slices = None
 rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
        "repo": m.group(1) if m else os.path.basename(base_repo.rstrip("/")),
        "run": run, "issue": int(issue), "prd": int(prd) if prd.isdigit() else None,
@@ -91,7 +89,7 @@ rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
        "escalations": [json.loads(l) for l in read("escalations").splitlines() if l.strip()],
        "review_rounds": sum(1 for l in read("rounds").splitlines() if l[:1].isdigit()),
        "advisor_questions": advisor, "diff_lines": num("insertion") + num("deletion"), "files": num("file"),
-       "slices_in_prd": slices, "cost_usd": cost, "tokens": tokens, "peak_context": peak,
+       "slices_in_prd": int(slices) if slices.isdigit() else None, "cost_usd": cost, "tokens": tokens, "peak_context": peak,
        "wall_s": int(time.time()) - int(started) if started.isdigit() else None}
 os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 with open(out, "a") as f: f.write(json.dumps(rec) + "\n")

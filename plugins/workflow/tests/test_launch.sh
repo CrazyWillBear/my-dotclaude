@@ -104,6 +104,7 @@ ENV="$CODEX_RUN_ROOT/r1/run.env"
 if [ -f "$ENV" ]; then ok "run.env written"; else no "no run.env"; fi
 ( . "$ENV"; printf '%s|%s|%s|%s|%s\n' "$BASE_BRANCH" "$BASE_REPO" "$ORCH_BRANCH" "$MAX" "$GRAPH" ) >"$WORK/envvals"
 assert_equals "run.env round-trips" "$(cat "$WORK/envvals")" "dev|$REPO|orchestrate-r1|4|$CODEX_RUN_ROOT/r1/graph.json"
+assert_equals "no PRD, no PRD size" "$( . "$ENV"; printf '%s' "${PRD_SLICES-unset}")" ""
 assert_contains "the graph is kept in the run dir" "$(cat "$CODEX_RUN_ROOT/r1/graph.json")" '"n":12'
 assert_contains "scope is in the run log" "$(cd "$REPO" && bash "$WF/run-log.sh" state r1)" "scope=12,13"
 
@@ -158,6 +159,7 @@ run r4 --prd 20
 assert_equals "exit 0" "$RC" "0"
 assert_contains "counts the PRD's open children" "$OUT" "prd #20: 5 open children"
 assert_equals "the graph is fetched for the admissible children only" "$(cat "$STUB_SCOPE_ARGS")" "21 23"
+assert_equals "run.env keeps the PRD's full slice count" "$( . "$CODEX_RUN_ROOT/r4/run.env"; echo "$PRD_SLICES")" "6"
 
 echo "test: a PRD with no open children offers the close and launches nothing"
 printf '22 closed ready-for-agent\n' >"$STUB_CHILDREN"

@@ -133,7 +133,8 @@ On its terminal status, `run-issue.sh` appends one JSON line to the global
 Sources: each `claude -p` stream's final `result` event (`total_cost_usd`, `modelUsage` — the
 advisor shows as its own model entry), the run dir, the run log. `total_cost_usd` is cumulative
 per session across `--resume` calls, so each role adds only its increase per `session_id`;
-`usage` tokens are per call and sum. `costUSD` is list price, fine
+`usage` tokens are per call and sum. `slices_in_prd` is the PRD's full child count, saved by `launch.sh --prd`
+in `run.env` as `PRD_SLICES`; `null` for an `--issues` run. `costUSD` is list price, fine
 for comparison. A read-only `run-stats.sh [--repo R] [--since D] [--prd N]` prints per-tier
 issues / escalation rate / mean review rounds / $ per issue / p90 peak context. `end-run.sh`
 does **not** print it. No database, no dashboard.

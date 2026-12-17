@@ -93,6 +93,7 @@ GRAPH=$GRAPH
 MAX=3
 PRD=
 SKIP_UNKNOWN=
+PRD_SLICES=7
 EOF
 RD="$ORCH_RUN_ROOT/r1/issue-12"
 
@@ -206,7 +207,7 @@ assert_equals "one telemetry line" "$(stat_lines)" "1"
 assert_equals "telemetry identity" "$(stat '[.run, .issue, .prd, .repo, .tier_label, .tier_final, .status]')" \
     '["r1",12,5,"repo","trivial","trivial","done"]'
 assert_equals "telemetry ledger fields" "$(stat '[.escalations, .review_rounds, .diff_lines, .files, .slices_in_prd]')" \
-    '[[],1,1,1,3]'
+    '[[],1,1,1,7]'
 assert_equals "telemetry cost per role" "$(stat '.cost_usd')" '{"planner":0,"implementer":0.25,"reviewer":0.25,"total":0.5}'
 assert_equals "telemetry tokens sum result usage" "$(stat '.tokens.implementer.input_tokens')" "100"
 assert_equals "telemetry peak context" "$(stat '.peak_context')" '{"planner":0,"implementer":3300,"reviewer":155}'
@@ -495,8 +496,11 @@ reset
 git -C "$REPO" remote add origin git@github.com:acme/widgets.git
 impl 1 built "x"
 text 2 "$CLEAN"
+sed -i '/^PRD_SLICES=/d' "$ORCH_RUN_ROOT/r1/run.env"   # an --issues run: no PRD size known
 run trivial 12 "$WT" "$RD"
+echo PRD_SLICES=7 >>"$ORCH_RUN_ROOT/r1/run.env"
 assert_equals "repo is owner/repo" "$(stat .repo)" '"acme/widgets"'
+assert_equals "no PRD size is null" "$(stat .slices_in_prd)" "null"
 reset
 git -C "$REPO" remote remove origin
 impl 1 built "x"

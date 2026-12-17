@@ -24,6 +24,7 @@ check_runid() {
 }
 
 # load_run <runid> — RUNID BASE_SHA BASE_BRANCH BASE_REPO ORCH_BRANCH ORCH_WT GRAPH MAX PRD SKIP_UNKNOWN
+# PRD_SLICES (the PRD's child count; empty without --prd)
 load_run() {
     check_runid "$1"
     RUN_DIR="$RUNROOT/$1"
