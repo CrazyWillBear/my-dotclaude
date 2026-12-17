@@ -1,0 +1,151 @@
+# Tier modules: the per-issue design of `/orchestrate`
+
+Decided 2026-12-17 (design grill). This replaces the swarm plugin and the codex backend.
+`/orchestrate` *is* the team now: there is no peer level between the user's session and the
+per-issue workers.
+
+## Goal
+
+Minimalism. Each issue runs as one self-contained, automatically running **tier module**.
+`/orchestrate` only admits, folds, relays and ends the run.
+
+## The module contract
+
+```
+run-issue.sh <tier> <issue> <worktree> <run-dir>
+run-issue.sh --resume <run-dir> "<answer>"
+```
+
+Runs the whole tier box for one issue in the background and writes **one terminal status**
+file to `<run-dir>` (atomic: temp file + rename, written once):
+
+| status | meaning | orchestrator does |
+|---|---|---|
+| `done` | built and the last review is clean | fold-merge |
+| `escalate <reason>` | the tier could not finish (see Escalation) | rerun at the next tier on the same worktree |
+| `needs-human <question>` | a human answer or a resource is needed | relay; resume with `--resume` |
+| `failed <why>` | crash, or escalation from the top tier | hold the issue |
+
+- Pausing on a human question = the module **exits** and is resumed with the answer. No
+  long-lived waiting process.
+- One status file is the whole interface back to `/orchestrate`. Progress goes to the issue
+  thread.
+- Boxes (`~/.claude/kit/boxes/<role>`) and the run-dir layout stay. The run root is renamed
+  away from `codex-runs` (keep reading the old path only if trivially cheap).
+
+## The tiers (claude only; codex is dropped)
+
+| tier | flow | review |
+|---|---|---|
+| **trivial** | haiku `xhigh` implements, with `--advisor sonnet` | sonnet `medium` |
+| **standard** | sonnet `medium` planner explores and writes the plan, then exits → haiku `xhigh` implements with `--advisor sonnet` | sonnet `medium` |
+| **complex** | opus `medium` gets the whole issue, plans first, then builds in one context | opus `medium` |
+
+- **Advisor** = Claude Code's built-in advisor (`claude -p --model haiku --advisor sonnet`,
+  verified headless). It sees the implementer's whole conversation and cannot run tools, so
+  the planner writes everything it learned into the plan's **Context notes** (files, who
+  consumes what, pitfalls). The planner explores freely, posts the plan, and is closed — it is
+  not kept alive. Complex has no advisor.
+- Fable never runs in a module.
+
+## Review loop and escalation
+
+implement → review → (findings) fix → review → (findings still) **escalate**. I.e. escalate
+after **2 review passes that still carry findings** (high/medium). Also escalate on a `failed`
+worker report or a stall. Escalation goes trivial → standard → complex; from complex it is
+`failed`. The next tier starts on the **same worktree branch**; a `**Handoff**` comment on the
+issue carries the open findings and what was tried, and the next tier's prompt includes it.
+
+## Context each agent gets
+
+The module builds the context (fetches and injects it into the prompt); agents still explore
+further as needed.
+
+| agent | PRD | issue + comments | blockers' Built comments | sibling list | plan |
+|---|---|---|---|---|---|
+| trivial implementer | ✅ | ✅ | ✅ | — | — |
+| standard planner | ✅ | ✅ | ✅ | ✅ | writes it |
+| standard implementer | — | ✅ | — | — | ✅ (+ advisor) |
+| complex (opus) | ✅ | ✅ | ✅ | ✅ | writes its own |
+| reviewer (all tiers) | ✅ | ✅ | — | — | ✅ when one exists |
+
+- **Built comment**: on `done`, the module posts a short `**Built**` comment: what landed
+  (files; interfaces/signatures others will use) and deviations from the plan/PRD. Dependents
+  receive their blockers' Built comments. The PRD is never edited during a run.
+- **Sibling list**: one line per other slice of the PRD (`#12 Add export endpoint — open`).
+- Issue template is unchanged.
+
+## Context windows (autocompact)
+
+| role | autocompact |
+|---|---|
+| planner, reviewer | 350000 (effectively never) |
+| haiku implementer | 200000 |
+| complex opus | 300000 |
+
+Telemetry's `peak_context` tells us whether these are ever hit; tune from data.
+
+## Per-agent configuration: minimal
+
+Each box carries only what its role needs: a short role `CLAUDE.md`, no MCP servers, no
+plugins/skills it does not use, no auto-memory, and a tool allowlist per role (planner and
+reviewer read-only plus `gh`; implementer full edit in its worktree). Prompts are built by the
+module, not by skill prose.
+
+## Routing
+
+The tier is a `tier:*` label set by `/to-issues` at slice time (it has the most context).
+Rubric: see § Rubric. Defaults:
+
+- **When unsure → standard.** Do not bias toward over-tiering; escalation recovers most
+  under-tiering.
+- **complex** = (the change is **wide across the codebase AND needs one consistent design**:
+  migrations, big refactors, features spanning many directories/layers) OR **security-sensitive**
+  (secrets, auth, sandboxing, credential handling) OR **concurrency/ordering correctness** OR
+  **performance work with an unknown root cause**. Wide-but-mechanical (renames, codemods) is
+  not complex. Locally hard design is standard (the sonnet planner handles it). Complex is rare.
+- **trivial** = mechanical, no design decisions, touches no contract/interface.
+- Implementation pitfalls (bash portability, a format read by another file, silent overwrite)
+  are **planner checklist** items, not tier bumps.
+- **Split or keep whole** (in `/to-issues`): a feature that would become a chain of **≤ ~3
+  tightly coupled slices touching the same area** becomes **one complex issue**; otherwise
+  split. A complex core with mechanical edges = one complex slice + cheap slices after it. Tune
+  the number from telemetry.
+- **Backfill**: an issue with no `tier:*` label is classified by the orchestrator with a single
+  sonnet pass over the issue + its PRD (no Explore fan-out). Interactive `/classify-task` keeps
+  its Explore fan-out.
+
+## Telemetry
+
+On its terminal status, `run-issue.sh` appends one JSON line to the global
+`~/.claude/orchestrate-stats.jsonl`:
+
+```json
+{"ts":…, "repo":…, "run":…, "issue":412, "prd":400,
+ "tier_label":"standard", "tier_final":"complex", "status":"done",
+ "escalations":[{"from":"standard","reason":"review-cap"}],
+ "review_rounds":3, "advisor_questions":2,
+ "diff_lines":184, "files":6, "slices_in_prd":7,
+ "cost_usd":{"planner":0.21,"implementer":0.40,"reviewer":0.33,"total":0.94},
+ "tokens":{…}, "peak_context":{"implementer":142000}, "wall_s":611}
+```
+
+Sources: each `claude -p` stream's final `result` event (`total_cost_usd`, `modelUsage` — the
+advisor shows as its own model entry), the run dir, the run log. `costUSD` is list price, fine
+for comparison. A read-only `run-stats.sh [--repo R] [--since D] [--prd N]` prints per-tier
+issues / escalation rate / mean review rounds / $ per issue / p90 peak context. `end-run.sh`
+does **not** print it. No database, no dashboard.
+
+## Removed
+
+- **swarm plugin**: peers, roster, charter, briefs, inbox, vault memory, `/init-swarm`,
+  `spawn.sh peer`, `session-status.sh --peers`.
+- **codex backend**: `codex exec`, sandbox/`writable_roots` narrowing, codex failure parsing,
+  the implementer chain, `--output-schema` paths that only codex needed.
+- **consult.sh / planner-as-consult**: the advisor replaces it.
+
+`/adhoc` (the subagent lane) stays; it only loses any codex reference.
+
+## Rubric
+
+_Filled in from the scenario corpus + this repo's tier history._
