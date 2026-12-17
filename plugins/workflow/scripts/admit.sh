@@ -139,17 +139,12 @@ if [ "$2" != --next ]; then
 fi
 
 # Blockers can close mid-run. Said once, when it happens: their code is on the base branch, not on
-# the run branch, so a dependent that needs it must be built on a run branch that has merged it.
-# Nothing is admitted in the pass that says it, so the orchestrator can act first.
-CLOSED=0
-for b in $(bash "$WF/refresh-blockers.sh" "$GRAPH" "$BASE_REPO" 2>/dev/null | sed -n 's/^blocker-closed //p'); do
-    echo "note: blocker $b closed after launch — its code may be on $BASE_BRANCH but not on $ORCH_BRANCH; if a dependent needs $b, run handle-report.sh $RUNID --merge-base (it admits them); otherwise call --next again"
-    CLOSED=1
+# the run branch, so their dependents are not admitted in this run (ready.sh) — a relaunch builds
+# them on a base that has it. The run never merges the base into the run branch.
+for b in $(bash "$WF/refresh-blockers.sh" "$GRAPH" "$BASE_REPO" 2>/dev/null | sed -n 's/^blocker-closed #//p'); do
+    deps="$(jq -r --argjson b "$b" '[.issues[] | select(.state == "open" and ((.blockedBy // []) | index($b))) | "#\(.n)"] | join(", ")' "$GRAPH")"
+    echo "note: blocker #$b closed after launch — its code is on $BASE_BRANCH but not on $ORCH_BRANCH, so its dependents (${deps:-none}) are not admitted in this run: they wait for a relaunch after end-run.sh"
 done
-if [ "$CLOSED" -eq 1 ]; then
-    final_line || echo "waiting: admission resumes on the next --next call"
-    exit 0
-fi
 INF="$(run_state in_flight)" && MRG="$(run_state merged)" && HELD="$(run_state held)" || exit 1
 ARGS=()
 for n in $MRG;  do ARGS+=(--merged "$n"); done

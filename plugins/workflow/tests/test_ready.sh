@@ -155,6 +155,14 @@ printf '%s' "$g" | run --in-flight 10 >/dev/null; rc=$?
 assert_equals "exit 0" "$rc" "0"
 assert_contains "says in flight" "$(err)" "in flight"
 
+echo "test: a blocker that closed AFTER launch holds its dependent — a designed wait for a relaunch"
+g=$(graph "" "99=closed-after-launch" -- "$(issue 10 open '' 99)" "$(issue 11 open '' 10)" "$(issue 12 open '' '')")
+assert_equals "only the unrelated issue is ready" "$(printf '%s' "$g" | run)" "12"
+printf '%s' "$g" | run --merged 12 >/dev/null; rc=$?
+assert_equals "exit 0: a clean empty, not an error" "$rc" "0"
+assert_contains "names the wait" "$(err)" "waiting for a relaunch (a blocker closed after launch): #10"
+assert_contains "and what is behind it" "$(err)" "#11"
+
 echo "test: a fully merged/closed scope is a CLEAN empty"
 g=$(graph "" "" -- "$(issue 10 closed '' '')" "$(issue 11 open '' '')")
 printf '%s' "$g" | run --merged 11 >/dev/null; rc=$?

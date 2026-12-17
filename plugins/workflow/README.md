@@ -26,7 +26,7 @@ plugins/workflow/
 │   ├── launch.sh                     # start a session-lane run: checks, allowlist, graph, tiers, orchestration worktree, run.env
 │   ├── admit.sh                      # admit an issue (worktree, provision, start its module) or fill free slots from ready.sh
 │   ├── run-issue.sh                  # the tier module: plan, build, review, fix for ONE issue; writes one status
-│   ├── handle-report.sh              # wait for the next module status and act on it by table; --merged / --answer / --resource / --hold / --retry
+│   ├── handle-report.sh              # wait for the next module status and act on it by table; --merging / --merged / --answer / --resource / --hold / --retry / --max
 │   ├── end-run.sh                    # integration review, preview, push, one PR with Closes #N, cleanup
 │   ├── run-env.sh                    # sourced by the scripts above: run.env, paths, start_module
 │   ├── ready.sh                      # which scoped issues are READY right now, + the empty-set classification
@@ -60,9 +60,10 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
 2. **`admit.sh --next`** — `ready.sh` over the frozen graph, minus what is merged, held or in flight
    (all from `run-log.sh`); the lowest ready issues fill `--max` (default 6) slots: a worktree off
    the orchestration branch, then `run-issue.sh` detached at the issue's tier. Blocker states are
-   re-read live first, so a blocker that closes mid-run unblocks its dependents (the pass that
-   notices it admits nothing, so the orchestrator can merge the base branch into the run branch
-   first). A repo may ship `.orchestrate/provision.sh` (run by `admit.sh` before the module
+   re-read live first: a blocker that closes mid-run has its code on the base branch, not the run
+   branch, so its dependents are NOT admitted in this run (`note: blocker #B closed after launch`);
+   they wait for a relaunch, which picks them up from the updated base. The run never merges the
+   base into the run branch. A repo may ship `.orchestrate/provision.sh` (run by `admit.sh` before the module
    starts: `<runid> <issue> <worktree>` in, `NAME=VALUE` lines out, stored as that issue's env)
    and `.orchestrate/teardown.sh` (same args, run per issue by `end-run.sh` with that issue's env
    exported); both are read from the launch commit, never a worktree. A third,

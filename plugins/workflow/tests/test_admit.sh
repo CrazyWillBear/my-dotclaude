@@ -198,22 +198,27 @@ run r8 --next
 assert_contains "the stale pick is held" "$OUT" "held #10 a stale issue-10 branch"
 assert_contains "and the next ready issue still gets the free slot in the SAME pass" "$OUT" "admitted #11 tier=standard"
 
-echo "test: a blocker that closed mid-run unblocks its dependent (refresh before ready.sh)"
+echo "test: a blocker that closed mid-run does NOT unblock its dependent: it waits for a relaunch"
 mkdir -p "$WORK/bin"
 printf '#!/usr/bin/env bash\necho CLOSED\n' >"$WORK/bin/gh"; chmod +x "$WORK/bin/gh"
 GRAPH="$WORK/graph-live.json"
 cat >"$GRAPH" <<'JSON'
 {"issues":[
- {"n":20,"title":"f","state":"open","labels":["ready-for-agent"],"tier":"trivial","body":"","comments":"","blockedBy":[99]}
+ {"n":20,"title":"f","state":"open","labels":["ready-for-agent"],"tier":"trivial","body":"","comments":"","blockedBy":[99]},
+ {"n":21,"title":"h","state":"open","labels":["ready-for-agent"],"tier":"trivial","body":"","comments":"","blockedBy":[]}
 ],"blockerStates":{"99":"open"},"mockDebtOpen":[]}
 JSON
 mkenv r11 3; git -C "$REPO" branch orchestrate-r11; sed -i "s/^ORCH_BRANCH=.*/ORCH_BRANCH=orchestrate-r11/" "$ORCH_RUN_ROOT/r11/run.env"
 PATH="$WORK/bin:$PATH" run r11 --next
-assert_contains "says its code may not be on the run branch" "$OUT" "note: blocker #99 closed after launch"
-assert_not_contains "and admits nothing in that pass (the orchestrator acts first)" "$OUT" "admitted #"
-assert_equals "graph now records #99 closed" "$(jq -r '.blockerStates["99"]' "$GRAPH")" "closed"
+assert_contains "says its dependents wait for a relaunch" "$OUT" "note: blocker #99 closed after launch — its code is on dev but not on orchestrate-r11, so its dependents (#20) are not admitted in this run: they wait for a relaunch after end-run.sh"
+assert_not_contains "and never asks for a base merge" "$OUT" "merge"
+assert_contains "the rest of the run goes on in the same pass" "$OUT" "admitted #21 tier=trivial"
+assert_not_contains "#20 is not admitted" "$OUT" "admitted #20"
+assert_equals "graph records #99 as closed after launch" "$(jq -r '.blockerStates["99"]' "$GRAPH")" "closed-after-launch"
+(cd "$REPO" && bash "$RUNLOG" append r11 merged '{"n":21,"sha":"x"}' >/dev/null)
 PATH="$WORK/bin:$PATH" run r11 --next
-assert_contains "#20 admitted on the next call, though #99 was open at launch" "$OUT" "admitted #20 tier=trivial"
+assert_equals "with #21 merged, a clean end, not an error" "$RC" "0"
+assert_contains "naming the wait" "$OUT" "nothing-to-do: nothing new to admit — waiting for a relaunch (a blocker closed after launch): #20"
 assert_not_contains "and the note is said once" "$OUT" "note: blocker"
 
 echo "test: the repo's provision.sh runs before the module starts; its pairs are stored for it"

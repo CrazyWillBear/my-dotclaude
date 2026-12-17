@@ -11,7 +11,6 @@
 #   bash handle-report.sh <runid> --hold <N> [why]          # stop #N's module and hold it; the run goes on
 #   bash handle-report.sh <runid> --retry <N>               # lift #N's hold: it is admitted afresh
 #   bash handle-report.sh <runid> --max <N>                 # change the run's worker cap mid-run
-#   bash handle-report.sh <runid> --merge-base              # merge the launch branch's upstream into the run branch
 #
 # --wait polls the in-flight issues (run-log.sh) that are not PAUSED on a human or a merger, every
 # HANDLE_WAIT_INTERVAL (10 s) for up to HANDLE_WAIT_TIMEOUT (240 s), and acts on the first module
@@ -39,7 +38,7 @@ set -uo pipefail
 # shellcheck source=run-env.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-env.sh"
 
-USAGE="usage: handle-report.sh <runid> --wait | --merging N | --merged N | --answer N <text> | --resource N --env K=V... | --hold N [why] | --retry N | --max N | --merge-base"
+USAGE="usage: handle-report.sh <runid> --wait | --merging N | --merged N | --answer N <text> | --resource N --env K=V... | --hold N [why] | --retry N | --max N"
 [ $# -ge 2 ] || die "$USAGE"
 load_run "$1"; shift
 MODE="$1"; shift
@@ -349,24 +348,6 @@ case "$MODE" in
         && mv -f "$RUN_DIR/run.env.tmp" "$RUN_DIR/run.env" || die "cannot rewrite $RUN_DIR/run.env"
     echo "max $1 (was $MAX)"
     # A lower cap stops new admissions and lets what runs finish; a higher one fills at once.
-    next ;;
---merge-base)
-    # After `note: blocker #B closed`: its code is on the launch branch (its upstream, fetched) but
-    # not the run branch. Under the run lock and never beside a merger, so it cannot race a fold or a
-    # merger's own merge; a conflict is aborted, never left half-merged in the orchestration worktree.
-    [ $# -eq 0 ] || die "$USAGE"
-    m="$(merger_holds)"
-    [ -z "$m" ] || die "a merger is working on #$m's conflict in $ORCH_WT — run --merge-base after --merged $m (or --hold $m)"
-    UP="$(git -C "$BASE_REPO" rev-parse --abbrev-ref --symbolic-full-name "$BASE_BRANCH@{upstream}" 2>/dev/null)" || UP=""
-    if [ -n "$UP" ]; then
-        git -C "$ORCH_WT" fetch -q "$(git -C "$BASE_REPO" config "branch.$BASE_BRANCH.remote")" >"$TMP/fetch.out" 2>&1 \
-            || die "cannot fetch $UP: $(tail -1 "$TMP/fetch.out")"
-    fi
-    if ! git -C "$ORCH_WT" merge -q --no-edit "${UP:-$BASE_BRANCH}" >"$TMP/merge.out" 2>&1; then
-        git -C "$ORCH_WT" merge --abort >/dev/null 2>&1
-        die "base merge conflicts — merging ${UP:-$BASE_BRANCH} into $ORCH_BRANCH failed ($(tail -1 "$TMP/merge.out")); aborted, $ORCH_BRANCH unchanged. Stop and tell the user"
-    fi
-    echo "base-merged ${UP:-$BASE_BRANCH} into $ORCH_BRANCH $(git -C "$ORCH_WT" rev-parse --short=7 HEAD)"
     next ;;
 *) die "$USAGE" ;;
 esac

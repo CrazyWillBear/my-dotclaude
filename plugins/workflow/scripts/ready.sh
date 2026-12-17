@@ -32,7 +32,8 @@
 #                             success that reads as "all done".
 #
 # A ready issue is: open · not merged this run · not held · not in flight · not
-# labelled hitl or prd · every `## Blocked by` ref closed or merged this run · and,
+# labelled hitl or prd · every `## Blocked by` ref closed or merged this run (a ref
+# `closed-after-launch` is not: its dependent waits for a relaunch, a designed empty) · and,
 # if labelled e2e-gate, no open mock-debt (C7 — the single enforcement point of the
 # anti-mock-drift design).
 
@@ -133,6 +134,9 @@ mock_debt = set(graph.get("mockDebtOpen") or [])
 # "closed", so its dependent is never ready. Fail-closed, deliberately.
 closed = {int(n) for n, s in blocker_states.items() if s == "closed"}
 closed |= {i["n"] for i in issues if i.get("state") == "closed"}
+# Closed AFTER launch (refresh-blockers.sh): its code is on the base branch, not the run branch,
+# so it never counts as closed here — its dependents wait for a relaunch, a designed state.
+after_launch = {int(n) for n, s in blocker_states.items() if s == "closed-after-launch"}
 
 unfetched = [i["n"] for i in issues if i.get("state") == "unknown"]
 if unfetched and not skip_unknown:
@@ -175,10 +179,16 @@ gate_held = [i for i in remaining
 
 busy = [i["n"] for i in remaining if i["n"] in inflight or i["n"] in held]
 
+def waits_relaunch(i):
+    bs = i.get("blockedBy") or []
+    return (any(b in after_launch for b in bs)
+            and all(b in closed or b in merged or b in after_launch for b in bs))
+relaunch = [i["n"] for i in remaining if waits_relaunch(i)]
+
 # Blocked BEHIND a held/in-flight issue, directly or transitively: waiting on work
 # this run owns, so a designed state. Every blocker must be closed, merged, or itself
 # in the chain — one open out-of-scope blocker keeps it unexplained (loud).
-chain = set(busy)
+chain = set(busy) | set(relaunch)
 grew = True
 while grew:
     grew = False
@@ -187,7 +197,7 @@ while grew:
         if (i["n"] not in chain and bs and any(b in chain for b in bs)
                 and all(b in closed or b in merged or b in chain for b in bs)):
             chain.add(i["n"]); grew = True
-shadowed = sorted(chain - set(busy))
+shadowed = sorted(chain - set(busy) - set(relaunch))
 
 # WORK IN FLIGHT SETTLES IT. The unexplained-empty error is a LAUNCH guard: it exists
 # to catch a scope that can never start. Once anything is in flight the run is
@@ -228,9 +238,15 @@ elif remaining and len(gate_held) == len(remaining):
     why = ("every remaining scoped issue (%s) is e2e-gate-held by open mock-debt (%s)"
            % (", ".join("#%d" % i["n"] for i in gate_held),
               ", ".join("#%d" % n for n in sorted(mock_debt))))
-elif busy and all(i["n"] in chain or i["n"] in skipped
-                  or i["n"] in {g["n"] for g in gate_held} for i in remaining):
-    why = "nothing new to admit — %s held" % ", ".join("#%d" % n for n in sorted(busy))
+elif (busy or relaunch) and all(i["n"] in chain or i["n"] in skipped
+                               or i["n"] in {g["n"] for g in gate_held} for i in remaining):
+    parts = []
+    if busy:
+        parts.append("%s held" % ", ".join("#%d" % n for n in sorted(busy)))
+    if relaunch:
+        parts.append("waiting for a relaunch (a blocker closed after launch): %s"
+                     % ", ".join("#%d" % n for n in sorted(relaunch)))
+    why = "nothing new to admit — " + " · ".join(parts)
     if shadowed:
         why += " · blocked behind held: %s" % ", ".join("#%d" % n for n in shadowed)
     if skipped:
