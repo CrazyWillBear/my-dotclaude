@@ -63,12 +63,16 @@ run_state() {
 # `paused` file; line 1 is the state). Re-printed by every --wait and --next until resolved: a call
 # that died after pausing must not lose a conflict or a question. Once `--merging N` recorded a
 # merger (line 3: merging), the conflict line gives way to merging_line: never a second merger.
+# The worker can write its run dir, so a stored line is printed only when it names its own issue,
+# with no control characters and capped at 1000.
 paused_lines() {
-    local f n
+    local f n l
     for f in "$RUN_DIR"/issue-*/paused; do
         [ -f "$f" ] || continue
         n="${f%/paused}"; n="${n##*/issue-}"
-        if [ "$(sed -n 3p "$f")" = merging ]; then merging_line "$n"; else sed -n 2p "$f"; fi
+        if [ "$(sed -n 3p "$f")" = merging ]; then merging_line "$n"; continue; fi
+        l="$(sed -n 2p "$f" | tr -d '[:cntrl:]' | cut -c1-1000)"
+        case "$l" in "needs-human #$n "*|"conflict #$n "*|"queued #$n "*) printf '%s\n' "$l" ;; esac
     done
 }
 merging_line() { echo "merging #$1 — run handle-report.sh $RUNID --merged $1 (or --hold $1) when the merger returns"; }

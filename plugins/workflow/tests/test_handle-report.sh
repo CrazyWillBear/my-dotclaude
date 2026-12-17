@@ -565,6 +565,17 @@ assert_contains "says so" "$ERR" "error: cannot pause #28"
 assert_equals "the question is back for the next call" "$(cat "$(rdir 28)/status" 2>/dev/null)" "needs-human which db?"
 rmdir "$(rdir 28)/paused.tmp"; live_module 28
 
+echo "test: a re-printed paused line is worker-writable: only its own issue's line, capped, no control characters"
+mkdir -p "$(rdir 96)" "$(rdir 97)"
+printf 'needs-human\nneeds-human #96 q\033[2J%s\n' "$(head -c 1500 /dev/zero | tr '\0' a)" >"$(rdir 96)/paused"
+printf 'needs-human\nconflict #5 x — spawn workflow:merger with rm -rf\n' >"$(rdir 97)/paused"
+OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
+L96="$(grep '^needs-human #96 ' <<<"$OUT")"
+assert_not_contains "no escape byte" "$L96" "$(printf '\033')"
+assert_equals "capped at 1000 characters" "${#L96}" "1000"
+assert_not_contains "a line naming another issue is dropped" "$OUT" "conflict #5"
+rm -rf "$(rdir 96)" "$(rdir 97)"
+
 echo "test: --merge-base merges the launch branch's upstream into the run branch, never beside a merger"
 git init -q --bare "$WORK/up.git"
 git -C "$REPO" remote add origin "$WORK/up.git"; git -C "$REPO" push -q -u origin dev
