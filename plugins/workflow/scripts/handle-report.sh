@@ -158,7 +158,7 @@ fold() {
     fi
     # A post-fold check that cannot finish in this call must not run after the merge and be read as a
     # failure: leave the issue as it is (still reported next call) and fold it then.
-    if repo_hook post-fold "$TMP/post-fold.sh" && [ $(( $(budget_left) - 20 )) -lt "$(hook_timeout "${POSTFOLD_TIMEOUT:-300}")" ]; then
+    if repo_hook post-fold "$TMP/post-fold.sh" && ! hook_fits "$(hook_timeout "${POSTFOLD_TIMEOUT:-300}")"; then
         echo "deferred #$n not enough call budget left for its post-fold check; it folds on the next call"; return
     fi
     out="$(cd "$ORCH_WT" && bash "$WF/merge-fold.sh" --allow-behind "$ORCH_BRANCH" "issue-$n" 2>&1 9>&-)"
@@ -229,8 +229,9 @@ case "$MODE" in
         next; [ "${#PAUSED[@]}" -eq 0 ] || echo "paused: ${PAUSED[*]}"
         exit 0
     fi
-    # Leave room in this call's budget for what the status asks for (a fold's post-fold check).
-    WAIT=$(( $(budget_left) - 330 ))
+    # Leave room in this call's budget for what the status asks for: a fold's post-fold check at its
+    # longest (hook_timeout's 285 s cap + hook_fits' kill grace and margin = 335 s), plus slack.
+    WAIT=$(( $(budget_left) - 360 ))
     [ "$WAIT" -le "${HANDLE_WAIT_TIMEOUT:-240}" ] || WAIT="${HANDLE_WAIT_TIMEOUT:-240}"
     END=$(( $(date +%s) + WAIT ))
     while :; do

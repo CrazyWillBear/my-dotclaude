@@ -71,7 +71,7 @@ provision() {
     # Whole timeout inside this call's budget, or defer (2): a hook that outlives the call loses its
     # output lines. Output goes to a file, not a pipe a daemon the hook starts could hold open.
     t="$(hook_timeout "${PROVISION_TIMEOUT:-300}")"
-    [ $(( $(budget_left) - 20 )) -ge "$t" ] || return 2
+    hook_fits "$t" || return 2
     mkdir -p "$(issue_dir "$n")"
     (cd "$BASE_REPO" && hook_run "$t" bash "$hook" "$RUNID" "$n" "$(worktree_of "$n")" >"$TMP/prov-$n.out" 2>"$TMP/prov-$n.err" </dev/null 9>&-) \
         || { echo "provision.sh failed: $(tail -1 "$TMP/prov-$n.err")" >&2; return 1; }

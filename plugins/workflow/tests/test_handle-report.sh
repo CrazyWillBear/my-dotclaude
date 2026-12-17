@@ -535,6 +535,13 @@ if [ $((SECONDS - T0)) -lt 20 ]; then ok "the call returns (killed, not waited o
 assert_contains "and counts as a failed check" "$OUT" "conflict #26 post-fold"
 run --merged 26
 
+echo "test: a post-fold check whose kill grace does not fit the call's budget is deferred"
+mkbranch 29; rl append r1 admitted '{"n":29,"tier":"x"}' >/dev/null; reset; mkrun 29 done
+ORCH_BUDGET=50 POSTFOLD_TIMEOUT=10 HOOK_KILL_AFTER=30 run --wait
+assert_contains "10 s of hook + 30 s grace + 20 s margin does not fit 50 s: deferred" "$OUT" "deferred #29"
+run --wait
+assert_contains "and folds on a full call" "$OUT" "merged #29"
+
 echo "test: --merge-base merges the launch branch's upstream into the run branch, never beside a merger"
 git init -q --bare "$WORK/up.git"
 git -C "$REPO" remote add origin "$WORK/up.git"; git -C "$REPO" push -q -u origin dev

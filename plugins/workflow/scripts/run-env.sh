@@ -152,9 +152,12 @@ hook_timeout() {
 }
 
 # hook_run <seconds> <cmd…> — a repo hook under `timeout`, KILLed HOOK_KILL_AFTER (30) s after the
-# TERM: a hook that traps TERM must not run on forever inside the run lock. The grace fits the call:
-# the callers' 20 s margin plus the 30 s between ORCH_BUDGET (570) and Bash's 600 s cap.
+# TERM: a hook that traps TERM must not run on forever inside the run lock.
 hook_run() { timeout -k "${HOOK_KILL_AFTER:-30}" "$@"; }
+# hook_fits <seconds> — a hook of that timeout, its kill grace and a 20 s margin all fit in what is
+# left of this call's budget. The budget is everything: the 30 s between ORCH_BUDGET (570) and Bash's
+# 600 s cap is already spent on the lock wait (≤ 20 s, ORCH_LOCK_WAIT) before the budget starts.
+hook_fits() { [ $(( $(budget_left) - 20 - ${HOOK_KILL_AFTER:-30} )) -ge "$1" ]; }
 
 # run_lock — one admit/handle-report at a time per run. A Bash call that outlives its
 # timeout keeps running in the background; without the lock the next call would admit the

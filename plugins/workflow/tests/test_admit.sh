@@ -289,6 +289,17 @@ assert_equals "it terminates" "$RC" "0"
 assert_contains "says it deferred" "$OUT" "deferred #41"
 assert_contains "and to call again" "$OUT" "waiting: a pick was deferred"
 
+echo "test: the hook's kill grace counts against the call's budget"
+GRAPH="$WORK/graph-grace.json"
+cat >"$GRAPH" <<'JSON'
+{"issues":[
+ {"n":42,"title":"g","state":"open","labels":["ready-for-agent"],"tier":"trivial","body":"","comments":"","blockedBy":[]}
+],"blockerStates":{},"mockDebtOpen":[]}
+JSON
+mkenv r16 3
+OUT="$(cd "$REPO" && ORCH_BUDGET=50 PROVISION_TIMEOUT=10 HOOK_KILL_AFTER=30 bash "$ADMIT" r16 --next 2>&1)"
+assert_contains "10 s of hook + 30 s grace + 20 s margin does not fit 50 s: deferred" "$OUT" "deferred #42"
+
 echo "test: a pending post-fold fix pauses admission"
 GRAPH="$WORK/graph-pf.json"
 cat >"$GRAPH" <<'JSON'
