@@ -140,10 +140,11 @@ fi
 
 # Blockers can close mid-run. Said once, when it happens: their code is on the base branch, not on
 # the run branch, so their dependents are not admitted in this run (ready.sh) — a relaunch builds
-# them on a base that has it. The run never merges the base into the run branch.
+# them on a base that has it, once this run's PR is merged and the base pulled (earlier, it would
+# rebuild this run's still-open slices). The run never merges the base into the run branch.
 for b in $(bash "$WF/refresh-blockers.sh" "$GRAPH" "$BASE_REPO" 2>/dev/null | sed -n 's/^blocker-closed #//p'); do
     deps="$(jq -r --argjson b "$b" '[.issues[] | select(.state == "open" and ((.blockedBy // []) | index($b))) | "#\(.n)"] | join(", ")' "$GRAPH")"
-    echo "note: blocker #$b closed after launch — its code is on $BASE_BRANCH but not on $ORCH_BRANCH, so its dependents (${deps:-none}) are not admitted in this run: they wait for a relaunch after end-run.sh"
+    echo "note: blocker #$b closed after launch — its code is on $BASE_BRANCH but not on $ORCH_BRANCH, so its dependents (${deps:-none}) are not admitted in this run: they wait for a relaunch after this run's PR is merged and $BASE_BRANCH pulled"
 done
 INF="$(run_state in_flight)" && MRG="$(run_state merged)" && HELD="$(run_state held)" || exit 1
 ARGS=()

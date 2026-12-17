@@ -62,7 +62,8 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    the orchestration branch, then `run-issue.sh` detached at the issue's tier. Blocker states are
    re-read live first: a blocker that closes mid-run has its code on the base branch, not the run
    branch, so its dependents are NOT admitted in this run (`note: blocker #B closed after launch`);
-   they wait for a relaunch, which picks them up from the updated base. The run never merges the
+   they wait for a relaunch after this run's PR is merged and the base branch pulled (a relaunch
+   before that would rebuild this run's still-open slices). The run never merges the
    base into the run branch. A repo may ship `.orchestrate/provision.sh` (run by `admit.sh` before the module
    starts: `<runid> <issue> <worktree>` in, `NAME=VALUE` lines out, stored as that issue's env)
    and `.orchestrate/teardown.sh` (same args, run per issue by `end-run.sh` with that issue's env

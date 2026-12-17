@@ -221,8 +221,9 @@ cat >"$GRAPH" <<'JSON'
 JSON
 mkenv r11 3; git -C "$REPO" branch orchestrate-r11; sed -i "s/^ORCH_BRANCH=.*/ORCH_BRANCH=orchestrate-r11/" "$ORCH_RUN_ROOT/r11/run.env"
 PATH="$WORK/bin:$PATH" run r11 --next
-assert_contains "says its dependents wait for a relaunch" "$OUT" "note: blocker #99 closed after launch — its code is on dev but not on orchestrate-r11, so its dependents (#20) are not admitted in this run: they wait for a relaunch after end-run.sh"
-assert_not_contains "and never asks for a base merge" "$OUT" "merge"
+assert_contains "says its dependents wait for a relaunch" "$OUT" "note: blocker #99 closed after launch — its code is on dev but not on orchestrate-r11, so its dependents (#20) are not admitted in this run: they wait for a relaunch after this run's PR is merged and dev pulled"
+assert_not_contains "and never asks for a base merge" "$OUT" "merge-base"
+assert_not_contains "nor a merge into the run branch" "$OUT" "into orchestrate-r11"
 assert_contains "the rest of the run goes on in the same pass" "$OUT" "admitted #21 tier=trivial"
 assert_not_contains "#20 is not admitted" "$OUT" "admitted #20"
 assert_equals "graph records #99 as closed after launch" "$(jq -r '.blockerStates["99"]' "$GRAPH")" "closed-after-launch"
