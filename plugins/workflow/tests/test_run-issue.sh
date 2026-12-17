@@ -345,6 +345,9 @@ text 3 "$CLEAN"
 echo 'sleep 300 >/dev/null 2>&1 & echo $! >"$STUB_Q/bg.pid"' >"$STUB_Q/3.sh"   # the reviewer leaves a process behind
 echo complex >"$RD/tier"; echo "$WORK/forged" >"$RD/worktree"   # the worker can write its run dir
 run --resume "$RD" "use sqlite"
+assert_equals "a resume with no readable run log fails: it cannot know the issue's tier" "$RC" "1"
+(cd "$REPO" && bash "$SCRIPT_DIR/../scripts/run-log.sh" append r1 admitted '{"n":12,"tier":"trivial"}' >/dev/null)
+run --resume "$RD" "use sqlite"
 assert_equals "resume exits 0" "$RC" "0"
 assert_equals "a forged tier file is ignored: the tier comes from the run log / label" "$(after --model "$(argv 2)")" "haiku"
 assert_equals "a forged worktree file is ignored" "$(cat "$STUB_Q/cwd.2")" "$WT"

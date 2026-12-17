@@ -163,6 +163,7 @@ assert_equals "the run log has from/to/reason" \
 case " $(state | sed -n 's/^in_flight=//p' | tr ',' ' ') " in *" 17 "*) ok "still in flight" ;; *) no "17 left the in-flight set" ;; esac
 
 echo "test: escalate reads the tier from the run log, never the run dir; past complex it is held"
+printf '{"torn' >>"$(rl path r1)"   # a crashed writer's torn last line: neither it nor the next record may cost the tier
 rl append r1 escalated '{"n":15,"from":"standard","to":"complex","reason":"review-cap"}' >/dev/null
 reset; mkrun 15 "escalate stall" trivial   # a forged tier file: ignored
 run --wait

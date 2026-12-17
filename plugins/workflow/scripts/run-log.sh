@@ -98,8 +98,13 @@ else:
 # guarantees. The other order let `append run1 held '{"event":"spawned"}'` write a
 # record outside the closed vocabulary — which `state` then silently stops folding.
 record = {**data, "ts": int(time.time()), "event": os.environ["RUNLOG_EVENT"]}
-with open(os.environ["RUNLOG_FILE"], "a") as fh:
-    fh.write(json.dumps(record, sort_keys=True) + "\n")
+line = json.dumps(record, sort_keys=True) + "\n"
+# A crashed writer can leave a torn last line with no newline: start a fresh line, or this
+# record would be glued onto the torn one and lost with it.
+with open(os.environ["RUNLOG_FILE"], "a+b") as fh:
+    if fh.seek(0, 2) and (fh.seek(-1, 2), fh.read(1))[1] != b"\n":
+        line = "\n" + line
+    fh.write(line.encode())
 PY
         ;;
 

@@ -145,6 +145,12 @@ printf 'not json\n' >>"$(r path run2)"
 assert_contains "reports the unparseable line" "$(r state run2)" "unparseable_lines=1"
 assert_contains "and still folds the good ones" "$(r state run2)" "scope=12,13,14"
 
+echo "test: an append after a torn (newline-less) last line is still recorded"
+printf '{"torn' >>"$(r path run2)"
+r append run2 held '{"n":77}' >/dev/null
+assert_contains "the record after the torn line folds" "$(r state run2)" "held=15,77"
+assert_equals "it is a line of its own" "$(tail -1 "$(r path run2)" | jq -r .n)" "77"
+
 # ---------------------------------------------------------------------------
 echo "test: the vocabulary is closed"
 r append run1 spawned '{"n":12}' >/dev/null; assert_equals "unknown event exits 1" "$?" "1"

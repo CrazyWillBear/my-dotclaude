@@ -67,10 +67,12 @@ start_module() {
 }
 # current_tier <N> — the tier of the issue's newest module: the last `escalated` .to since its last
 # admission, else its label. From the run log, never the run dir — the worker can write that.
+# An unparseable (torn) line is skipped, as `state` does; an unreadable log fails (1).
 current_tier() {
-    local t
-    t="$(runlog replay "$RUNID" 2>/dev/null | jq -rs --argjson n "$1" '[.[] | select(.n == $n)]
-        | .[((map(.event) | rindex("admitted")) // 0):] | map(select(.event == "escalated") | .to) | last // empty')"
+    local log t
+    log="$(runlog replay "$RUNID" 2>/dev/null)" || return 1
+    t="$(jq -Rrn --argjson n "$1" '[inputs | fromjson? | select(type == "object" and .n == $n)]
+        | .[((map(.event) | rindex("admitted")) // 0):] | map(select(.event == "escalated") | .to) | last // empty' <<<"$log")"
     printf '%s\n' "${t:-$(tier_of "$1")}"
 }
 

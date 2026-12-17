@@ -37,7 +37,7 @@ RUNID="$(basename "$(dirname "$RD")")"
 load_run "$RUNID"
 [ "$RD" = "$(issue_dir "$ISSUE")" ] || die "run dir must be $(issue_dir "$ISSUE"), got $RD"
 # A resume derives its tier (run log, else label) and worktree: the worker can write its run dir.
-[ -z "$ANSWER" ] || { TIER="$(current_tier "$ISSUE")"; WT="$(worktree_of "$ISSUE")"; }
+[ -z "$ANSWER" ] || { TIER="$(current_tier "$ISSUE")" || die "cannot read the run log"; WT="$(worktree_of "$ISSUE")"; }
 case "$TIER" in trivial|standard|complex) ;; *) die "unknown tier '$TIER'" ;; esac
 [ -d "$WT" ] || die "no worktree at $WT"
 mkdir -p "$RD" || die "cannot create $RD"

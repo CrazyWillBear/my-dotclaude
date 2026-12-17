@@ -94,6 +94,12 @@ hold() {
     runlog append "$RUNID" held "$(jq -cn --argjson n "$1" --arg why "$2" '{n: $n, why: $why}')" >/dev/null
     echo "held #$1 $2$(kept_note "$1")"
 }
+# runlog_fail <N> <read|write> — a step that cannot use the run log stops BEFORE its effect, with
+# #N's consumed status put back so the next call acts on it again.
+runlog_fail() {
+    [ ! -f "$(issue_dir "$1")/status.acted" ] || mv -f "$(issue_dir "$1")/status.acted" "$(issue_dir "$1")/status"
+    die "cannot $2 the run log — #$1 is left as it was; fix it, then call again"
+}
 pause() { printf '%s\n' "$2" >"$(issue_dir "$1")/paused"; }
 unpause() { rm -f "$(issue_dir "$1")/paused"; }
 
@@ -175,7 +181,7 @@ act() {
     case "${line%% *}" in
         done) fold "$n" ;;
         escalate)
-            from="$(current_tier "$n")"
+            from="$(current_tier "$n")" || runlog_fail "$n" read
             case "$from" in
                 trivial) to=standard ;;
                 standard) to=complex ;;
