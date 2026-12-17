@@ -21,6 +21,7 @@ ADMIT="$WF/admit.sh"; RUNLOG="$WF/run-log.sh"
 mv "$WF/run-log.sh" "$WF/run-log-real.sh"
 cat >"$WF/run-log.sh" <<'STUB'
 #!/usr/bin/env bash
+[ "$1" != "${STUB_RUNLOG_FAIL:-}" ] || { echo "run-log.sh: boom" >&2; exit 1; }
 if [ "$1" = append ]; then
     d="$ORCH_RUN_ROOT/$2/issue-$(jq -r '.n' <<<"$4")"
     echo "$3 $(jq -r '.n' <<<"$4") pid=$([ -e "$d/pid" ] && echo y || echo n) status=$([ -e "$d/status" ] && echo y || echo n)" >>"$STUB_LOG.order"
@@ -81,6 +82,8 @@ MAX=$2
 PRD=
 SKIP_UNKNOWN=
 EOF2
+    # launch.sh's first record: a launched run always has a log.
+    (cd "$REPO" && bash "$RUNLOG" append "$1" scope "$(jq -c '{issues: [.issues[].n]}' "$GRAPH")" >/dev/null)
 }
 mkenv r1 3
 state() { (cd "$REPO" && bash "$RUNLOG" state "${1:-r1}"); }
@@ -112,6 +115,16 @@ run r1 --next
 sleep 0.3
 assert_equals "nothing started" "$(cat "$STUB_LOG.run")" ""
 assert_equals "just the in-flight line" "$OUT" "in-flight: 10,11,13"
+
+echo "test: a run log that cannot be read stops admission — never an empty in-flight set"
+STUB_RUNLOG_FAIL=state run r1 --next
+sleep 0.3
+assert_equals "exit 1" "$RC" "1"
+assert_contains "says so" "$ERR" "error: cannot read the run log"
+assert_equals "nothing started (an empty set would re-admit 10, 11, 13)" "$(cat "$STUB_LOG.run")" ""
+STUB_RUNLOG_FAIL=state run r1 14
+assert_equals "a single admission stops too" "$RC" "1"
+assert_equals "and starts nothing" "$(sleep 0.3; cat "$STUB_LOG.run")" ""
 
 echo "test: a merge frees a slot and satisfies a blocker"
 (cd "$REPO" && bash "$RUNLOG" append r1 merged '{"n":11,"sha":"abc"}')

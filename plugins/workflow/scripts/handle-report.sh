@@ -208,7 +208,8 @@ case "$MODE" in
 --wait)
     [ $# -eq 0 ] || die "$USAGE"
     WAITSET=(); PAUSED=()
-    for n in $(run_state in_flight); do
+    INF="$(run_state in_flight)" || exit 1
+    for n in $INF; do
         if [ -f "$(issue_dir "$n")/paused" ]; then PAUSED+=("#$n ($(head -1 "$(issue_dir "$n")/paused"))")
         else WAITSET+=("$n"); fi
     done
@@ -278,7 +279,8 @@ case "$MODE" in
     # Its work is salvaged to prev/issue-N-<runid>; --retry N admits it afresh later.
     [ $# -ge 1 ] || die "$USAGE"
     N="${1#\#}"; shift; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
-    case " $(run_state in_flight) " in *" $N "*) ;; *) die "#$N is not in flight" ;; esac
+    INF="$(run_state in_flight)" || exit 1
+    case " $INF " in *" $N "*) ;; *) die "#$N is not in flight" ;; esac
     kill_worker "$N" || die "could not stop #$N's module"
     unpause "$N"
     hold "$N" "${*:-held by the operator}"
@@ -291,7 +293,8 @@ case "$MODE" in
     # provisioned env pairs carry over. The worktree and branch are reused by admit.sh.
     [ $# -eq 1 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
-    case " $(run_state held) " in *" $N "*) ;; *) die "#$N is not held" ;; esac
+    HELD="$(run_state held)" || exit 1
+    case " $HELD " in *" $N "*) ;; *) die "#$N is not held" ;; esac
     # Folded, then undone by a merger's revert: git counts issue-N's old commits as already merged,
     # so rebuilding on that branch would fold only the new ones and log the whole slice merged.
     # Only while issue-N predates its newest fold: a branch cut from the run branch afterwards

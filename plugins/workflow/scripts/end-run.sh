@@ -46,7 +46,8 @@ trap 'rm -rf "${TMP:?}"' EXIT
 # finds ORCH_WORKER-tagged calls, and a module's own bash is untagged — left alone it would go on
 # escalating, posting and using its worktree after teardown.
 STOPPED=0; STUCK=""
-for n in $(run_state in_flight); do
+INF="$(run_state in_flight)" || exit 1
+for n in $INF; do
     if ! exited "$n"; then group_kill "$n" && STOPPED=$((STOPPED + 1)) || STUCK="$STUCK #$n"; fi
 done
 REAPED="$(bash "$INFRA/reap.sh" "$RUNID/" 2>&1 | tail -1)"
@@ -94,7 +95,7 @@ for i in graph.get("issues") or []:
     else: out = "not built"
     print("| #%s | %s | %s | %s | %s |" % (n, cell(i.get("title")), i.get("tier") or "-", out, ", ".join(esc.get(n, [])) or "-"))
 PY
-MERGED="$(run_state merged)"
+MERGED="$(run_state merged)" || exit 1
 DEFAULT="$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null)"
 NOCLOSE=""
 if [ -n "${MERGED// /}" ] && [ -n "$DEFAULT" ] && [ "$DEFAULT" != "$BASE_BRANCH" ]; then

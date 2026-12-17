@@ -43,6 +43,7 @@ for f in handle-report.sh run-env.sh admit.sh ready.sh run-log.sh merge-fold.sh 
 mv "$WF/run-log.sh" "$WF/run-log-real.sh"
 cat >"$WF/run-log.sh" <<'STUB'
 #!/usr/bin/env bash
+[ "$1" != "${STUB_RUNLOG_FAIL:-}" ] || { echo "run-log.sh: boom" >&2; exit 1; }
 if [ "$1" = append ]; then
     d="$ORCH_RUN_ROOT/$2/issue-$(jq -r '.n' <<<"$4")"
     echo "$3 $(jq -r '.n' <<<"$4") pid=$([ -e "$d/pid" ] && echo y || echo n) status=$([ -e "$d/status" ] && echo y || echo n)" >>"$STUB_LOG.order"
@@ -148,6 +149,26 @@ assert_contains "merged" "$OUT" "merged #11"
 assert_equals "the branch is on the orchestration branch" "$(git -C "$ORCH_WT" merge-base --is-ancestor issue-11 HEAD && echo yes)" "yes"
 assert_contains "logged merged" "$(state)" "merged=11"
 assert_contains "admit.sh --next reports the in-flight set after" "$OUT" "in-flight:"
+
+echo "test: a run log that cannot be read stops the call — never an empty in-flight set"
+reset; mkrun 12 "failed x"
+STUB_RUNLOG_FAIL=state run --wait
+assert_equals "exit 1" "$RC" "1"
+assert_contains "says so" "$ERR" "error: cannot read the run log"
+assert_not_contains "nothing acted on" "$OUT" "#12"
+assert_equals "the status is untouched" "$(cat "$(rdir 12)/status")" "failed x"
+STUB_RUNLOG_FAIL=state run --hold 13
+assert_equals "--hold stops too" "$RC" "1"
+if kill -0 "$(cat "$(rdir 13)/pid")" 2>/dev/null; then ok "and kills nothing"; else no "--hold killed a module on an unread log"; fi
+reset; live_module 12
+
+echo "test: an escalation whose tier cannot be read stops, its status kept for the next call"
+reset; mkrun 17 "escalate review-cap"
+STUB_RUNLOG_FAIL=replay run --wait
+assert_equals "exit 1" "$RC" "1"
+assert_contains "says so" "$ERR" "error: cannot read the run log"
+assert_equals "nothing started" "$(sleep 0.3; grep -v '^live ' "$STUB_LOG.run")" ""
+assert_equals "the status is back for the next call" "$(cat "$(rdir 17)/status" 2>/dev/null)" "escalate review-cap"
 
 echo "test: escalate at trivial starts the module again at standard, on the same worktree"
 reset; mkrun 17 "escalate review-cap"

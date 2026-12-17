@@ -49,7 +49,15 @@ load_run() {
 }
 
 runlog() { CLAUDE_PROJECT_DIR="$BASE_REPO" bash "$WF/run-log.sh" "$@"; }
-run_state() { runlog state "$RUNID" 2>/dev/null | sed -n "s/^$1=//p" | tr ',' ' '; }
+# run_state <key> — one derived set (in_flight, merged, held) from the run log, space-separated.
+# Fails loudly: an empty set read from a log that could not be read admits an issue twice,
+# re-admits a merged or held one, or lets end-run.sh stop nothing. Capture it and check, never
+# pipe it:  x="$(run_state in_flight)" || exit 1
+run_state() {
+    local out
+    out="$(runlog state "$RUNID")" || die "cannot read the run log"
+    sed -n "s/^$1=//p" <<<"$out" | tr ',' ' '
+}
 
 issue_dir() { printf '%s/issue-%s' "$RUN_DIR" "$1"; }
 worktree_of() { printf '%s/.worktrees/%s/issue-%s' "$BASE_REPO" "$RUNID" "$1"; }

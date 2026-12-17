@@ -103,6 +103,14 @@ mkdir -p "$CLAUDE_BOX_ROOT/implementer/projects/p" "$CLAUDE_BOX_ROOT/implementer
 mkdir -p "$CLAUDE_BOX_ROOT/reviewer/projects/q"; : >"$CLAUDE_BOX_ROOT/reviewer/projects/q/sid-bbb.jsonl"
 : >"$CLAUDE_BOX_ROOT/implementer/projects/p/sid-other.jsonl"
 
+echo "test: a run log that cannot be read stops end-run.sh before it stops, pushes or tears down anything"
+mkrunenv r9 "$ORCH_WT"
+OUT="$(bash "$WF/end-run.sh" r9 2>&1)"; RC=$?
+assert_equals "exit 1" "$RC" "1"
+assert_contains "says so" "$OUT" "error: cannot read the run log"
+assert_equals "no PR" "$(ls "$STUB_LOG.gh" 2>/dev/null)" ""
+assert_equals "no worktree removed" "$(ls -d "$REPO/.worktrees/r1"/issue-* | wc -l | tr -d ' ')" "3"
+
 echo "test: a run with merged slices pushes and opens ONE PR that closes them"
 OUT="$(bash "$WF/end-run.sh" r1 2>"$WORK/err")"; RC=$?
 assert_equals "exit 0" "$RC" "0"

@@ -102,7 +102,8 @@ start() {
 
 final_line() {
     local f
-    f="$(run_state in_flight | xargs)"
+    f="$(run_state in_flight)" || exit 1
+    f="$(xargs <<<"$f")"
     [ -n "$f" ] || return 1
     echo "in-flight: ${f// /,}"
 }
@@ -120,10 +121,11 @@ fi
 if [ "$2" != --next ]; then
     N="${2#\#}"
     case "$N" in ''|*[!0-9]*) die "issue must be a number, got '$2'" ;; esac
-    case " $(run_state in_flight) $(run_state merged) " in
+    INF="$(run_state in_flight)" && MRG="$(run_state merged)" && HELD="$(run_state held)" || exit 1
+    case " $INF $MRG " in
         *" $N "*) die "#$N is already admitted" ;;
     esac
-    case " $(run_state held) " in
+    case " $HELD " in
         *" $N "*) die "#$N is held — lift it with handle-report.sh $RUNID --retry $N" ;;
     esac
     start "$N"
@@ -143,10 +145,11 @@ if [ "$CLOSED" -eq 1 ]; then
     final_line || echo "waiting: admission resumes on the next --next call"
     exit 0
 fi
+INF="$(run_state in_flight)" && MRG="$(run_state merged)" && HELD="$(run_state held)" || exit 1
 ARGS=()
-for n in $(run_state merged);                   do ARGS+=(--merged "$n"); done
-for n in $(run_state held);                     do ARGS+=(--held "$n"); done
-for n in $(run_state in_flight);                do ARGS+=(--in-flight "$n"); done
+for n in $MRG;  do ARGS+=(--merged "$n"); done
+for n in $HELD; do ARGS+=(--held "$n"); done
+for n in $INF;  do ARGS+=(--in-flight "$n"); done
 [ -z "${SKIP_UNKNOWN:-}" ] || ARGS+=(--skip-unknown)
 READY="$(bash "$WF/ready.sh" "$GRAPH" ${ARGS[@]+"${ARGS[@]}"} 2>"$TMP/ready.err")"; RC=$?
 WHY="$(head -1 "$TMP/ready.err")"
@@ -157,7 +160,7 @@ if [ "$RC" -ne 0 ]; then
 fi
 
 BUSY=0; DEFERRED=0
-for n in $(run_state in_flight); do BUSY=$((BUSY + 1)); done
+for n in $INF; do BUSY=$((BUSY + 1)); done
 for n in $READY; do
     [ "$BUSY" -lt "$MAX" ] || break
     start "$n"; rc=$?
