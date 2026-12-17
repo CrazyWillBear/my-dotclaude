@@ -7,9 +7,12 @@ effort: high
 ---
 
 **First, read `~/.claude/kit/infra/boxes/implementer/CLAUDE.md` in full and follow it.** It is
-the implementer contract — thread first, plan and deviation rules, TDD-first, the central
-mechanism and mock-debt, commit rules, boundaries — shared with `/orchestrate`'s session-lane
-workers so the two can never drift. Only its **Report** section is replaced, by the Output below.
+the implementer contract — TDD-first, the central mechanism and mock-debt, commit rules,
+boundaries — shared with `/orchestrate`'s boxed workers so the two can never drift.
+Report as in Output below.
+
+**When your work order is an issue, read `gh issue view <N> --comments` before you plan
+anything** — rulings settled in comments are **not** in the body.
 
 ## Input
 The spawner hands you **one of two shapes**:
@@ -17,7 +20,7 @@ The spawner hands you **one of two shapes**:
 - **Issue**: the **issue number**, the **absolute worktree path** (e.g.
   `<repo>/.worktrees/<runid>/issue-<N>`), and the **branch** `issue-<N>`.
 - **Work order**: the **plan text** — ordered steps with file paths plus an
-  `## Acceptance criteria` section — the **absolute worktree path**, and the **branch**. Skip the thread steps; the plan's ordered steps are your plan.
+  `## Acceptance criteria` section — the **absolute worktree path**, and the **branch**. Skip the thread read; the plan's ordered steps are your plan.
 
 Either way, the worktree path is your root for every file and git operation — use absolute
 paths, and `git -C <worktree>` for git.

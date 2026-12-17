@@ -26,6 +26,7 @@ ok() { pass=$((pass + 1)); printf '  PASS: %s\n' "$1"; }
 no() { fail=$((fail + 1)); printf '  FAIL: %s\n' "$1"; }
 assert_equals() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1 (want '$3' got '$2')"; fi; }
 assert_contains() { case "$2" in *"$3"*) ok "$1" ;; *) no "$1 (missing '$3')" ;; esac; }
+assert_not_contains() { case "$2" in *"$3"*) no "$1 (unexpected '$3')" ;; *) ok "$1" ;; esac; }
 
 # run [hook-path] — run the hook, set OUT / ERR / RC.
 run() { OUT="$(bash "${1:-$HOOK}" 2>"$WORK/err")"; RC=$?; ERR="$(cat "$WORK/err")"; }
@@ -95,6 +96,15 @@ for role in implementer planner reviewer; do
 done
 assert_equals "planner: auto-memory off, no hooks" "$(jq -c . "$BOXES/planner/settings.json")" '{"autoMemoryEnabled":false}'
 assert_equals "reviewer: auto-memory off, no hooks" "$(jq -c . "$BOXES/reviewer/settings.json")" '{"autoMemoryEnabled":false}'
+
+echo "test: the box CLAUDE.md files are minimal — no consult, deviation or report machinery"
+for role in implementer planner reviewer; do
+    md="$(cat "$BOXES/$role/CLAUDE.md" 2>/dev/null)"
+    assert_not_contains "$role: no Consult" "$md" "Consult"
+    assert_not_contains "$role: no Deviation" "$md" "Deviation"
+    assert_not_contains "$role: no Report heading" "$md" "## Report"
+done
+assert_contains "planner: records what it learned" "$(cat "$BOXES/planner/CLAUDE.md")" '`## Context notes`'
 
 echo "test: a box that refreshed its token hands the newer file back, then is re-linked"
 cred() { printf '{"claudeAiOauth":{"accessToken":"a","refreshToken":"%s","expiresAt":%s}}\n' "$1" "$2"; }
