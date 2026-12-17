@@ -337,6 +337,9 @@ run trivial 12 "$WT" "$RD"
 assert_equals "needs-human status" "$(status)" "needs-human infra: postgres"
 assert_equals "no reviewer call" "$(calls)" "1"
 assert_equals "needs-human writes no telemetry" "$(stat_lines)" "0"
+assert_contains "the question is posted on the issue" "$(comments)" "**Question**
+
+infra: postgres"
 impl 2 built "done with sqlite"
 text 3 "$CLEAN"
 echo 'sleep 300 >/dev/null 2>&1 & echo $! >"$STUB_Q/bg.pid"' >"$STUB_Q/3.sh"   # the reviewer leaves a process behind
@@ -352,6 +355,17 @@ assert_contains "the reviewer is tagged for reap" "$(cat "$STUB_Q/env.3")" "ORCH
 if [ ! -d /proc/self ]; then kill "$(cat "$STUB_Q/bg.pid")" 2>/dev/null   # reap.sh needs /proc
 elif kill -0 "$(cat "$STUB_Q/bg.pid")" 2>/dev/null; then no "the reviewer's leftover is reaped"; kill "$(cat "$STUB_Q/bg.pid")"
 else ok "the reviewer's leftover is reaped"; fi
+
+# ---------------------------------------------------------------------------
+echo "test 7b: a long question is cut in the status and posted whole on the issue"
+reset
+LONGQ="Which database? $(printf 'detail%.0s ' $(seq 1 80))END-OF-QUESTION"
+impl 1 needs-human "$LONGQ" nocommit
+run trivial 12 "$WT" "$RD"
+assert_contains "the status starts with the question" "$(status)" "needs-human Which database? detail"
+assert_contains "and points at the issue for the rest" "$(status)" "… (full question on #12)"
+assert_not_contains "the status does not carry the cut tail" "$(status)" "END-OF-QUESTION"
+assert_contains "the issue carries the whole question" "$(comments)" "$LONGQ"
 
 # ---------------------------------------------------------------------------
 echo "test 8: failed, crash and stall escalate"

@@ -350,6 +350,15 @@ escalate() {
     finish "escalate $1"
 }
 
+# ask — the whole question as a **Question** comment on the issue, then the status: the status line
+# is capped (handle-report.sh relays at most 300 characters), so a long one is cut and points there.
+ask() {
+    local q="${NOTE//$'\n'/ }"
+    printf '**Question**\n\n%s\n' "$NOTE" >"$RD/comment.md"; post "$RD/comment.md"
+    [ "${#q}" -le 200 ] || q="${q:0:200}… (full question on #$ISSUE)"
+    finish "needs-human $q"
+}
+
 touch "$RD/rounds"
 gh_ issue view "$ISSUE" --json title,body,comments >"$RD/issue.json" 2>>"$RD/stderr.log" \
     || finish "failed cannot fetch issue #$ISSUE"
@@ -376,7 +385,7 @@ fi
 while :; do
     case "$KIND" in
         stall)       escalate stall ;;
-        needs-human) finish "needs-human $NOTE" ;;
+        needs-human) ask ;;
         built)       ;;
         *)           escalate "failed: $NOTE" ;;
     esac

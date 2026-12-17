@@ -23,7 +23,7 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 |---|---|---|
 | `done` | built and the last review is clean | fold-merge |
 | `escalate <reason>` | the tier could not finish (see Escalation) | rerun at the next tier on the same worktree |
-| `needs-human <question>` | a human answer or a resource is needed | relay; resume with `--resume` |
+| `needs-human <question>` | a human answer or a resource is needed; the whole question is also posted as a `**Question**` comment (the status cuts it at 200 characters) | relay; resume with `--resume` |
 | `failed <why>` | crash, or escalation from the top tier | hold the issue |
 
 - Pausing on a human question = the module **exits** and is resumed with the answer. No
