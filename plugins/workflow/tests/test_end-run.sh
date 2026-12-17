@@ -12,7 +12,8 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REAL_WF="$(cd "$SCRIPT_DIR/../scripts" && pwd)"
 WORK="$(mktemp -d)"
-trap 'rm -rf "${WORK:?}"' EXIT
+cleanup() { for p in ${LEADER:-} ${STRANGER:-}; do kill -- -"$p" 2>/dev/null; done; rm -rf "${WORK:?}"; }
+trap cleanup EXIT
 
 pass=0
 fail=0
@@ -29,6 +30,7 @@ for f in end-run.sh run-env.sh run-log.sh merge-fold.sh with-env.sh; do cp "$REA
 cat >"$WF/follow-up.sh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG.followup"
+echo review >>"$STUB_LOG.order"
 echo "integration: 0 high, 0 medium, 1 low — nothing filed"
 STUB
 INFRA="$WORK/infra"; mkdir -p "$INFRA"; export ORCH_INFRA="$INFRA"
@@ -86,7 +88,8 @@ rl() { (cd "$REPO" && bash "$WF/run-log.sh" "$@") >/dev/null; }
 for n in 11 12 13; do rl append r1 admitted "{\"n\":$n,\"tier\":\"x\"}"; done
 rl append r1 merged '{"n":11,"sha":"aaaaaaa1"}'; rl append r1 merged '{"n":12,"sha":"bbbbbbb2"}'
 rl append r1 escalated '{"n":12,"from":"trivial","to":"standard","reason":"review-cap"}'
-rl append r1 held '{"n":13,"why":"drained: failed"}'
+rl append r1 escalated '{"n":11,"from":"trivial","to":"standard","reason":"a|b"}'   # worker-written: a | must not split the row
+rl append r1 held '{"n":13,"why":"drained: failed | x"}'
 # #14 was held and then released (--retry), and never re-admitted: its old hold must not show
 rl append r1 held '{"n":14,"why":"stale branch"}'; rl append r1 released '{"n":14}'
 
@@ -116,8 +119,9 @@ B="$(cat "$STUB_LOG.body")"
 assert_contains "Closes the first merged slice" "$B" "Closes #11"
 assert_contains "Closes the second" "$B" "Closes #12"
 assert_not_contains "never a held one" "$B" "Closes #13"
-assert_contains "the table names outcomes" "$B" "| #13 | three | complex | held: drained: failed | - |"
+assert_contains "the table names outcomes" "$B" "| #13 | three | complex | held: drained: failed / x | - |"
 assert_contains "and escalations" "$B" "| #12 | two | trivial | merged bbbbbbb | trivial→standard (review-cap) |"
+assert_contains "a | in an escalation reason is escaped" "$B" "| #11 | one | standard | merged aaaaaaa | trivial→standard (a/b) |"
 assert_contains "an issue never admitted is not built" "$B" "| #14 | four | standard | not built | - |"
 assert_contains "the integration review" "$B" "integration review: integration: 0 high"
 assert_contains "the preview against the upstream" "$B" "preview vs origin/dev: clean"
@@ -169,21 +173,48 @@ echo "test: no origin remote — the work stays on the branch, and it says so"
 REPO3="$WORK/repo3"; git init -q -b dev "$REPO3"
 git -C "$REPO3" config user.email t@t.t; git -C "$REPO3" config user.name t
 printf 'x\n' >"$REPO3/f"; mkdir "$REPO3/.orchestrate"
-printf '#!/usr/bin/env bash\necho "$* ${DATABASE_URL:-noenv}" >>"$STUB_LOG.teardown"\n[ "$2" != 12 ]\n' >"$REPO3/.orchestrate/teardown.sh"
+printf '#!/usr/bin/env bash\necho "$* ${DATABASE_URL:-noenv}" >>"$STUB_LOG.teardown"\n( : >&9 ) 2>/dev/null && echo "fd 9 leaked" >>"$STUB_LOG.fd9"\n[ "$2" != 12 ]\n' >"$REPO3/.orchestrate/teardown.sh"
 git -C "$REPO3" add f .orchestrate; git -C "$REPO3" commit -qm init
 ORCH3="$WORK/orch3"; git -C "$REPO3" worktree add -q -b orchestrate-r3 "$ORCH3" dev
 printf 'b\n' >"$ORCH3/b"; git -C "$ORCH3" add b; git -C "$ORCH3" -c user.email=t@t.t -c user.name=t commit -qm m
 mkrunenv r3 "$ORCH3"; sed -i "s|^BASE_REPO=.*|BASE_REPO=$REPO3|; s|^BASE_SHA=.*|BASE_SHA=$(git -C "$REPO3" rev-parse dev)|" "$ORCH_RUN_ROOT/r3/run.env"
 (cd "$REPO3" && bash "$WF/run-log.sh" append r3 merged '{"n":11,"sha":"c"}' >/dev/null)
-mkdir -p "$ORCH_RUN_ROOT/r3/issue-11" "$ORCH_RUN_ROOT/r3/issue-12"; printf 'DATABASE_URL=pg-11\0' >"$ORCH_RUN_ROOT/r3/issue-11/env"
+mkdir -p "$ORCH_RUN_ROOT/r3/issue-11" "$ORCH_RUN_ROOT/r3/issue-12" "$ORCH_RUN_ROOT/r3/issue-13"; printf 'DATABASE_URL=pg-11\0' >"$ORCH_RUN_ROOT/r3/issue-11/env"
+# #12 is still in flight with a live module (as start_module starts it: own group, pid recorded);
+# #13 is in flight too, but its recorded pid now belongs to an unrelated group leader.
+for n in 12 13; do (cd "$REPO3" && bash "$WF/run-log.sh" append r3 admitted "{\"n\":$n,\"tier\":\"x\"}" >/dev/null); done
+printf '#!/usr/bin/env bash\ntrap "echo stopped >>$STUB_LOG.order; exit" TERM\nsleep 600 & wait\n' >"$WF/run-issue.sh"
+: >"$STUB_LOG.order"
+set -m; bash "$WF/run-issue.sh" standard 12 - "$ORCH_RUN_ROOT/r3/issue-12" & LEADER=$!; sleep 300 & STRANGER=$!; set +m
+printf '%s\n' "$LEADER" >"$ORCH_RUN_ROOT/r3/issue-12/pid"; printf '%s\n' "$STRANGER" >"$ORCH_RUN_ROOT/r3/issue-13/pid"
 OUT="$(bash "$WF/end-run.sh" r3 2>/dev/null)"
 assert_contains "names the gap" "$OUT" "pr: none — no origin remote"
 
 echo "test: the repo's teardown.sh runs once per issue with a run dir; a failure is reported"
 assert_equals "called with runid, issue and worktree, in order — with that issue's provisioned env" "$(cat "$STUB_LOG.teardown")" \
     "r3 11 $REPO3/.worktrees/r3/issue-11 pg-11
-r3 12 $REPO3/.worktrees/r3/issue-12 noenv"
-assert_contains "and the failure is counted" "$OUT" "teardown ran for 1 issue(s), 1 FAILED"
+r3 12 $REPO3/.worktrees/r3/issue-12 noenv
+r3 13 $REPO3/.worktrees/r3/issue-13 noenv"
+assert_contains "and the failure is counted" "$OUT" "teardown ran for 2 issue(s), 1 FAILED"
+
+echo "test: an in-flight module is group-killed before cleanup; an unrelated process is not"
+if kill -0 "$LEADER" 2>/dev/null && [ -n "$(tr -d '\0' <"/proc/$LEADER/cmdline" 2>/dev/null)" ]; then no "the live module survived end-run"; else ok "the live module was stopped"; fi
+if kill -0 "$STRANGER" 2>/dev/null; then ok "the unrelated process lives"; else no "a reused pid was killed"; fi
+assert_contains "and the stop is reported" "$OUT" "cleanup: 1 module(s) stopped; reaped"
+assert_equals "modules are stopped BEFORE the integration review (nothing may fold after it)" "$(cat "$STUB_LOG.order")" "stopped
+review"
+assert_equals "teardown runs without the run lock's fd 9" "$(cat "$STUB_LOG.fd9" 2>/dev/null)" ""
+
+echo "test: end-run takes the run lock — a busy run is an error to retry, and nothing is pushed"
+(exec 9>"$ORCH_RUN_ROOT/r1/.lock"; flock 9; sleep 3) &
+LOCKER=$!
+sleep 0.5
+: >"$STUB_LOG.gh"
+OUT="$(ORCH_LOCK_WAIT=0 bash "$WF/end-run.sh" r1 2>&1)"; RC=$?
+assert_equals "exit 1" "$RC" "1"
+assert_contains "busy, retry" "$OUT" "error: run r1 is busy"
+assert_equals "gh never called" "$(cat "$STUB_LOG.gh")" ""
+wait "$LOCKER"
 
 echo "test: bad usage fails loud"
 bash "$WF/end-run.sh" >/dev/null 2>&1; assert_equals "no runid" "$?" "1"

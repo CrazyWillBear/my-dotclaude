@@ -23,7 +23,7 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 |---|---|---|
 | `done` | built and the last review is clean | fold-merge |
 | `escalate <reason>` | the tier could not finish (see Escalation) | rerun at the next tier on the same worktree |
-| `needs-human <question>` | a human answer or a resource is needed | relay; resume with `--resume` |
+| `needs-human <question>` | a human answer or a resource is needed; the whole question is also posted as a `**Question**` comment (the status cuts it at 200 characters) | relay; resume with `--resume` |
 | `failed <why>` | crash, or escalation from the top tier | hold the issue |
 
 - Pausing on a human question = the module **exits** and is resumed with the answer. No
@@ -55,6 +55,8 @@ after **2 review passes that still carry findings** (high/medium). Also escalate
 worker report or a stall. Escalation goes trivial → standard → complex; from complex it is
 `failed`. The next tier starts on the **same worktree branch**; a `**Handoff**` comment on the
 issue carries the open findings and what was tried, and the next tier's prompt includes it.
+The reviewer reviews the `issue-N` branch, the one the fold merges; a `built` report from a
+worktree that is not on `issue-N` escalates (`failed: worktree not on issue-N`) unreviewed.
 
 ## Context each agent gets
 
@@ -138,6 +140,31 @@ in `run.env` as `PRD_SLICES`; `null` for an `--issues` run. `costUSD` is list pr
 for comparison. A read-only `run-stats.sh [--repo R] [--since D] [--prd N]` prints per-tier
 issues / escalation rate / mean review rounds / $ per issue / p90 peak context. `end-run.sh`
 does **not** print it. No database, no dashboard.
+
+## Accepted gaps
+
+The tier modules are **not a sandbox**. These gaps are known and accepted; each names what holds instead.
+
+- **Agents run on the host.** Every `claude -p` runs `--permission-mode bypassPermissions`, with
+  the network and the user's home dir. Its deny rules are **prefix patterns**: `git commit` is
+  denied, `git -C x commit`, `sh -c '…'` and `curl` are not. They are a tripwire against the
+  obvious commands, not a boundary. The reviewer's disposable clone bounds file damage only.
+- **The implementer can write its own run dir.** So a `status` is trusted only after the module's
+  pid has exited and that pid is proven to be the module (`module_pid` in `run-env.sh`: its own
+  group leader, running `run-issue.sh` on that run dir), and it is read as one capped line with
+  control characters stripped. The tier comes from the run log (`current_tier`); a `--resume`
+  derives its tier and worktree, never reading them from the run dir.
+- **A deliberately hostile worker is out of scope.** Against a worker that forges its run-dir
+  files (`pid`, `passes`, `paused`, `base-sha`, `reviewed-head`, `rounds`), the review cap,
+  fold-once and review guarantees do not hold: it is unsandboxed on the host. The defenses target
+  an honest-but-fallible worker and prompt injection (the author filter). See
+  `docs/orchestrate-proof.md` §8.
+- **The commondir residual.** A worker can rewrite its worktree's `commondir`.
+  `common-git-dir.sh --roots` refuses such a worktree before any host git trusts it, but a human
+  running git *inside* it still follows the rewrite (see `common-git-dir.sh`).
+- **Prompt injection.** Three layers, none airtight: the author filter (issue and PRD bodies and
+  thread comments only from OWNER / MEMBER / COLLABORATOR, a blocker's `**Built**` only from the
+  module's own account), DATA framing of every section but the task, and an independent reviewer.
 
 ## Removed
 

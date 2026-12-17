@@ -337,11 +337,17 @@ run trivial 12 "$WT" "$RD"
 assert_equals "needs-human status" "$(status)" "needs-human infra: postgres"
 assert_equals "no reviewer call" "$(calls)" "1"
 assert_equals "needs-human writes no telemetry" "$(stat_lines)" "0"
+assert_contains "the question is posted on the issue" "$(comments)" "**Question**
+
+infra: postgres"
 impl 2 built "done with sqlite"
 text 3 "$CLEAN"
 echo 'sleep 300 >/dev/null 2>&1 & echo $! >"$STUB_Q/bg.pid"' >"$STUB_Q/3.sh"   # the reviewer leaves a process behind
+echo complex >"$RD/tier"; echo "$WORK/forged" >"$RD/worktree"   # the worker can write its run dir
 run --resume "$RD" "use sqlite"
 assert_equals "resume exits 0" "$RC" "0"
+assert_equals "a forged tier file is ignored: the tier comes from the run log / label" "$(after --model "$(argv 2)")" "haiku"
+assert_equals "a forged worktree file is ignored" "$(cat "$STUB_Q/cwd.2")" "$WT"
 assert_equals "resumed to done" "$(status)" "done"
 A="$(argv 2)"
 assert_equals "resumes session S" "$(after --resume "$A")" "S"
@@ -352,6 +358,33 @@ assert_contains "the reviewer is tagged for reap" "$(cat "$STUB_Q/env.3")" "ORCH
 if [ ! -d /proc/self ]; then kill "$(cat "$STUB_Q/bg.pid")" 2>/dev/null   # reap.sh needs /proc
 elif kill -0 "$(cat "$STUB_Q/bg.pid")" 2>/dev/null; then no "the reviewer's leftover is reaped"; kill "$(cat "$STUB_Q/bg.pid")"
 else ok "the reviewer's leftover is reaped"; fi
+
+# ---------------------------------------------------------------------------
+echo "test 7a: a resume runs at the run log's tier — an escalation to complex — not a forged lower one"
+reset
+impl 1 needs-human "which db?" nocommit
+run trivial 12 "$WT" "$RD"
+(cd "$REPO" && bash "$SCRIPT_DIR/../scripts/run-log.sh" append r1 admitted '{"n":12,"tier":"trivial"}' >/dev/null \
+    && bash "$SCRIPT_DIR/../scripts/run-log.sh" append r1 escalated '{"n":12,"from":"trivial","to":"complex","reason":"review-cap"}' >/dev/null)
+impl 2 built "done"
+text 3 "$CLEAN"
+echo trivial >"$RD/tier"; echo trivial >"$RD/tier-label"   # forged: the worker can write its run dir
+run --resume "$RD" "postgres"
+assert_equals "resumed to done" "$(status)" "done"
+assert_equals "the implementer resumes on opus" "$(after --model "$(argv 2)")" "opus"
+assert_equals "and the reviewer is opus" "$(after --model "$(argv 3)")" "opus"
+(cd "$REPO" && bash "$SCRIPT_DIR/../scripts/run-log.sh" append r1 admitted '{"n":12,"tier":"trivial"}' >/dev/null)   # back to the label
+
+# ---------------------------------------------------------------------------
+echo "test 7b: a long question is cut in the status and posted whole on the issue"
+reset
+LONGQ="Which database? $(printf 'detail%.0s ' $(seq 1 80))END-OF-QUESTION"
+impl 1 needs-human "$LONGQ" nocommit
+run trivial 12 "$WT" "$RD"
+assert_contains "the status starts with the question" "$(status)" "needs-human Which database? detail"
+assert_contains "and points at the issue for the rest" "$(status)" "… (full question on #12)"
+assert_not_contains "the status does not carry the cut tail" "$(status)" "END-OF-QUESTION"
+assert_contains "the issue carries the whole question" "$(comments)" "$LONGQ"
 
 # ---------------------------------------------------------------------------
 echo "test 8: failed, crash and stall escalate"
@@ -375,6 +408,25 @@ impl 1 built "all done" nocommit
 run trivial 12 "$WT" "$RD"
 assert_equals "nothing committed" "$(status)" "escalate failed: reported built with nothing committed"
 assert_equals "no reviewer call" "$(calls)" "1"
+
+# ---------------------------------------------------------------------------
+echo "test 9a: built with the worktree switched off issue-12 escalates without a review"
+reset
+impl 1 built "all done"
+echo 'git checkout -q -b decoy orchestrate-r1; echo clean >c.txt; git add c.txt; git commit -qm decoy' >>"$STUB_Q/1.sh"
+run trivial 12 "$WT" "$RD"
+assert_equals "not on issue-12" "$(status)" "escalate failed: worktree not on issue-12"
+assert_equals "no reviewer call: the fold merges issue-12, so a review of another branch proves nothing" "$(calls)" "1"
+git -C "$WT" checkout -q issue-12; git -C "$WT" branch -q -D decoy
+
+echo "test 9b: the reviewer's clone is the issue-12 branch"
+reset
+impl 1 built "x"
+text 2 "$CLEAN"
+echo 'git rev-parse --abbrev-ref HEAD >"$STUB_Q/rev-branch"' >"$STUB_Q/2.sh"
+run trivial 12 "$WT" "$RD"
+assert_equals "reviewed on issue-12" "$(cat "$STUB_Q/rev-branch" 2>/dev/null)" "issue-12"
+assert_equals "and the ledger's reviewed head is issue-12's tip" "$(cat "$RD/reviewed-head")" "$(git -C "$REPO" rev-parse issue-12)"
 
 # ---------------------------------------------------------------------------
 echo "test 10: an unreadable review, twice, fails the issue"
@@ -413,7 +465,6 @@ assert_contains "prompt says continue from the Handoff" "$(argv 2)" "newest **Ha
 assert_contains "planner hears it too" "$(argv 1)" "newest **Handoff**"
 assert_equals "base-sha unchanged" "$(cat "$RD/base-sha")" "$FIRST"
 assert_equals "tier-label keeps the first tier" "$(cat "$RD/tier-label")" "trivial"
-assert_equals "tier is the current one" "$(cat "$RD/tier")" "standard"
 
 # ---------------------------------------------------------------------------
 echo "test 13: usage errors exit 1 with no status"

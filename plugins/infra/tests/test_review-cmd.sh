@@ -310,5 +310,11 @@ assert_equals "a missing context file exits 1" "$RC" "1"
 run issue sonnet "" "$SHA" 12
 assert_equals "an empty effort exits 1" "$RC" "1"
 
+echo "test: the not-a-sandbox note points at a section that exists"
+assert_contains "names the section" "$(cat "$SCRIPT")" "docs/tier-modules.md § Accepted gaps"
+assert_contains "which the doc has" "$(cat "$PLUGIN_ROOT/../../docs/tier-modules.md")" "
+## Accepted gaps
+"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -13,7 +13,9 @@
 #
 # --wait polls the in-flight issues (run-log.sh) that are not PAUSED on a human or a merger, every
 # HANDLE_WAIT_INTERVAL (10 s) for up to HANDLE_WAIT_TIMEOUT (240 s), and acts on the first module
-# that has EXITED: no live module_pid. Only then is its `status` read — the worker runs
+# that has EXITED: no live module_pid. Only then is its `status` read; a non-`done` status is
+# consumed (renamed to status.acted) before it is acted on, while `done` stays (its fold is
+# idempotent, so a crash mid-fold re-folds) — the worker runs
 # unsandboxed and can write its run dir, so a status beside a live module is never trusted. A
 # missing pid is exited too: start_module writes it under the run lock. One call at a time per run
 # (run_lock).
@@ -42,24 +44,8 @@ if [ "$MODE" = --wait ]; then run_lock; else run_lock strict; fi
 TMP="$(mktemp -d)" || die "cannot create a temp dir"
 trap 'rm -rf "$TMP"' EXIT
 
-# module_pid <N> — the recorded pid, printed only while it is still #N's module: it leads its own
-# group AND runs run-issue.sh on #N's run dir. Anything else is a module long gone whose pid the
-# kernel may have handed to an unrelated process: never signalled, never waited on.
-module_pid() {
-    local d pid; d="$(issue_dir "$1")"
-    pid="$(head -1 "$d/pid" 2>/dev/null)"
-    case "$pid" in ''|*[!0-9]*) return 1 ;; esac
-    [ "$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$pid" ] || return 1
-    # Exact argv bytes from /proc (ps renders non-ASCII as '?' under a C locale).
-    # Captured, never `| grep -q`: under pipefail grep's early exit SIGPIPEs tr on a >64 KiB argv.
-    local args; args="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null)" || return 1
-    grep -q '/run-issue\.sh$' <<<"$args" && grep -qFx -- "$d" <<<"$args" || return 1
-    echo "$pid"
-}
 # clean — worker-writable text (status, run.log) as one capped line with no control characters.
 clean() { head -1 | cut -c1-300 | tr -d '[:cntrl:]'; }
-# exited <N> — the ONE liveness test: never the status file.
-exited() { ! module_pid "$1" >/dev/null; }
 
 # salvage <N> — keep a stopped module's work before a hold strands it: commit what it
 # left uncommitted and point prev/issue-N-<runid> at the branch. Prints the branch name, or
@@ -101,7 +87,10 @@ salvage() {
 }
 # kept_note <N> — " (work kept on <branch>)" when a salvage saved something, else nothing.
 kept_note() { local b; b="$(salvage "$1")"; [ -z "$b" ] || printf ' (work kept on %s)' "$b"; }
+# hold <N> <why> — reap first: a module SIGKILLed without a status leaves its tagged claude call
+# editing the worktree, which salvage would snapshot mid-edit.
 hold() {
+    bash "$INFRA/reap.sh" "$RUNID/$1" >/dev/null 2>&1
     runlog append "$RUNID" held "$(jq -cn --argjson n "$1" --arg why "$2" '{n: $n, why: $why}')" >/dev/null
     echo "held #$1 $2$(kept_note "$1")"
 }
@@ -115,17 +104,6 @@ kill_worker() {
     group_kill "$1"; rc=$?
     bash "$INFRA/reap.sh" "$RUNID/$1" >/dev/null 2>&1
     return "$rc"
-}
-
-# group_kill <N> — group-kill the module (it leads its own group), bounded wait. No module_pid:
-# already gone (0).
-group_kill() {
-    local pid
-    pid="$(module_pid "$1")" || return 0
-    kill -- -"$pid" 2>/dev/null
-    for _ in $(seq 1 30); do exited "$1" && return 0; sleep 2; done
-    exited "$1" || kill -9 -- -"$pid" 2>/dev/null; sleep 1
-    exited "$1"
 }
 
 # merger_holds — the issue whose conflict a merger is resolving on the orchestration branch,
@@ -168,7 +146,7 @@ fold() {
     if repo_hook post-fold "$TMP/post-fold.sh" && [ $(( $(budget_left) - 20 )) -lt "$(hook_timeout "${POSTFOLD_TIMEOUT:-300}")" ]; then
         echo "deferred #$n not enough call budget left for its post-fold check; it folds on the next call"; return
     fi
-    out="$(cd "$ORCH_WT" && bash "$WF/merge-fold.sh" --allow-behind "$ORCH_BRANCH" "issue-$n" 2>&1)"
+    out="$(cd "$ORCH_WT" && bash "$WF/merge-fold.sh" --allow-behind "$ORCH_BRANCH" "issue-$n" 2>&1 9>&-)"
     case "$(printf '%s\n' "$out" | awk -v b="issue-$n" '$2 == b {print $1; exit}')" in
         merged)
             local sha chk; sha="$(printf '%s\n' "$out" | awk -v b="issue-$n" '$1 == "merged" && $2 == b {print $3}')"
@@ -242,7 +220,11 @@ case "$MODE" in
             exited "$n" || continue
             d="$(issue_dir "$n")"
             # The worker can forge it: one line, capped, no control characters (no terminal escapes).
-            if [ -s "$d/status" ]; then act "$n" "$(clean <"$d/status")"
+            # Consumed (renamed) before acting, so a crash mid-act cannot act on it twice — except
+            # `done`: its fold is idempotent (merge-fold reports an already-merged branch as merged),
+            # and a crash mid-fold must re-fold, not read as "exited without a status".
+            if [ -s "$d/status" ] && [ "$(head -c 5 "$d/status")" = "done" ]; then act "$n" "$(clean <"$d/status")"
+            elif [ -s "$d/status" ] && mv -f "$d/status" "$d/status.acted"; then act "$n" "$(clean <"$d/status.acted")"
             else act "$n" "failed module exited without a status: $(tail -1 "$d/run.log" 2>/dev/null | clean)"; fi
             next; exit 0
         done
@@ -299,7 +281,7 @@ case "$MODE" in
 --retry)
     # A hold is the run's judgment, not the issue's: once its cause is fixed (a stale branch
     # deleted, a prerequisite landed) this lifts it. A retry is a FRESH admission, so the old
-    # module's run dir (tier, status, review ledger) is kept aside, not reused; only the human's
+    # module's run dir (status, review ledger) is kept aside, not reused; only the human's
     # provisioned env pairs carry over. The worktree and branch are reused by admit.sh.
     [ $# -eq 1 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac

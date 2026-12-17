@@ -38,6 +38,17 @@ RUNS="$ORCH_RUN_ROOT"
 
 WF="$WORK/wf"; mkdir -p "$WF"
 for f in handle-report.sh run-env.sh admit.sh ready.sh run-log.sh merge-fold.sh refresh-blockers.sh; do cp "$REAL_WF/$f" "$WF/"; done
+# run-log.sh behind a probe: each append records whether the issue's pid and status files exist
+# at that moment — the order of a step's effects (write-ahead `admitted`, a status consumed first).
+mv "$WF/run-log.sh" "$WF/run-log-real.sh"
+cat >"$WF/run-log.sh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" = append ]; then
+    d="$ORCH_RUN_ROOT/$2/issue-$(jq -r '.n' <<<"$4")"
+    echo "$3 $(jq -r '.n' <<<"$4") pid=$([ -e "$d/pid" ] && echo y || echo n) status=$([ -e "$d/status" ] && echo y || echo n)" >>"$STUB_LOG.order"
+fi
+exec bash "$(dirname "$0")/run-log-real.sh" "$@"
+STUB
 # The module stub: logs its args, then lives until cleanup. No exec: like the real one, the group
 # leader keeps `run-issue.sh … <run-dir>` in its args, which is how a module is told from a reused pid.
 cat >"$WF/run-issue.sh" <<'STUB'
@@ -145,6 +156,8 @@ assert_contains "said, with from→to and the reason" "$OUT" "escalated #17 triv
 if logged "standard 17 $REPO/.worktrees/r1/issue-17 $(rdir 17)"; then ok "run-issue.sh standard 17 … started"
 else no "no standard module for #17: $(cat "$STUB_LOG.run")"; fi
 assert_equals "the old status is gone" "$(ls "$(rdir 17)" | grep -c '^status$')" "0"
+assert_contains "the status was consumed BEFORE escalated is logged (a crash between cannot re-act on it)" \
+    "$(cat "$STUB_LOG.order")" "escalated 17 pid=y status=n"
 assert_equals "the run log has from/to/reason" \
     "$(rl replay r1 | jq -c 'select(.event == "escalated" and .n == 17) | [.from, .to, .reason]')" '["trivial","standard","review-cap"]'
 case " $(state | sed -n 's/^in_flight=//p' | tr ',' ' ') " in *" 17 "*) ok "still in flight" ;; *) no "17 left the in-flight set" ;; esac
@@ -213,6 +226,7 @@ echo "test: a module that died with no status is held"
 reset; mkrun 13 ""; printf 'boom: line 9\n' >"$(rdir 13)/run.log"
 run --wait
 assert_contains "held, with the log's last line" "$OUT" "held #13 failed: module exited without a status: boom: line 9"
+assert_contains "and what its group left running is reaped by tag (a SIGKILLed module's claude lives on)" "$(cat "$STUB_LOG.reap")" "r1/13"
 
 echo "test: an unknown status is held"
 reset; mkrun 14 "bogus thing"
@@ -442,6 +456,15 @@ run; assert_equals "no mode" "$RC" "1"
 run --answer 21; assert_equals "no answer" "$RC" "1"
 run --resource 22 DATABASE_URL=x; assert_equals "pairs need --env" "$RC" "1"
 OUT="$(bash "$WF/handle-report.sh" nope --wait 2>&1)"; assert_contains "unlaunched run" "$OUT" "no launched run"
+
+echo "test: a crash after the merge but before 'merged' is logged re-folds next call (done is never consumed)"
+mkbranch 25; git -C "$ORCH_WT" merge -q --no-ff -m "crashed fold" issue-25
+rl append r1 admitted '{"n":25,"tier":"x"}' >/dev/null; reset; mkrun 25 done
+run --wait
+assert_contains "the leftover done re-folds" "$OUT" "merged #25"
+assert_not_contains "never held as exited without a status" "$OUT" "held #25"
+assert_contains "logged merged" "$(state)" "merged=11,16,19,20,21,23,24,25"
+assert_equals "done is never consumed, so a crash mid-fold re-folds instead of holding" "$(cat "$(rdir 25)/status" 2>/dev/null)" "done"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

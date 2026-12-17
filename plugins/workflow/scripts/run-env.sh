@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 #
-# run-env.sh — SOURCED by launch.sh, admit.sh, handle-report.sh and end-run.sh. Not run.
+# run-env.sh — SOURCED by launch.sh, admit.sh, handle-report.sh, end-run.sh, run-issue.sh,
+# follow-up.sh and with-env.sh. Not run.
 #
 # A run's state crosses many separate Bash calls, and a model carrying it between them is
 # the arithmetic this design keeps out of prose. So launch.sh writes it ONCE to
 # <runroot>/<runid>/run.env and every later script takes only the runid. Per-issue state
-# comes from the run dir run-issue.sh writes (tier, status, pid, env) and from run-log.sh,
+# comes from the run dir run-issue.sh writes (status, pid, env) and from run-log.sh,
 # never from the model's memory.
 #
 # Seams (env): ORCH_INFRA (infra's scripts; default the ~/.claude/kit/infra link),
@@ -57,6 +58,33 @@ current_tier() {
     t="$(runlog replay "$RUNID" 2>/dev/null | jq -rs --argjson n "$1" '[.[] | select(.n == $n)]
         | .[((map(.event) | rindex("admitted")) // 0):] | map(select(.event == "escalated") | .to) | last // empty')"
     printf '%s\n' "${t:-$(tier_of "$1")}"
+}
+
+# module_pid <N> — the recorded pid, printed only while it is still #N's module: it leads its own
+# group AND runs run-issue.sh on #N's run dir. Anything else is a module long gone whose pid the
+# kernel may have handed to an unrelated process: never signalled, never waited on.
+module_pid() {
+    local d pid; d="$(issue_dir "$1")"
+    pid="$(head -1 "$d/pid" 2>/dev/null)"
+    case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$pid" ] || return 1
+    # Exact argv bytes from /proc (ps renders non-ASCII as '?' under a C locale).
+    # Captured, never `| grep -q`: under pipefail grep's early exit SIGPIPEs tr on a >64 KiB argv.
+    local args; args="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null)" || return 1
+    grep -q '/run-issue\.sh$' <<<"$args" && grep -qFx -- "$d" <<<"$args" || return 1
+    echo "$pid"
+}
+# exited <N> — the ONE liveness test: never the status file.
+exited() { ! module_pid "$1" >/dev/null; }
+# group_kill <N> — group-kill the module (it leads its own group), bounded wait. No module_pid:
+# already gone (0). handle-report.sh (--hold, --retry) and end-run.sh (every in-flight issue).
+group_kill() {
+    local pid
+    pid="$(module_pid "$1")" || return 0
+    kill -- -"$pid" 2>/dev/null
+    for _ in $(seq 1 30); do exited "$1" && return 0; sleep 2; done
+    exited "$1" || kill -9 -- -"$pid" 2>/dev/null; sleep 1
+    exited "$1"
 }
 
 # safe_git <worktree> <git args…> — host git inside a WORKER's worktree. The worker can write that

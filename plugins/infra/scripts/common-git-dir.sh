@@ -15,7 +15,8 @@
 #
 # Usage:
 #   bash common-git-dir.sh <worktree>            # the canonical common git dir
-#   bash common-git-dir.sh --roots <worktree>    # a TOML array for writable_roots
+#   bash common-git-dir.sh --roots <worktree>    # the containment check: exit 0 = contained
+#                                                 # (prints the narrowed roots; callers drop them)
 #
 # `--roots` requires a LINKED worktree and REFUSES anything else, including the main
 # working tree of a repo that has them — see the branch below for why. It answers for the

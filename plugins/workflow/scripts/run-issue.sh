@@ -10,7 +10,7 @@
 # Status (temp file + rename, once): done | escalate <reason> | needs-human <question> | failed <why>.
 # Exit 0 = a status was written. Exit 1 = bad usage, stderr only.
 #
-# Run dir: tier issue worktree (each start), tier-label started base-sha (once), passes
+# Run dir: tier-label started base-sha (once), passes
 # (review passes with findings, this tier), session, plan.md, escalations (JSONL),
 # {planner,implementer,reviewer}.jsonl (stream-json per role), prompt.md (the latest call's prompt,
 # fed on stdin: one argv string is capped at 128 KiB on Linux), rounds reviewed-head review.txt
@@ -26,19 +26,20 @@ USAGE="usage: run-issue.sh <trivial|standard|complex> <issue> <worktree> <run-di
 ANSWER=""
 if [ "${1:-}" = --resume ]; then
     [ "$#" -eq 3 ] && [ -n "$3" ] || die "$USAGE"
-    RD="$2"; ANSWER="$3"
+    RD="$2"; ANSWER="$3"; ISSUE="${RD##*/issue-}"
     [ -s "$RD/session" ] || die "nothing to resume: no session in $RD"
-    TIER="$(cat "$RD/tier")"; ISSUE="$(cat "$RD/issue")"; WT="$(cat "$RD/worktree")"
 else
     [ "$#" -eq 4 ] || die "$USAGE"
     TIER="$1"; ISSUE="$2"; WT="$3"; RD="$4"
 fi
-case "$TIER" in trivial|standard|complex) ;; *) die "unknown tier '$TIER'" ;; esac
 case "$ISSUE" in ''|*[!0-9]*) die "issue must be a number, got '$ISSUE'" ;; esac
-[ -d "$WT" ] || die "no worktree at $WT"
 RUNID="$(basename "$(dirname "$RD")")"
 load_run "$RUNID"
 [ "$RD" = "$(issue_dir "$ISSUE")" ] || die "run dir must be $(issue_dir "$ISSUE"), got $RD"
+# A resume derives its tier (run log, else label) and worktree: the worker can write its run dir.
+[ -z "$ANSWER" ] || { TIER="$(current_tier "$ISSUE")"; WT="$(worktree_of "$ISSUE")"; }
+case "$TIER" in trivial|standard|complex) ;; *) die "unknown tier '$TIER'" ;; esac
+[ -d "$WT" ] || die "no worktree at $WT"
 mkdir -p "$RD" || die "cannot create $RD"
 
 # telemetry <status word> — one JSON line for the issue's final outcome. Best effort: finish
@@ -307,7 +308,7 @@ impl_turn() {
 
 open_items() { awk '/^- \[/ { keep = /^- \[P[0-2]\]/ } keep' "$RD/review.txt" 2>/dev/null; }
 
-# review_pass — the independent review, from a disposable clone; sets H M
+# review_pass — the independent review, from a disposable clone of the issue-N branch; sets H M
 review_pass() {
     local scoped=() prior=() cmd=() a counts="" round
     [ "$(cat "$RD/passes")" -eq 0 ] || { scoped=(--scoped "$RD"); prior=(--prior "$RD"); }
@@ -319,7 +320,7 @@ review_pass() {
     for _ in 1 2; do
         rm -rf "$RD/review.txt" "$RD/review-checkout" "$RD/review-scratch"
         mkdir -p "$RD/review-scratch" || continue
-        git clone --quiet --shared -- "$WT" "$RD/review-checkout" >/dev/null 2>>"$RD/stderr.log" || continue
+        git clone --quiet --shared --branch "issue-$ISSUE" -- "$WT" "$RD/review-checkout" >/dev/null 2>>"$RD/stderr.log" || continue
         # Never the provisioned env pairs (run_claude tags and reaps every call).
         run_claude "$RD/reviewer.jsonl" "$RD/review-checkout" "$RD/prompt.md" \
             env "TMPDIR=$RD/review-scratch" "${cmd[@]}"
@@ -350,6 +351,15 @@ escalate() {
     finish "escalate $1"
 }
 
+# ask — the whole question as a **Question** comment on the issue, then the status: the status line
+# is capped (handle-report.sh relays at most 300 characters), so a long one is cut and points there.
+ask() {
+    local q="${NOTE//$'\n'/ }"
+    printf '**Question**\n\n%s\n' "$NOTE" >"$RD/comment.md"; post "$RD/comment.md"
+    [ "${#q}" -le 200 ] || q="${q:0:200}… (full question on #$ISSUE)"
+    finish "needs-human $q"
+}
+
 touch "$RD/rounds"
 gh_ issue view "$ISSUE" --json title,body,comments >"$RD/issue.json" 2>>"$RD/stderr.log" \
     || finish "failed cannot fetch issue #$ISSUE"
@@ -360,7 +370,7 @@ if [ -n "$ANSWER" ]; then
 Continue from where you stopped. $REPORT" --resume
 else
     rm -f "$RD/session"
-    echo "$TIER" >"$RD/tier"; echo "$ISSUE" >"$RD/issue"; echo "$WT" >"$RD/worktree"; echo 0 >"$RD/passes"
+    echo 0 >"$RD/passes"
     [ -s "$RD/tier-label" ] || echo "$TIER" >"$RD/tier-label"
     [ -s "$RD/started" ] || date +%s >"$RD/started"
     [ -s "$RD/base-sha" ] || safe_git "$WT" merge-base "$ORCH_BRANCH" HEAD >"$RD/base-sha" \
@@ -376,13 +386,17 @@ fi
 while :; do
     case "$KIND" in
         stall)       escalate stall ;;
-        needs-human) finish "needs-human $NOTE" ;;
+        needs-human) ask ;;
         built)       ;;
         *)           escalate "failed: $NOTE" ;;
     esac
     # Before any host git: a refusal here would otherwise read as "nothing committed" (safe_git prints nothing).
     bash "$INFRA/common-git-dir.sh" --roots "$WT" >/dev/null 2>>"$RD/stderr.log" \
         || finish "failed containment check refused the worktree"
+    # The fold merges the issue-N branch, so that is what gets reviewed: a worktree switched to
+    # another branch would get a review of the wrong commits.
+    [ "$(safe_git "$WT" symbolic-ref --short HEAD 2>/dev/null)" = "issue-$ISSUE" ] \
+        || escalate "failed: worktree not on issue-$ISSUE"
     [ "$(safe_git "$WT" rev-list --count "$(base)..HEAD")" -gt 0 ] 2>/dev/null \
         || escalate "failed: reported built with nothing committed"
     review_pass
