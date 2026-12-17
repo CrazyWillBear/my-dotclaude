@@ -275,7 +275,8 @@ escalate() {
 }
 
 touch "$RD/rounds"
-gh_ issue view "$ISSUE" --json title,body,comments >"$RD/issue.json" 2>>"$RD/stderr.log"
+gh_ issue view "$ISSUE" --json title,body,comments >"$RD/issue.json" 2>>"$RD/stderr.log" \
+    || finish "failed cannot fetch issue #$ISSUE"
 if [ -n "$ANSWER" ]; then
     impl_turn "A human answered your question: $ANSWER
 Continue from where you stopped. $REPORT" --resume

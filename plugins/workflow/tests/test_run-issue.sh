@@ -402,5 +402,14 @@ assert_equals "resume without a session" "$RC" "1"
 assert_equals "no status written" "$(status)" ""
 assert_equals "no claude call" "$(calls)" "0"
 
+# ---------------------------------------------------------------------------
+echo "test 14: an issue that cannot be fetched fails before any call"
+reset
+mv "$STUB_GH/json-12.json" "$WORK/json-12.saved"
+run trivial 12 "$WT" "$RD"
+mv "$WORK/json-12.saved" "$STUB_GH/json-12.json"
+assert_equals "failed fetch" "$(status)" "failed cannot fetch issue #12"
+assert_equals "no claude call" "$(calls)" "0"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
