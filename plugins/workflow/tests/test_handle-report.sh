@@ -556,6 +556,15 @@ assert_equals "the escalation is logged" "$(rl replay r1 | jq -rR 'fromjson? | s
 assert_equals "and its status is not put back to escalate again (standard → complex)" "$(cat "$(rdir 27)/status" 2>/dev/null)" ""
 rmdir "$(rdir 27)/pid"; live_module 27
 
+echo "test: a pause that cannot be written fails loud, its status kept for the next call"
+rl append r1 admitted '{"n":28,"tier":"x"}' >/dev/null
+reset; mkrun 28 "needs-human which db?"; mkdir "$(rdir 28)/paused.tmp"   # the write fails
+run --wait
+assert_equals "exit 1" "$RC" "1"
+assert_contains "says so" "$ERR" "error: cannot pause #28"
+assert_equals "the question is back for the next call" "$(cat "$(rdir 28)/status" 2>/dev/null)" "needs-human which db?"
+rmdir "$(rdir 28)/paused.tmp"; live_module 28
+
 echo "test: --merge-base merges the launch branch's upstream into the run branch, never beside a merger"
 git init -q --bare "$WORK/up.git"
 git -C "$REPO" remote add origin "$WORK/up.git"; git -C "$REPO" push -q -u origin dev

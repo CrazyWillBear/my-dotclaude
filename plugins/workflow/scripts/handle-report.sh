@@ -98,17 +98,20 @@ hold() {
         || runlog_fail "$1" write
     echo "held #$1 $2$(kept_note "$1")"
 }
-# runlog_fail <N> <read|write> — a step that cannot use the run log stops BEFORE its effect, with
-# the status --wait consumed for it (CONSUMED) put back so the next call acts on it again.
-runlog_fail() {
+# restore_die <why> — stop BEFORE a step's effect, with the status --wait consumed for it (CONSUMED)
+# put back so the next call acts on it again.
+restore_die() {
     [ -z "${CONSUMED:-}" ] || mv -f "$CONSUMED" "${CONSUMED%.acted}"
-    die "cannot $2 the run log — #$1 is left as it was; fix it, then call again"
+    die "$*"
 }
+# runlog_fail <N> <read|write> — a step that cannot use the run log.
+runlog_fail() { restore_die "cannot $2 the run log — #$1 is left as it was; fix it, then call again"; }
 # pause <N> <state> <line> — park #N and print <line>, kept beside the state for paused_lines.
 # Temp file + rename: a crash mid-write never leaves an empty `paused` (which reads as not paused).
 pause() {
     local f; f="$(issue_dir "$1")/paused"
-    printf '%s\n%s\n' "$2" "$3" >"$f.tmp" && mv -f "$f.tmp" "$f"
+    { printf '%s\n%s\n' "$2" "$3" >"$f.tmp" && mv -f "$f.tmp" "$f"; } 2>/dev/null \
+        || restore_die "cannot pause #$1 (cannot write $f) — fix it, then call again"
     printf '%s\n' "$3"
 }
 unpause() { rm -f "$(issue_dir "$1")/paused"; }
