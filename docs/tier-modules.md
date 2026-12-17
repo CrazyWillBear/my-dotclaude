@@ -148,4 +148,61 @@ does **not** print it. No database, no dashboard.
 
 ## Rubric
 
-_Filled in from the scenario corpus + this repo's tier history._
+Built from a 62-issue scenario corpus and this repo's 34 tiered builds. The organizing idea:
+**escalation only catches loud misses** (failing tests, compile errors, a bug visible in the
+diff). So tier by *how a miss would show up*, not by size or difficulty: hard-but-loud work
+starts low and escalates; easy-looking-but-silent work starts high or gets an oracle.
+
+**0. Routable?** (otherwise do not file it as `ready-for-agent`)
+- Pass/fail can be stated from the issue + PRD. If not → `needs-spec`, ask.
+- The deliverable is a diff. An investigation with no diff ("why do we 502 on Tuesdays") is a
+  spike → ask.
+- It fits one context (≲ 50 edited files). If not → split first (see Split or keep whole).
+- Needing a device, GPU, prod scale or credentials to verify is not a tier → add `hitl`.
+
+**1. complex** if any holds:
+1. **Wide and needs one design**: a new convention/invariant must hold across ≳ 3 modules and
+   the slices cannot be verified alone (migrations, big refactors, cross-cutting features).
+2. **Security-sensitive**: auth, secrets/credentials, sandboxing, adversarial input.
+3. **Concurrency or ordering** correctness (races, retries/idempotency, protocol state).
+4. **Unknown root cause**: perf regressions, flaky-only-on-CI, wrong metrics — experiments
+   come before the plan.
+5. A **public contract is designed here** (API, error model, wire format, schema), not applied
+   from a pinned spec; or an irreversible / multi-phase data rollout.
+
+Exemption: if the PRD/issue already **pins the decision** and the repo has a reference
+implementation (e.g. "Google login, mirroring the GitHub strategy, link only on verified
+email"), it is standard.
+
+**2. trivial** if all hold:
+- The change set is spelled out (by the issue, a named sibling, or a mechanical tool — linter,
+  compiler, codemod).
+- No decisions; no contract, schema, auth or consumer of the changed thing.
+- It does not change runtime behavior of a schedule, session, security or platform setting
+  (a one-line cron move or a cookie flag is *not* trivial).
+- A loud check exists (a test, the compiler, the linter).
+
+**3. Otherwise standard.** When unsure between two tiers → standard.
+
+**Traps** (look decisive, are not): line or file count (an 85-file mechanical rename is
+trivial; a one-line `ON DELETE CASCADE` is complex); keywords alone ("auth", "migration",
+"perf" — a pinned design or a loud oracle keeps it standard); caller count when a compiler
+checks the callers; "new feature" ≠ new design.
+
+**`/to-issues` can lower a tier by how it writes the issue** — cheaper than any opus run:
+pin the decision in the PRD; write the check into the acceptance criteria (an equivalence
+test, a spy shim, "plan shows 0 destroys"); make a miss loud (rename instead of silently
+changing semantics; default-off flags); list the call sites.
+
+**Migrations**, three shapes:
+- **One or two complex issues** when the convention does not exist yet, slices cannot be
+  verified alone, each site needs judgment, and it fits one context.
+- **Pioneer then fan-out**: one complex issue converts a few representative cases and leaves a
+  reference diff + a short pattern doc (ideally a lint rule); standard/trivial slices, each
+  `Blocked by` the pioneer, do the rest. For work bigger than one context.
+- **Standard slices, no pioneer** when an external check already forces consistency
+  (deprecation warnings as errors, a framework codemod, the compiler).
+
+Not adopted (noted for later, from the corpus): an opus reviewer for standard issues touching
+risky paths; a "references to changed symbols the diff did not touch" report for reviewers; an
+opus re-review before escalating. Revisit with telemetry.
