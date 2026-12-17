@@ -276,6 +276,7 @@ case "$MODE" in
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     git -C "$ORCH_WT" merge-base --is-ancestor "issue-$N" HEAD 2>/dev/null \
         || die "issue-$N is not merged into $ORCH_BRANCH yet"
+    ! fold_reverted "$N" || die "issue-$N's fold into $ORCH_BRANCH was reverted — it has not landed; run --hold $N"
     runlog append "$RUNID" merged "$(jq -cn --argjson n "$N" --arg s "$(git -C "$ORCH_WT" rev-parse HEAD)" '{n: $n, sha: $s}')" >/dev/null \
         || die "cannot write the run log — #$N not recorded merged; run --merged $N again"
     unpause "$N"

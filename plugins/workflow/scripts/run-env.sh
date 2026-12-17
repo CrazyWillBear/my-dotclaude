@@ -139,6 +139,18 @@ group_kill() {
     exited "$1"
 }
 
+# fold_reverted <N> — issue-N's newest fold merge on the run branch (first parent, since launch) was
+# reverted by a later commit, and that revert not reverted in turn: issue-N is an ancestor of the
+# branch but its work is not on it, so it has NOT landed. Read from the messages git revert writes.
+fold_reverted() {
+    local m r
+    m="$(git -C "$BASE_REPO" log --first-parent -1 --format=%H --grep="^Merge branch 'issue-$1'" "$BASE_SHA..$ORCH_BRANCH" 2>/dev/null)"
+    [ -n "$m" ] || return 1
+    r="$(git -C "$BASE_REPO" log -1 --format=%H --grep="This reverts commit $m" "$m..$ORCH_BRANCH" 2>/dev/null)"
+    [ -n "$r" ] || return 1
+    [ -z "$(git -C "$BASE_REPO" log -1 --format=%H --grep="This reverts commit $r" "$r..$ORCH_BRANCH" 2>/dev/null)" ]
+}
+
 # safe_git <worktree> <git args…> — host git inside a WORKER's worktree. The worker can write that
 # worktree's git admin dir (commondir, config), so first re-run the containment check
 # (common-git-dir.sh --roots), and switch off the config-driven code paths (fsmonitor,

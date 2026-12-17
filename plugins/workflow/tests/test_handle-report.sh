@@ -598,6 +598,19 @@ assert_equals "the escalation is logged" "$(rl replay r1 | jq -rR 'fromjson? | s
 assert_equals "and its status is not put back to escalate again (standard → complex)" "$(cat "$(rdir 27)/status" 2>/dev/null)" ""
 rmdir "$(rdir 27)/pid"; live_module 27
 
+echo "test: --merged refuses an issue whose fold merge was reverted (an ancestor is not landed)"
+mkbranch 33; rl append r1 admitted '{"n":33,"tier":"x"}' >/dev/null
+git -C "$ORCH_WT" merge -q --no-ff --no-edit issue-33
+git -C "$ORCH_WT" revert -m 1 --no-edit HEAD >/dev/null
+mkdir -p "$(rdir 33)"; printf 'conflict\nconflict #33 x\n' >"$(rdir 33)/paused"
+run --merged 33
+assert_equals "refused" "$RC" "1"
+assert_contains "pointing at --hold" "$ERR" "--hold 33"
+assert_not_contains "and not logged merged" "$(state | grep '^merged=')" "33"
+git -C "$ORCH_WT" revert --no-edit HEAD >/dev/null   # the revert itself reverted: the merge is back
+run --merged 33
+assert_contains "a re-reverted fold lands" "$OUT" "merged #33"
+
 echo "test: a pause that cannot be written fails loud, its status kept for the next call"
 rl append r1 admitted '{"n":28,"tier":"x"}' >/dev/null
 reset; mkrun 28 "needs-human which db?"; mkdir "$(rdir 28)/paused.tmp"   # the write fails

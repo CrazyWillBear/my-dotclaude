@@ -152,11 +152,13 @@ fi
 # on the same issue is otherwise held as "a stale issue-N branch exists". Unmerged work
 # (a held slice, a prev/ snapshot) and a dirty worktree stay.
 TIDIED=0; KEPT=0
-merged_in_run() { git -C "$BASE_REPO" merge-base --is-ancestor "$1" "$ORCH_BRANCH" 2>/dev/null; }
+# merged_in_run <rev> <N> — on the run branch, and issue-N's fold not reverted (an ancestor whose
+# merge was undone still holds the only copy of that work).
+merged_in_run() { git -C "$BASE_REPO" merge-base --is-ancestor "$1" "$ORCH_BRANCH" 2>/dev/null && ! fold_reverted "$2"; }
 for wt in "$BASE_REPO/.worktrees/$RUNID"/issue-*; do
     [ -d "$wt" ] || continue
     # safe_git: the worker wrote this worktree's git dir; `worktree remove` runs a git status in it.
-    if merged_in_run "$(safe_git "$wt" rev-parse HEAD 2>/dev/null)" \
+    if merged_in_run "$(safe_git "$wt" rev-parse HEAD 2>/dev/null)" "${wt##*/issue-}" \
             && git -C "$BASE_REPO" -c core.fsmonitor=false -c core.hooksPath=/dev/null worktree remove "$wt" >/dev/null 2>&1; then TIDIED=$((TIDIED + 1)); else KEPT=$((KEPT + 1)); fi
 done
 rmdir "$BASE_REPO/.worktrees/$RUNID" 2>/dev/null
@@ -164,7 +166,7 @@ for n in $(jq -r '.issues[].n' "$GRAPH"); do   # this run's issues only: a concu
     for br in "issue-$n" "prev/issue-$n-$RUNID"; do
         git -C "$BASE_REPO" show-ref --verify --quiet "refs/heads/$br" || continue
         [ ! -d "$(worktree_of "$n")" ] || [ "$br" != "issue-$n" ] || continue   # worktree kept → branch stays
-        if merged_in_run "$br" && git -C "$BASE_REPO" branch -D "$br" >/dev/null 2>&1; then TIDIED=$((TIDIED + 1)); else KEPT=$((KEPT + 1)); fi
+        if merged_in_run "$br" "$n" && git -C "$BASE_REPO" branch -D "$br" >/dev/null 2>&1; then TIDIED=$((TIDIED + 1)); else KEPT=$((KEPT + 1)); fi
     done
 done
 find "$RUN_DIR" -mindepth 2 -maxdepth 2 -path '*/issue-*/env' -type f -delete 2>/dev/null

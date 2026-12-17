@@ -69,6 +69,11 @@ git -C "$REPO" worktree add -q "$REPO/.worktrees/r1/issue-11" issue-11
 git -C "$REPO" worktree add -q -b issue-13 "$REPO/.worktrees/r1/issue-13" dev
 git -C "$REPO/.worktrees/r1/issue-13" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m unmerged
 git -C "$REPO" branch prev/issue-13-r1 issue-13
+# #16 was folded into the run branch and then reverted (a merger's conflict-stop): an ancestor, not landed.
+git -C "$REPO" worktree add -q -b issue-16 "$REPO/.worktrees/r1/issue-16" orchestrate-r1
+printf "16\n" >"$REPO/.worktrees/r1/issue-16/f16"; git -C "$REPO/.worktrees/r1/issue-16" add f16
+git -C "$REPO/.worktrees/r1/issue-16" -c user.email=t@t.t -c user.name=t commit -q -m sixteen
+git -C "$ORCH_WT" merge -q --no-ff --no-edit issue-16; git -C "$ORCH_WT" revert -m 1 --no-edit HEAD >/dev/null
 git -C "$REPO" branch issue-14 orchestrate-r1
 git -C "$REPO" worktree add -q "$REPO/.worktrees/r1/issue-14" issue-14
 mkdir -p "$WORK/planted"; printf '%s\n' "$WORK/planted" >"$REPO/.git/worktrees/issue-14/commondir"   # a worker rewrote commondir
@@ -170,7 +175,8 @@ for br in issue-13 prev/issue-13-r1; do
 done
 if [ -d "$REPO/.worktrees/r1/issue-13" ]; then ok "unmerged worktree kept"; else no "unmerged worktree removed"; fi
 if [ -d "$REPO/.worktrees/r1/issue-14" ]; then ok "a worktree failing the containment check is left alone"; else no "a tampered worktree was removed"; fi
-assert_contains "and the counts are reported" "$OUT" "worktrees/branches: 3 removed, 3 kept"
+if [ -d "$REPO/.worktrees/r1/issue-16" ]; then ok "a reverted fold's worktree is kept"; else no "a reverted fold's worktree was removed"; fi
+assert_contains "and the counts are reported" "$OUT" "worktrees/branches: 3 removed, 4 kept"
 
 assert_not_contains "on the default branch, no close warning" "$OUT" "will NOT close"
 assert_not_contains "a clean cleanup does not claim a failure" "$OUT" "FAILED"
