@@ -13,9 +13,10 @@
 #
 # --wait polls the in-flight issues (run-log.sh) that are not PAUSED on a human or a merger, every
 # HANDLE_WAIT_INTERVAL (10 s) for up to HANDLE_WAIT_TIMEOUT (240 s), and acts on the first module
-# that has EXITED: its run-issue.sh pid is dead. Only then is its `status` read — the worker runs
-# unsandboxed and can write its run dir, so a status beside a live pid is never trusted. A missing
-# pid is the launch window: still running. One call at a time per run (run_lock).
+# that has EXITED: no live module_pid. Only then is its `status` read — the worker runs
+# unsandboxed and can write its run dir, so a status beside a live module is never trusted. A
+# missing pid is exited too: start_module writes it under the run lock. One call at a time per run
+# (run_lock).
 #
 #   status              action
 #   done                fold it in (merge-fold.sh) → merged / conflict / queued
@@ -41,12 +42,18 @@ if [ "$MODE" = --wait ]; then run_lock; else run_lock strict; fi
 TMP="$(mktemp -d)" || die "cannot create a temp dir"
 trap 'rm -rf "$TMP"' EXIT
 
-# exited <N> — the module's recorded pid is gone. The ONE liveness test: never the status file.
-exited() {
-    local pid; pid="$(head -1 "$(issue_dir "$1")/pid" 2>/dev/null)"
+# module_pid <N> — the recorded pid, printed only while it is still #N's module: it leads its own
+# group AND runs run-issue.sh on #N's run dir. Anything else is a module long gone whose pid the
+# kernel may have handed to an unrelated process: never signalled, never waited on.
+module_pid() {
+    local d pid; d="$(issue_dir "$1")"
+    pid="$(head -1 "$d/pid" 2>/dev/null)"
     case "$pid" in ''|*[!0-9]*) return 1 ;; esac
-    ! kill -0 "$pid" 2>/dev/null
+    [ "$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$pid" ] || return 1
+    case "$(ps -ww -o args= -p "$pid" 2>/dev/null) " in *run-issue.sh*" $d "*) echo "$pid" ;; *) return 1 ;; esac
 }
+# exited <N> — the ONE liveness test: never the status file.
+exited() { ! module_pid "$1" >/dev/null; }
 
 # salvage <N> — keep a stopped module's work before a hold strands it: commit what it
 # left uncommitted and point prev/issue-N-<runid> at the branch. Prints the branch name, or
@@ -104,18 +111,15 @@ kill_worker() {
     return "$rc"
 }
 
-# group_kill <N> — group-kill the module (it leads its own group), bounded wait. A pid that is
-# not a live group leader is not the module (recycled): refused, never killed.
+# group_kill <N> — group-kill the module (it leads its own group), bounded wait. No module_pid:
+# already gone (0).
 group_kill() {
     local pid
-    pid="$(head -1 "$(issue_dir "$1")/pid" 2>/dev/null)"
-    case "$pid" in ''|*[!0-9]*) return 0 ;; esac
-    kill -0 "$pid" 2>/dev/null || return 0
-    [ "$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$pid" ] || return 1
+    pid="$(module_pid "$1")" || return 0
     kill -- -"$pid" 2>/dev/null
-    for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || return 0; sleep 2; done
-    kill -9 -- -"$pid" 2>/dev/null; sleep 1
-    ! kill -0 "$pid" 2>/dev/null
+    for _ in $(seq 1 30); do exited "$1" && return 0; sleep 2; done
+    exited "$1" || kill -9 -- -"$pid" 2>/dev/null; sleep 1
+    exited "$1"
 }
 
 # merger_holds — the issue whose conflict a merger is resolving on the orchestration branch,

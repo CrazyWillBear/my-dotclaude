@@ -38,12 +38,13 @@ RUNS="$ORCH_RUN_ROOT"
 
 WF="$WORK/wf"; mkdir -p "$WF"
 for f in handle-report.sh run-env.sh admit.sh ready.sh run-log.sh merge-fold.sh refresh-blockers.sh; do cp "$REAL_WF/$f" "$WF/"; done
-# The module stub: logs its args, then lives (exec keeps the group leader's pid) until cleanup.
+# The module stub: logs its args, then lives until cleanup. No exec: like the real one, the group
+# leader keeps `run-issue.sh … <run-dir>` in its args, which is how a module is told from a reused pid.
 cat >"$WF/run-issue.sh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG.run"
 echo "$$" >>"$STUB_LOG.pids"
-exec sleep 600
+sleep 600
 STUB
 
 INFRA="$WORK/infra"; mkdir -p "$INFRA"; export ORCH_INFRA="$INFRA"
@@ -96,10 +97,19 @@ PRD=
 SKIP_UNKNOWN=
 EOF2
 rl() { (cd "$REPO" && bash "$WF/run-log.sh" "$@"); }
-# Everything but 30 is "admitted" up front; MAX=1 keeps admit.sh from admitting more.
-for n in 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do rl append r1 admitted "{\"n\":$n,\"tier\":\"x\"}" >/dev/null; done
 dead() { sleep 0 & local p=$!; wait "$p" 2>/dev/null; printf '%s' "$p"; }
 rdir() { printf '%s/r1/issue-%s' "$RUNS" "$1"; }
+# live_module <N> — #N's module running, as start_module starts it (own group, pid recorded): LEADER.
+live_module() {
+    mkdir -p "$(rdir "$1")"
+    set -m; bash "$WF/run-issue.sh" live "$1" - "$(rdir "$1")" & LEADER=$!; set +m
+    printf '%s\n' "$LEADER" >"$(rdir "$1")/pid"
+}
+# Everything but 30 is "admitted" up front, each with a live module; MAX=1 keeps admit.sh from
+# admitting more.
+for n in 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
+    rl append r1 admitted "{\"n\":$n,\"tier\":\"x\"}" >/dev/null; live_module "$n"
+done
 mkrun() {   # mkrun <N> <status line, or "" for none> [tier file] — a module that exited
     local d; d="$(rdir "$1")"; mkdir -p "$d"
     if [ -n "$2" ]; then printf '%s\n' "$2" >"$d/status"; else rm -f "$d/status"; fi
@@ -109,8 +119,8 @@ mkrun() {   # mkrun <N> <status line, or "" for none> [tier file] — a module t
 reset() { for f in run reap; do : >"$STUB_LOG.$f"; done; }
 # logged <text> — the module stub was started with <text> in its args (it starts detached: poll)
 logged() { for _ in $(seq 1 50); do grep -qF -- "$1" "$STUB_LOG.run" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
-# live_leader — a sleeping process that leads its own group, like start_module's module.
-live_leader() { set -m; sleep 300 & LEADER=$!; set +m; }
+# stranger — an unrelated process that leads its own group, as a reused pid may: STRANGER.
+stranger() { set -m; sleep 300 & STRANGER=$!; set +m; }
 run() { OUT="$(cd "$ORCH_WT" && bash "$WF/handle-report.sh" r1 "$@" 2>"$WORK/err")"; RC=$?; ERR="$(cat "$WORK/err")"; }
 state() { rl state r1; }
 # readmit <N> — a held issue back in flight (released, then admitted), its old salvage branch gone
@@ -144,7 +154,7 @@ rl append r1 escalated '{"n":15,"from":"standard","to":"complex","reason":"revie
 reset; mkrun 15 "escalate stall" trivial   # a forged tier file: ignored
 run --wait
 assert_contains "held, not escalated" "$OUT" "held #15 failed: escalate past complex"
-assert_equals "nothing started" "$(sleep 0.3; cat "$STUB_LOG.run")" ""
+assert_equals "nothing started" "$(sleep 0.3; grep -v '^live ' "$STUB_LOG.run")" ""
 
 echo "test: needs-human pauses for the human; --wait then skips it; --answer resumes it"
 reset; mkrun 21 "needs-human is the budget per request?"
@@ -200,13 +210,25 @@ reset; mkrun 14 "bogus thing"
 run --wait
 assert_contains "held" "$OUT" "held #14 unknown status: bogus thing"
 
-echo "test: a missing pid (the launch window) and a live module both count as running"
-reset; rm -rf "$(rdir 18)"; live_leader; mkdir -p "$(rdir 16)"; printf '%s\n' "$LEADER" >"$(rdir 16)/pid"
+echo "test: a live module counts as running"
+reset; live_module 16
 run --wait
 assert_contains "waiting" "$OUT" "waiting:"
 assert_not_contains "nothing held" "$OUT" "held #"
-assert_contains "18 (no pid) is in the wait set" "$OUT" "18"
+assert_contains "16 is in the wait set" "$OUT" "16"
 if kill -0 "$LEADER" 2>/dev/null; then ok "a live module is never killed by a wait"; else no "the live module died"; fi
+
+echo "test: a missing pid counts as exited (start_module writes it before the lock is released)"
+reset; rm -f "$(rdir 18)/pid"
+run --wait
+assert_contains "held" "$OUT" "held #18 failed: module exited without a status"
+
+echo "test: a pid reused by an unrelated process counts as exited, and the process lives"
+readmit 18
+reset; stranger; printf '%s\n' "$STRANGER" >"$(rdir 18)/pid"; printf 'failed x\n' >"$(rdir 18)/status"
+run --wait
+assert_contains "its status is acted on" "$OUT" "held #18 failed: x"
+if kill -0 "$STRANGER" 2>/dev/null; then ok "the stranger lives"; kill -- -"$STRANGER" 2>/dev/null; else no "a reused pid was killed"; fi
 
 echo "test: a status next to a LIVE module is not acted on — the worker can write its run dir"
 printf 'done\n' >"$(rdir 16)/status"
@@ -224,18 +246,24 @@ assert_contains "and reaped by tag" "$(cat "$STUB_LOG.reap")" "r1/16"
 
 echo "test: a status file does not shield a live module from --hold (the worker can forge it)"
 readmit 16
-reset; mkrun 16 "needs-human which db?"; live_leader; printf '%s\n' "$LEADER" >"$(rdir 16)/pid"
+reset; mkrun 16 "needs-human which db?"; live_module 16
 printf 'needs-human\n' >"$(rdir 16)/paused"
 run --hold 16
 if kill -0 "$LEADER" 2>/dev/null; then no "the module survived"; kill -- -"$LEADER" 2>/dev/null; else ok "the module was group-killed"; fi
 assert_contains "held" "$OUT" "held #16 held by the operator"
 
-echo "test: a pid that is not a group leader (recycled) is never killed"
-readmit 16
-reset; mkrun 16 "needs-human which db?"; sleep 300 & PLAIN=$!; printf '%s\n' "$PLAIN" >"$(rdir 16)/pid"
-run --hold 16
-if kill -0 "$PLAIN" 2>/dev/null; then ok "the unrelated process lives"; kill "$PLAIN" 2>/dev/null; else no "a recycled pid was killed"; fi
-assert_equals "and the hold is refused rather than faked" "$RC" "1"
+echo "test: a module that exited long ago, its pid reused, is held and the reuser never killed"
+for kind in leader plain; do
+    readmit 16
+    reset; mkrun 16 "needs-human which db?"; printf 'needs-human\n' >"$(rdir 16)/paused"
+    if [ "$kind" = leader ]; then stranger; else sleep 300 & STRANGER=$!; fi
+    printf '%s\n' "$STRANGER" >"$(rdir 16)/pid"
+    run --hold 16
+    assert_equals "$kind: the hold succeeds (the module is already gone)" "$RC" "0"
+    assert_contains "$kind: held" "$OUT" "held #16 held by the operator"
+    if kill -0 "$STRANGER" 2>/dev/null; then ok "$kind: the unrelated process lives"; else no "$kind: a reused pid was killed"; fi
+    kill -- -"$STRANGER" 2>/dev/null; kill "$STRANGER" 2>/dev/null
+done
 
 echo "test: a clean fold whose post-fold check fails goes to the merger, merged but not recorded"
 readmit 16
@@ -319,11 +347,12 @@ assert_contains "and the pause is still shown" "$OUT" "paused: #41 (needs-human)
 
 echo "test: the human's input is never dropped on a busy run"
 (exec 9>"$RUNS/r1/.lock"; flock 9; sleep 3) &
+LOCKER=$!
 sleep 0.5
 OUT="$(cd "$ORCH_WT" && ORCH_LOCK_WAIT=0 bash "$WF/handle-report.sh" r1 --answer 21 "x" 2>&1)"; RC=$?
 assert_equals "exit 1" "$RC" "1"
 assert_contains "an error to retry, not waiting:" "$OUT" "error: run r1 is busy"
-wait
+wait "$LOCKER"
 
 echo "test: one call at a time per run"
 (HANDLE_WAIT_TIMEOUT=3 bash "$WF/handle-report.sh" r1 --wait >/dev/null 2>&1 &)
