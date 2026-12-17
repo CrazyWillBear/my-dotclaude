@@ -310,6 +310,16 @@ run issue sonnet medium "$SHA" 12 --scoped "$D" --context "$WORK/ctx"
 assert_contains "scoped keeps the re-review prompt" "$OUT" "RE-REVIEW"
 assert_contains "and carries the context" "$OUT" "CONTEXT-MARKER"
 
+echo "test: --prompt-file writes the prompt there and leaves it out of the argv (128 KiB argv cap)"
+run issue sonnet medium "$SHA" 12 --context "$WORK/ctx" --prompt-file "$WORK/prompt"
+assert_equals "exit 0" "$RC" "0"
+assert_equals "the argv ends at the denylist, no -- and no prompt" "${ARGS[$((ARGC - 1))]}" "Bash(gh release:*)"
+assert_not_contains "no prompt in the argv" "$OUT" "INDEPENDENT REVIEWER"
+P="$(cat "$WORK/prompt" 2>/dev/null)"
+assert_contains "the file has the prompt" "$P" "You are the INDEPENDENT REVIEWER for issue #12."
+assert_contains "with the context" "$P" "CONTEXT-MARKER"
+assert_contains "and the shape" "$P" "No findings."
+
 echo "test: the issue form refuses fable, unknown models, refs and a missing context file"
 run issue fable medium "$SHA" 12
 assert_equals "fable exits 1" "$RC" "1"

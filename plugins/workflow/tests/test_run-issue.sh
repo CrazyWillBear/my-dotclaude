@@ -138,7 +138,7 @@ reset() {
 }
 run() { bash "$SCRIPT" "$@" >/dev/null 2>"$WORK/err"; RC=$?; }
 calls() { cat "$STUB_Q/.n" 2>/dev/null || echo 0; }
-argv() { cat "$STUB_Q/argv.$1" 2>/dev/null; }
+argv() { cat "$STUB_Q/argv.$1" "$STUB_Q/in.$1" 2>/dev/null; }   # a call's argv, then its stdin prompt
 status() { cat "$RD/status" 2>/dev/null; }
 comments() { cat "$STUB_GH"/comment.*.md 2>/dev/null; }
 prompts() { cat "$STUB_Q"/argv.* "$STUB_Q"/in.* 2>/dev/null; }   # every prompt of the run
@@ -410,6 +410,24 @@ run trivial 12 "$WT" "$RD"
 mv "$WORK/json-12.saved" "$STUB_GH/json-12.json"
 assert_equals "failed fetch" "$(status)" "failed cannot fetch issue #12"
 assert_equals "no claude call" "$(calls)" "0"
+
+# ---------------------------------------------------------------------------
+echo "test 15: every prompt rides stdin, so a thread past the 128 KiB argv cap still runs"
+reset
+cp "$STUB_GH/json-12.json" "$WORK/json-12.saved"
+{ printf 'BIG-MARKER '; head -c 150000 /dev/zero | tr '\0' x; } >"$WORK/big"
+jq --rawfile b "$WORK/big" '.comments += [{author:{login:"u"},authorAssociation:"OWNER",viewerDidAuthor:true,body:$b}]' \
+    "$WORK/json-12.saved" >"$STUB_GH/json-12.json"
+text 1 "$GOODPLAN"
+impl 2 built "done"
+text 3 "$CLEAN"
+run standard 12 "$WT" "$RD"
+mv "$WORK/json-12.saved" "$STUB_GH/json-12.json"
+assert_equals "done" "$(status)" "done"
+for i in 1 2 3; do
+    assert_contains "call $i got the big thread on stdin" "$(cat "$STUB_Q/in.$i" 2>/dev/null)" "BIG-MARKER"
+    assert_not_contains "and not in its argv" "$(cat "$STUB_Q/argv.$i" 2>/dev/null)" "BIG-MARKER"
+done
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -25,7 +25,7 @@
 #
 # Usage:
 #   bash review-cmd.sh <tier> <base-sha> <issue> [--scoped <rundir>]
-#   bash review-cmd.sh issue <model> <effort> <base-sha> <issue> [--scoped <rundir>] [--context <file>]
+#   bash review-cmd.sh issue <model> <effort> <base-sha> <issue> [--scoped <rundir>] [--context <file>] [--prompt-file <file>]
 #   bash review-cmd.sh integration <base-sha> <head-sha> <tier>
 #
 #     <base-sha>  what the review diffs against. A SHA, NOT a branch name — see below.
@@ -33,8 +33,10 @@
 #
 # THE `issue` FORM is run-issue.sh's (docs/tier-modules.md): the caller names the model
 # (haiku|sonnet|opus, never fable) and effort, the output is stream-json, and --context
-# injects the module's PRD / thread / plan text into the prompt as data. The <tier> form
-# stays until its callers are gone.
+# injects the module's PRD / thread / plan text into the prompt as data. --prompt-file writes
+# the prompt to <file> and leaves it out of the argv, for the caller to feed on stdin: one argv
+# string is capped at 128 KiB on Linux (MAX_ARG_STRLEN), and a long thread passes that. The
+# <tier> form stays until its callers are gone.
 #
 # SCOPED RE-REVIEW (#115). Fix rounds pass --scoped; the prior findings are the last
 # round's non-fixed ledger entries, and the fix range is <reviewed-head>..HEAD. The output
@@ -83,7 +85,7 @@ set -uo pipefail
 INFRA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 die() { echo "error: $*" >&2; exit 1; }
 
-USAGE="usage: review-cmd.sh <tier> <base-sha> <issue> [--scoped <rundir>] | issue <model> <effort> <base-sha> <issue> [--scoped <rundir>] [--context <file>] | integration <base-sha> <head-sha> <tier>"
+USAGE="usage: review-cmd.sh <tier> <base-sha> <issue> [--scoped <rundir>] | issue <model> <effort> <base-sha> <issue> [--scoped <rundir>] [--context <file>] [--prompt-file <file>] | integration <base-sha> <head-sha> <tier>"
 need_sha() {
     local label="$1" value="$2"
     case "$value" in
@@ -97,6 +99,7 @@ SCOPED_DIR=""
 HEAD_SHA=""
 MODEL=""
 CONTEXT=""
+PROMPT_FILE=""
 AUTOCOMPACT=256000
 OUTPUT=()
 if [ "${1:-}" = integration ]; then
@@ -123,6 +126,7 @@ else
         case "$1" in
             --scoped)  [ -n "${2:-}" ] || die "$USAGE"; SCOPED_DIR="$2"; shift 2 ;;
             --context) [ -f "${2:-}" ] || die "--context needs a readable file"; CONTEXT="$(cat "$2")"; shift 2 ;;
+            --prompt-file) [ -n "${2:-}" ] || die "$USAGE"; PROMPT_FILE="$2"; shift 2 ;;
             *) die "$USAGE" ;;
         esac
     done
@@ -241,6 +245,11 @@ fi
 
 # `--` before the prompt: --disallowedTools is variadic and would eat it (worker-cmd.sh has
 # the full story). No --add-dir: the callers cd into the clone, which is the session's cwd.
+TAIL=(-- "$PROMPT")
+if [ -n "$PROMPT_FILE" ]; then
+    printf '%s\n' "$PROMPT" >"$PROMPT_FILE" || die "cannot write the prompt to $PROMPT_FILE"
+    TAIL=()
+fi
 KIT="${HOME:-/nonexistent}/.claude/kit"
 BOX="${CLAUDE_BOX_ROOT:-$KIT/boxes}/reviewer"
 set -- env "CLAUDE_CONFIG_DIR=$BOX" claude -p \
@@ -252,6 +261,6 @@ set -- env "CLAUDE_CONFIG_DIR=$BOX" claude -p \
         "Bash(git commit:*)" "Bash(git push:*)" "Bash(git merge:*)" "Bash(git worktree:*)" \
         "Bash(gh issue comment:*)" "Bash(gh issue close:*)" "Bash(gh issue edit:*)" "Bash(gh pr:*)" \
         "Bash(gh api:*)" "Bash(gh repo:*)" "Bash(gh workflow:*)" "Bash(gh release:*)" \
-    -- "$PROMPT"
+    ${TAIL[@]+"${TAIL[@]}"}
 
 printf '%s\0' "$@"
