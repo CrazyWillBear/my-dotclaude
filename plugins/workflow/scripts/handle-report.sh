@@ -200,7 +200,12 @@ act() {
                 *) hold "$n" "failed: escalate past complex"; return ;;
             esac
             runlog append "$RUNID" escalated "$(jq -cn --argjson n "$n" --arg f "$from" --arg t "$to" --arg r "${line#escalate }" \
-                '{n: $n, from: $f, to: $t, reason: $r}')" >/dev/null || runlog_fail "$n" write
+                '{n: $n, from: $f, to: $t, reason: $r}')" >/dev/null || {
+                # An append can write its line and still report failure: put the status back only
+                # when the tier did not move, or the next call escalates again and skips a tier.
+                local now; now="$(current_tier "$n")" || { CONSUMED=""; runlog_fail "$n" read; }
+                [ "$now" != "$from" ] || runlog_fail "$n" write
+            }
             CONSUMED=""   # logged: put back now, the status would escalate a second time and skip a tier
             start_module "$n" "$to" || { hold "$n" "could not start the $to module"; return; }
             echo "escalated #$n $from→$to (${line#escalate })" ;;

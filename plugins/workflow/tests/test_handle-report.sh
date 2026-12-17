@@ -55,6 +55,8 @@ cat >"$WF/run-log.sh" <<'STUB'
 #!/usr/bin/env bash
 # STUB_RUNLOG_FAIL=<command>[:<event>] — that call fails (append:held fails only the held appends).
 case "$1:${3:-}" in "${STUB_RUNLOG_FAIL:-none}"|"${STUB_RUNLOG_FAIL:-none}":*) echo "run-log.sh: boom" >&2; exit 1 ;; esac
+# STUB_RUNLOG_LATE_FAIL=<command>:<event> — that call does its work, THEN reports failure.
+case "$1:${3:-}" in "${STUB_RUNLOG_LATE_FAIL:-none}") bash "$(dirname "$0")/run-log-real.sh" "$@" >/dev/null; echo "run-log.sh: boom after" >&2; exit 1 ;; esac
 if [ "$1" = append ]; then
     d="$ORCH_RUN_ROOT/$2/issue-$(jq -r '.n' <<<"$4")"
     echo "$3 $(jq -r '.n' <<<"$4") pid=$([ -e "$d/pid" ] && echo y || echo n) status=$([ -e "$d/status" ] && echo y || echo n)" >>"$STUB_LOG.order"
@@ -637,6 +639,16 @@ assert_contains "saying so" "$OUT" "held #34"
 assert_equals "the pause is gone" "$(ls "$(rdir 34)" | grep -c '^paused$')" "0"
 run --hold 34
 assert_equals "an issue held and not paused is still refused" "$RC" "1"
+
+echo "test: an escalation appended but reported failed is not redone (it would skip a tier)"
+rl append r1 admitted '{"n":35,"tier":"x"}' >/dev/null
+rl append r1 escalated '{"n":35,"from":"x","to":"trivial","reason":"fixture"}' >/dev/null
+reset; mkrun 35 "escalate review-cap"
+STUB_RUNLOG_LATE_FAIL=append:escalated run --wait
+assert_equals "logged once, trivial → standard" "$(rl replay r1 | jq -rR 'fromjson? | select(.event == "escalated" and .n == 35) | .to' | tail -n +2 | xargs)" "standard"
+assert_equals "the status is not put back" "$(cat "$(rdir 35)/status" 2>/dev/null)" ""
+assert_contains "the escalation goes on" "$OUT" "escalated #35 trivial→standard"
+if logged "standard 35 "; then ok "at the standard tier"; else no "no standard module for #35"; fi
 
 echo "test: a pause that cannot be written fails loud, its status kept for the next call"
 rl append r1 admitted '{"n":28,"tier":"x"}' >/dev/null
