@@ -379,6 +379,10 @@ assert_not_contains "and not logged merged" "$(state | grep '^merged=')" "16"
 assert_equals "and parks it as post-fold (admission and other folds wait)" "$(head -1 "$(rdir 16)/paused")" "post-fold"
 run --merging 16
 assert_contains "a post-fold fix is recorded as merging too" "$OUT" "merging #16 recorded"
+printf 'leftover\n' >>"$ORCH_WT/f"   # a killed merger's tracked edit; the branch is already an ancestor
+run --merging 16 --again
+assert_contains "--again is allowed on a dead merger's leftovers (the next merger cleans them up)" "$OUT" "merging #16 recorded"
+git -C "$ORCH_WT" checkout -q -- f
 run --merged 16
 assert_contains "--merged records it once the merger's fix is in" "$OUT" "merged #16"
 
@@ -426,15 +430,6 @@ run --merging 95 --again
 assert_equals "--again refuses a conflict with no merger recorded" "$RC" "1"
 assert_contains "saying so" "$ERR" "no merger is recorded on #95"
 rm -rf "$(rdir 95)"
-(cd "$ORCH_WT" && git merge -q --no-edit issue-20 >/dev/null 2>&1)   # a merger mid-work: MERGE_HEAD, unmerged paths
-run --merging 20 --again
-assert_equals "--again refuses while a merge is in progress in the orchestration worktree" "$RC" "1"
-assert_contains "saying a merger is evidently still at work" "$ERR" "still at work"
-(cd "$ORCH_WT" && git merge --abort)
-printf 'wip\n' >>"$ORCH_WT/f"
-run --merging 20 --again
-assert_equals "--again refuses on uncommitted changes there too" "$RC" "1"
-git -C "$ORCH_WT" checkout -q -- f
 run --merging 20 --again
 assert_contains "--again re-issues the spawn for a merger that returned without landing" "$OUT" "merging #20 recorded"
 assert_contains "with the conflict line for the merger, which a compacted session no longer has" "$OUT" "conflict #20 f — run handle-report.sh r1 --merging 20"
@@ -442,9 +437,6 @@ assert_not_contains "and is not merged" "$(state | grep "^merged=")" "21"
 run --merged 20
 assert_equals "--merged refuses an unmerged branch" "$RC" "1"
 (cd "$ORCH_WT" && git merge -q -X theirs --no-edit issue-20 >/dev/null 2>&1)
-run --merging 20 --again
-assert_equals "--again refuses once issue-20 is merged into the run branch" "$RC" "1"
-assert_contains "and points at --merged" "$ERR" "run --merged 20"
 STUB_RUNLOG_FAIL=append run --merged 20
 assert_equals "a landing the run log cannot record fails" "$RC" "1"
 assert_equals "and keeps the pause (merged is written before it is lifted)" "$(head -1 "$(rdir 20)/paused" 2>/dev/null)" "conflict"

@@ -259,20 +259,15 @@ case "$MODE" in
     # Recorded BEFORE the merger is spawned: every re-print then names the running merger instead of
     # asking for one, so a repeat never starts a second in the same worktree.
     # --again: only once the recorded merger is certainly gone — its Agent call returned without
-    # landing, or the Claude Code session restarted (which kills it). Refused while the orchestration
-    # worktree shows a merger at work, and once a conflicted issue-N is already merged (--merged N).
+    # landing, or the Claude Code session restarted (which kills it); the runbook holds that rule.
+    # No worktree check: a killed merger's leftovers look like one at work, and the next merger
+    # cleans them up itself (agents/merger.md).
     [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = --again ]; } || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     f="$(issue_dir "$N")/paused"
     case "$(head -1 "$f" 2>/dev/null)" in conflict|post-fold) ;; *) die "#$N is not paused on a conflict" ;; esac
     if [ $# -eq 2 ]; then
         merging_since "$N" >/dev/null || die "no merger is recorded on #$N — run --merging $N"
-        if git -C "$ORCH_WT" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 \
-            || [ -n "$(git -C "$ORCH_WT" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
-            die "a merger is evidently still at work in $ORCH_WT (a merge in progress or uncommitted changes) — wait for it; never start a second"
-        fi
-        [ "$(head -1 "$f")" != conflict ] || ! git -C "$ORCH_WT" merge-base --is-ancestor "issue-$N" HEAD 2>/dev/null \
-            || die "issue-$N is already merged into $ORCH_BRANCH — run --merged $N"
     elif merging_since "$N" >/dev/null; then merging_line "$N"; exit 0; fi
     { head -2 "$f"; echo "merging $(date +%s)"; } >"$f.tmp" && mv -f "$f.tmp" "$f" || die "cannot record the merger on #$N"
     echo "merging #$N recorded — spawn workflow:merger now, passing it this conflict line verbatim: $(paused_line "$N") — then --merged $N (or --hold $N) when it returns" ;;
