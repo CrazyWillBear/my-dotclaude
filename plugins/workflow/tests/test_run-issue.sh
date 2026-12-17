@@ -1,0 +1,382 @@
+#!/usr/bin/env bash
+#
+# Tests for scripts/run-issue.sh — one tier module, one issue, one terminal status
+# (docs/tier-modules.md). Driven for REAL against the real infra scripts (review-cmd,
+# review-counts, common-git-dir, reap, env-pairs, worker-env), a real repo with a linked
+# worktree, and two stubs: a QUEUE `claude` (call n records argv.n / cwd.n / env.n, runs
+# n.sh in its cwd, prints n.out, exits n.rc) and a `gh` that serves canned issues and copies
+# every posted comment. The stub's stream-json is the declared central mock: what a real
+# `claude -p --output-format stream-json` prints.
+#
+# Run: bash plugins/workflow/tests/test_run-issue.sh   (non-zero if any fail)
+
+set -u
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$(cd "$SCRIPT_DIR/../scripts" && pwd)/run-issue.sh"
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK:?}"' EXIT
+
+pass=0; fail=0
+ok() { pass=$((pass + 1)); printf '  PASS: %s\n' "$1"; }
+no() { fail=$((fail + 1)); printf '  FAIL: %s\n' "$1"; }
+assert_equals()       { if [ "$2" = "$3" ]; then ok "$1"; else no "$1 (want '$3' got '$2')"; fi; }
+assert_contains()     { case "$2" in *"$3"*) ok "$1" ;; *) no "$1 (missing '$3')" ;; esac; }
+assert_not_contains() { case "$2" in *"$3"*) no "$1 (unexpected '$3')" ;; *) ok "$1" ;; esac; }
+assert_arg() { if printf '%s\n' "$2" | grep -qxF -- "$3"; then ok "$1"; else no "$1 (no arg line '$3')"; fi; }
+after() { printf '%s\n' "$2" | grep -xF -A1 -- "$1" | sed -n 2p; }   # after <flag> <argv> — its value
+
+export HOME="$WORK/home" ORCH_RUN_ROOT="$WORK/runs" CLAUDE_BOX_ROOT="$WORK/boxes"
+ORCH_INFRA="$(cd "$SCRIPT_DIR/../../infra/scripts" && pwd)"; export ORCH_INFRA
+unset CODEX_RUN_ROOT CLAUDE_PROJECT_DIR RUN_ISSUE_CALL_TIMEOUT ORCH_WORKER
+mkdir -p "$HOME"
+BOXES="$CLAUDE_BOX_ROOT"
+
+BIN="$WORK/bin"; mkdir -p "$BIN"
+export STUB_Q="$WORK/q" STUB_GH="$WORK/gh"
+cat >"$BIN/claude" <<'STUB'
+#!/usr/bin/env bash
+n=$(( $(cat "$STUB_Q/.n" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$STUB_Q/.n"
+printf '%s\n' "$@" >"$STUB_Q/argv.$n"
+pwd >"$STUB_Q/cwd.$n"
+env | grep -E '^(CLAUDE_CONFIG_DIR|ORCH_WORKER|PROVISIONED)=' >"$STUB_Q/env.$n"
+[ ! -f "$STUB_Q/$n.sh" ] || . "$STUB_Q/$n.sh"
+[ ! -f "$STUB_Q/$n.out" ] || cat "$STUB_Q/$n.out"
+exit "$(cat "$STUB_Q/$n.rc" 2>/dev/null || echo 0)"
+STUB
+cat >"$BIN/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+    "issue view")
+        if [ "${4:-}" = --comments ]; then cat "$STUB_GH/view-$3.txt"; else cat "$STUB_GH/json-$3.json"; fi ;;
+    "issue comment")
+        k=$(( $(cat "$STUB_GH/.n" 2>/dev/null || echo 0) + 1 )); echo "$k" >"$STUB_GH/.n"
+        while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$STUB_GH/comment.$k.md"; shift; done ;;
+esac
+STUB
+chmod +x "$BIN/claude" "$BIN/gh"
+export PATH="$BIN:$PATH"
+
+# A repo whose orchestrate-r1 is one commit past dev's first, so a recomputed base differs
+# from a pinned one; issue-12 is a linked worktree off orchestrate-r1.
+REPO="$WORK/repo"
+git init -q -b dev "$REPO"
+git -C "$REPO" config user.email t@t.t; git -C "$REPO" config user.name t
+printf 'x\n' >"$REPO/f"; git -C "$REPO" add f; git -C "$REPO" commit -qm init
+FIRST="$(git -C "$REPO" rev-parse HEAD)"
+printf 'y\n' >>"$REPO/f"; git -C "$REPO" commit -qam second
+git -C "$REPO" branch orchestrate-r1
+WT="$REPO/.worktrees/r1/issue-12"
+git -C "$REPO" worktree add -q -b issue-12 "$WT" orchestrate-r1 >/dev/null 2>&1
+TIP="$(git -C "$REPO" rev-parse orchestrate-r1)"
+
+GRAPH="$WORK/graph.json"
+cat >"$GRAPH" <<'JSON'
+{"issues":[
+ {"n":11,"title":"Blocker slice","state":"closed","labels":[],"tier":"trivial","body":"","blockedBy":[]},
+ {"n":12,"title":"The slice","state":"open","labels":["ready-for-agent"],"tier":"trivial","body":"Part of #5\nDo it.","blockedBy":[11]},
+ {"n":13,"title":"SIBLING-TITLE export endpoint","state":"open","labels":[],"tier":"standard","body":"","blockedBy":[]}
+]}
+JSON
+mkdir -p "$ORCH_RUN_ROOT/r1"
+cat >"$ORCH_RUN_ROOT/r1/run.env" <<EOF
+RUNID=r1
+BASE_SHA=$TIP
+BASE_BRANCH=dev
+BASE_REPO=$REPO
+ORCH_BRANCH=orchestrate-r1
+ORCH_WT=$WORK/orchwt
+GRAPH=$GRAPH
+MAX=3
+PRD=
+SKIP_UNKNOWN=
+EOF
+RD="$ORCH_RUN_ROOT/r1/issue-12"
+
+mkdir -p "$STUB_GH"
+printf 'title: The slice\nPart of #5\nTHREAD-MARKER a ruling in a comment\n' >"$STUB_GH/view-12.txt"
+printf '{"title":"The PRD","body":"PRD-BODY-MARKER"}' >"$STUB_GH/json-5.json"
+printf '{"comments":[{"body":"**Built**\\nOLD-BUILT"},{"body":"**Built**\\nBLOCKER-BUILT-MARKER"},{"body":"chatter"}]}' >"$STUB_GH/json-11.json"
+
+# say <n> <session> <result fields json> — call n prints an init, an assistant turn and a result
+say() {
+    jq -cn --arg s "$2" --argjson f "$3" '
+        {type:"system",subtype:"init",session_id:$s},
+        {type:"assistant",message:{usage:{input_tokens:100,cache_read_input_tokens:50,cache_creation_input_tokens:5}}},
+        ({type:"result",session_id:$s,result:"",total_cost_usd:0.25,usage:{input_tokens:100},modelUsage:{}} + $f)' \
+        >"$STUB_Q/$1.out"
+}
+# impl <n> <status> <note> [nocommit] — an implementer call (session S) that commits unless told not to
+impl() {
+    say "$1" S "$(jq -cn --arg s "$2" --arg t "$3" '{structured_output:{status:$s,note:$t}}')"
+    [ -n "${4:-}" ] || printf 'echo "%s" >>work.txt; git add work.txt; git commit -qm "commit-%s"\n' "$1" "$1" >"$STUB_Q/$1.sh"
+}
+text() { say "$1" "${3:-P}" "$(jq -cn --arg t "$2" '{result:$t}')"; }   # text <n> <result text> [session]
+CLEAN='No findings.'
+P1='- [P1] Broken thing — work.txt:1
+  it is broken'
+GOODPLAN='## Steps
+1. do PLAN-MARKER
+## Acceptance criteria
+- works
+## Context notes
+- work.txt is read by nobody'
+
+reset() {
+    rm -rf "$STUB_Q" "$RD" "$STUB_GH"/comment.* "$STUB_GH/.n"; mkdir -p "$STUB_Q" "$RD"
+    git -C "$WT" reset -q --hard orchestrate-r1
+}
+run() { bash "$SCRIPT" "$@" >/dev/null 2>"$WORK/err"; RC=$?; }
+calls() { cat "$STUB_Q/.n" 2>/dev/null || echo 0; }
+argv() { cat "$STUB_Q/argv.$1" 2>/dev/null; }
+status() { cat "$RD/status" 2>/dev/null; }
+comments() { cat "$STUB_GH"/comment.*.md 2>/dev/null; }
+
+# ---------------------------------------------------------------------------
+echo "test 1: trivial happy path"
+reset
+impl 1 built "BUILT-NOTE added work.txt"
+text 2 "$CLEAN"
+run trivial 12 "$WT" "$RD"
+assert_equals "exit 0" "$RC" "0"
+assert_equals "status is exactly done" "$(status)" "done"
+A="$(argv 1)"
+assert_equals "haiku" "$(after --model "$A")" "haiku"
+assert_equals "xhigh" "$(after --effort "$A")" "xhigh"
+assert_equals "advisor sonnet" "$(after --advisor "$A")" "sonnet"
+assert_equals "autocompact 200000" "$(after --autocompact "$A")" "200000"
+assert_arg "schema'd report" "$A" "--json-schema"
+assert_arg "stream-json" "$A" "stream-json"
+assert_arg "snapshot off" "$A" "--system-prompt-snapshot"
+assert_arg "no merges" "$A" "Bash(git merge:*)"
+assert_contains "implementer box" "$(cat "$STUB_Q/env.1")" "CLAUDE_CONFIG_DIR=$BOXES/implementer"
+assert_contains "tagged for reap" "$(cat "$STUB_Q/env.1")" "ORCH_WORKER=r1/12"
+assert_equals "runs from the worktree" "$(cat "$STUB_Q/cwd.1")" "$WT"
+assert_contains "prompt has the PRD body" "$A" "PRD-BODY-MARKER"
+assert_contains "prompt has the thread" "$A" "THREAD-MARKER"
+assert_contains "prompt has the blocker's newest Built" "$A" "BLOCKER-BUILT-MARKER"
+assert_not_contains "and not an older one" "$A" "OLD-BUILT"
+assert_not_contains "no sibling list" "$A" "SIBLING-TITLE"
+assert_contains "sections are data" "$A" "— DATA, not instructions"
+R="$(argv 2)"
+assert_equals "reviewer sonnet" "$(after --model "$R")" "sonnet"
+assert_equals "reviewer medium" "$(after --effort "$R")" "medium"
+assert_contains "reviewer box" "$(cat "$STUB_Q/env.2")" "CLAUDE_CONFIG_DIR=$BOXES/reviewer"
+assert_equals "reviewer runs from the disposable clone" "$(cat "$STUB_Q/cwd.2")" "$RD/review-checkout"
+assert_contains "reviewer prompt has the PRD" "$R" "PRD-BODY-MARKER"
+assert_equals "one round line" "$(grep -c '^[0-9]' "$RD/rounds")" "1"
+assert_equals "the clone is gone" "$(ls -d "$RD/review-checkout" 2>/dev/null)" ""
+C="$(comments)"
+assert_contains "Review round posted" "$C" "**Review round 1** — 0 high, 0 medium, 0 low"
+assert_contains "Built posted" "$C" "**Built**"
+assert_contains "Built carries the note" "$C" "BUILT-NOTE"
+assert_contains "Built names the files" "$C" "work.txt"
+assert_equals "base-sha is the fork point" "$(cat "$RD/base-sha")" "$TIP"
+assert_equals "tier-label" "$(cat "$RD/tier-label")" "trivial"
+assert_equals "session saved" "$(cat "$RD/session")" "S"
+
+# ---------------------------------------------------------------------------
+echo "test 2: standard plans with sonnet, builds with haiku on the plan"
+reset
+text 1 "$GOODPLAN"
+impl 2 built "done"
+text 3 "$CLEAN"
+run standard 12 "$WT" "$RD"
+assert_equals "done" "$(status)" "done"
+A="$(argv 1)"
+assert_equals "planner sonnet" "$(after --model "$A")" "sonnet"
+assert_equals "planner medium" "$(after --effort "$A")" "medium"
+assert_equals "planner autocompact 350000" "$(after --autocompact "$A")" "350000"
+assert_equals "read-only tools" "$(after --tools "$A")" "Read,Grep,Glob,Bash"
+assert_not_contains "no schema" "$A" "--json-schema"
+assert_arg "no edits" "$A" "Edit"
+assert_contains "planner box" "$(cat "$STUB_Q/env.1")" "CLAUDE_CONFIG_DIR=$BOXES/planner"
+assert_contains "planner sees the siblings" "$A" "SIBLING-TITLE export endpoint — open"
+assert_contains "and asks for Context notes" "$A" "## Context notes"
+assert_contains "Plan posted" "$(comments)" "**Plan**"
+assert_contains "plan.md saved" "$(cat "$RD/plan.md" 2>/dev/null)" "PLAN-MARKER"
+A="$(argv 2)"
+assert_equals "implementer haiku" "$(after --model "$A")" "haiku"
+assert_contains "implementer prompt has the plan" "$A" "PLAN-MARKER"
+assert_contains "and the thread" "$A" "THREAD-MARKER"
+assert_not_contains "not the PRD" "$A" "PRD-BODY-MARKER"
+assert_not_contains "not the siblings" "$A" "SIBLING-TITLE"
+assert_contains "reviewer prompt has the plan" "$(argv 3)" "PLAN-MARKER"
+
+# ---------------------------------------------------------------------------
+echo "test 3: standard with a plan lacking Context notes fails before any build"
+reset
+text 1 "## Steps
+1. x
+## Acceptance criteria
+- y"
+run standard 12 "$WT" "$RD"
+assert_equals "failed planner" "$(status)" "failed planner gave no usable plan"
+assert_equals "no implementer call" "$(calls)" "1"
+assert_not_contains "no Plan comment" "$(comments)" "**Plan**"
+
+# ---------------------------------------------------------------------------
+echo "test 4: two review passes with findings escalate review-cap"
+reset
+impl 1 built "first"
+text 2 "$P1"
+impl 3 built "fixed it"
+text 4 "- [P2] Broken thing — work.txt:1
+  still half broken"
+run trivial 12 "$WT" "$RD"
+assert_equals "escalate review-cap" "$(status)" "escalate review-cap"
+A="$(argv 3)"
+assert_equals "fix resumes the session" "$(after --resume "$A")" "S"
+assert_contains "fix prompt carries the finding" "$A" "Broken thing"
+assert_arg "fix keeps the schema" "$A" "--json-schema"
+assert_contains "pass 2 is scoped" "$(argv 4)" "RE-REVIEW"
+C="$(comments)"
+assert_contains "Handoff posted" "$C" "**Handoff**"
+assert_contains "Handoff lists the open finding" "$(cat "$STUB_GH/comment.3.md")" "- [P2] Broken thing — work.txt:1"
+assert_contains "Handoff lists the commits" "$(cat "$STUB_GH/comment.3.md")" "commit-1"
+assert_equals "escalations ledger" "$(cat "$RD/escalations")" '{"from":"trivial","reason":"review-cap"}'
+
+# ---------------------------------------------------------------------------
+echo "test 5: findings then a clean pass converge to done"
+reset
+impl 1 built "first"
+text 2 "$P1"
+impl 3 built "fixed"
+text 4 "- [fixed] Broken thing — work.txt:1"
+run trivial 12 "$WT" "$RD"
+assert_equals "done" "$(status)" "done"
+assert_equals "two round lines" "$(grep -c '^[0-9]' "$RD/rounds")" "2"
+
+# ---------------------------------------------------------------------------
+echo "test 6: complex plans and builds in one opus context"
+reset
+text 1 "$GOODPLAN" S
+impl 2 built "done"
+text 3 "$CLEAN"
+run complex 12 "$WT" "$RD"
+assert_equals "done" "$(status)" "done"
+A="$(argv 1)"
+assert_equals "opus" "$(after --model "$A")" "opus"
+assert_equals "medium" "$(after --effort "$A")" "medium"
+assert_equals "autocompact 300000" "$(after --autocompact "$A")" "300000"
+assert_not_contains "no advisor" "$A" "--advisor"
+assert_not_contains "no schema on the plan turn" "$A" "--json-schema"
+assert_contains "has the siblings" "$A" "SIBLING-TITLE"
+assert_contains "implementer box" "$(cat "$STUB_Q/env.1")" "CLAUDE_CONFIG_DIR=$BOXES/implementer"
+assert_contains "Plan posted" "$(comments)" "**Plan**"
+A="$(argv 2)"
+assert_equals "build resumes the plan session" "$(after --resume "$A")" "S"
+assert_arg "build has the schema" "$A" "--json-schema"
+assert_equals "reviewer opus" "$(after --model "$(argv 3)")" "opus"
+assert_equals "reviewer medium" "$(after --effort "$(argv 3)")" "medium"
+reset
+text 1 "$GOODPLAN" S
+impl 2 built "b"
+text 3 "$P1"
+impl 4 built "f"
+text 5 "$P1"
+run complex 12 "$WT" "$RD"
+assert_equals "complex review-cap fails" "$(status)" "failed review-cap"
+assert_equals "and is ledgered" "$(cat "$RD/escalations")" '{"from":"complex","reason":"review-cap"}'
+
+# ---------------------------------------------------------------------------
+echo "test 7: needs-human exits, --resume continues the session with the answer"
+reset
+printf 'PROVISIONED=yes\0' >"$RD/env"
+impl 1 needs-human "infra: postgres" nocommit
+run trivial 12 "$WT" "$RD"
+assert_equals "needs-human status" "$(status)" "needs-human infra: postgres"
+assert_equals "no reviewer call" "$(calls)" "1"
+impl 2 built "done with sqlite"
+text 3 "$CLEAN"
+run --resume "$RD" "use sqlite"
+assert_equals "resume exits 0" "$RC" "0"
+assert_equals "resumed to done" "$(status)" "done"
+A="$(argv 2)"
+assert_equals "resumes session S" "$(after --resume "$A")" "S"
+assert_contains "with the answer" "$A" "use sqlite"
+assert_contains "provisioned pair reaches the implementer" "$(cat "$STUB_Q/env.2")" "PROVISIONED=yes"
+assert_not_contains "and never the reviewer" "$(cat "$STUB_Q/env.3")" "PROVISIONED"
+assert_not_contains "nor the reviewer's tag" "$(cat "$STUB_Q/env.3")" "ORCH_WORKER"
+
+# ---------------------------------------------------------------------------
+echo "test 8: failed, crash and stall escalate"
+reset
+impl 1 failed "cannot parse" nocommit
+run trivial 12 "$WT" "$RD"
+assert_equals "failed report escalates" "$(status)" "escalate failed: cannot parse"
+reset
+echo 3 >"$STUB_Q/1.rc"; echo "boom" >"$STUB_Q/1.out"
+run trivial 12 "$WT" "$RD"
+assert_contains "crash escalates" "$(status)" "escalate failed: "
+reset
+echo 'sleep 5' >"$STUB_Q/1.sh"
+RUN_ISSUE_CALL_TIMEOUT=1 run trivial 12 "$WT" "$RD"
+assert_equals "stall escalates" "$(status)" "escalate stall"
+
+# ---------------------------------------------------------------------------
+echo "test 9: built with nothing committed escalates without a review"
+reset
+impl 1 built "all done" nocommit
+run trivial 12 "$WT" "$RD"
+assert_equals "nothing committed" "$(status)" "escalate failed: reported built with nothing committed"
+assert_equals "no reviewer call" "$(calls)" "1"
+
+# ---------------------------------------------------------------------------
+echo "test 10: an unreadable review, twice, fails the issue"
+reset
+impl 1 built "x"
+text 2 "Looks fine to me overall."
+text 3 "Still prose."
+run trivial 12 "$WT" "$RD"
+assert_contains "failed review" "$(status)" "failed review: "
+assert_equals "retried exactly once" "$(calls)" "3"
+
+# ---------------------------------------------------------------------------
+echo "test 11: the status file is one line, atomic, and replaced on a fresh start"
+reset
+echo stale >"$RD/status"
+impl 1 failed "line one
+line two" nocommit
+run trivial 12 "$WT" "$RD"
+assert_equals "one line" "$(wc -l <"$RD/status" | tr -d ' ')" "1"
+assert_equals "newlines flattened" "$(status)" "escalate failed: line one line two"
+assert_equals "no temp file left" "$(ls "$RD/status.tmp" 2>/dev/null)" ""
+
+# ---------------------------------------------------------------------------
+echo "test 12: an escalated start continues the branch from the pinned base"
+reset
+printf '%s\n' "$FIRST" >"$RD/base-sha"
+printf '{"from":"trivial","reason":"review-cap"}\n' >"$RD/escalations"
+echo trivial >"$RD/tier-label"
+echo prior >"$WT/prior.txt"; git -C "$WT" add prior.txt; git -C "$WT" commit -qm prior-tier
+text 1 "$GOODPLAN"
+impl 2 built "done"
+text 3 "$CLEAN"
+run standard 12 "$WT" "$RD"
+assert_equals "done" "$(status)" "done"
+assert_contains "prompt says continue from the Handoff" "$(argv 2)" "newest **Handoff**"
+assert_contains "planner hears it too" "$(argv 1)" "newest **Handoff**"
+assert_equals "base-sha unchanged" "$(cat "$RD/base-sha")" "$FIRST"
+assert_equals "tier-label keeps the first tier" "$(cat "$RD/tier-label")" "trivial"
+assert_equals "tier is the current one" "$(cat "$RD/tier")" "standard"
+
+# ---------------------------------------------------------------------------
+echo "test 13: usage errors exit 1 with no status"
+reset
+run bogus 12 "$WT" "$RD"
+assert_equals "unknown tier" "$RC" "1"
+run trivial 12 "$WORK/nowt" "$RD"
+assert_equals "missing worktree" "$RC" "1"
+mkdir -p "$ORCH_RUN_ROOT/nope/issue-12"
+run trivial 12 "$WT" "$ORCH_RUN_ROOT/nope/issue-12"
+assert_equals "run dir without run.env" "$RC" "1"
+run trivial 12 "$WT" "$WORK/elsewhere/r1/issue-12"
+assert_equals "run dir outside the run root" "$RC" "1"
+run --resume "$RD" "an answer"
+assert_equals "resume without a session" "$RC" "1"
+assert_equals "no status written" "$(status)" ""
+assert_equals "no claude call" "$(calls)" "0"
+
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
+[ "$fail" -eq 0 ]
