@@ -70,6 +70,7 @@ paused_lines() {
     for f in "$RUN_DIR"/issue-*/paused; do
         [ -f "$f" ] || continue
         n="${f%/paused}"; n="${n##*/issue-}"
+        case "$n" in ''|*[!0-9]*) continue ;; esac   # a forged run dir name: not an issue
         if merging_since "$n" >/dev/null; then merging_line "$n"; else paused_line "$n"; fi
     done
 }

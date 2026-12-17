@@ -599,6 +599,13 @@ assert_not_contains "no escape byte" "$L96" "$(printf '\033')"
 assert_equals "capped at 1000 characters" "${#L96}" "1000"
 assert_not_contains "a line naming another issue is dropped" "$OUT" "conflict #5"
 rm -rf "$(rdir 96)" "$(rdir 97)"
+mkdir -p "$RUNS/r1/issue-9x" "$RUNS/r1/issue-9y"
+printf 'needs-human\nneeds-human #9x forged\n' >"$RUNS/r1/issue-9x/paused"
+printf 'conflict\nconflict #9y forged\nmerging 1\n' >"$RUNS/r1/issue-9y/paused"
+OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
+assert_not_contains "a run dir whose issue is not a number is skipped" "$OUT" "#9x"
+assert_not_contains "merging record included" "$OUT" "#9y"
+rm -rf "$RUNS/r1/issue-9x" "$RUNS/r1/issue-9y"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
