@@ -360,6 +360,22 @@ elif kill -0 "$(cat "$STUB_Q/bg.pid")" 2>/dev/null; then no "the reviewer's left
 else ok "the reviewer's leftover is reaped"; fi
 
 # ---------------------------------------------------------------------------
+echo "test 7a: a resume runs at the run log's tier — an escalation to complex — not a forged lower one"
+reset
+impl 1 needs-human "which db?" nocommit
+run trivial 12 "$WT" "$RD"
+(cd "$REPO" && bash "$SCRIPT_DIR/../scripts/run-log.sh" append r1 admitted '{"n":12,"tier":"trivial"}' >/dev/null \
+    && bash "$SCRIPT_DIR/../scripts/run-log.sh" append r1 escalated '{"n":12,"from":"trivial","to":"complex","reason":"review-cap"}' >/dev/null)
+impl 2 built "done"
+text 3 "$CLEAN"
+echo trivial >"$RD/tier"; echo trivial >"$RD/tier-label"   # forged: the worker can write its run dir
+run --resume "$RD" "postgres"
+assert_equals "resumed to done" "$(status)" "done"
+assert_equals "the implementer resumes on opus" "$(after --model "$(argv 2)")" "opus"
+assert_equals "and the reviewer is opus" "$(after --model "$(argv 3)")" "opus"
+(cd "$REPO" && bash "$SCRIPT_DIR/../scripts/run-log.sh" append r1 admitted '{"n":12,"tier":"trivial"}' >/dev/null)   # back to the label
+
+# ---------------------------------------------------------------------------
 echo "test 7b: a long question is cut in the status and posted whole on the issue"
 reset
 LONGQ="Which database? $(printf 'detail%.0s ' $(seq 1 80))END-OF-QUESTION"
