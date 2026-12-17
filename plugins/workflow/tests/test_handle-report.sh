@@ -405,6 +405,7 @@ run --merging 19 --again
 assert_equals "--again refuses an issue with no merger recorded" "$RC" "1"
 run --merging 20 --again
 assert_contains "--again re-issues the spawn for a merger that was lost" "$OUT" "merging #20 recorded"
+assert_contains "with the conflict line for the merger, which a compacted session no longer has" "$OUT" "conflict #20 f — run handle-report.sh r1 --merging 20"
 assert_not_contains "and is not merged" "$(state | grep "^merged=")" "21"
 run --merged 20
 assert_equals "--merged refuses an unmerged branch" "$RC" "1"

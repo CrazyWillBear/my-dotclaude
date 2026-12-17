@@ -266,7 +266,7 @@ case "$MODE" in
     if [ $# -eq 2 ]; then merging_since "$N" >/dev/null || die "no merger is recorded on #$N — run --merging $N"
     elif merging_since "$N" >/dev/null; then merging_line "$N"; exit 0; fi
     { head -2 "$f"; echo "merging $(date +%s)"; } >"$f.tmp" && mv -f "$f.tmp" "$f" || die "cannot record the merger on #$N"
-    echo "merging #$N recorded — spawn workflow:merger now (pass it #$N's conflict line), then --merged $N (or --hold $N) when it returns" ;;
+    echo "merging #$N recorded — spawn workflow:merger now, passing it this conflict line verbatim: $(paused_line "$N") — then --merged $N (or --hold $N) when it returns" ;;
 --merged)
     [ $# -eq 1 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac

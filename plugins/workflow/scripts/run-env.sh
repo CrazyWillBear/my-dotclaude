@@ -70,10 +70,13 @@ paused_lines() {
     for f in "$RUN_DIR"/issue-*/paused; do
         [ -f "$f" ] || continue
         n="${f%/paused}"; n="${n##*/issue-}"
-        if merging_since "$n" >/dev/null; then merging_line "$n"; continue; fi
-        l="$(sed -n 2p "$f" | tr -d '[:cntrl:]' | cut -c1-1000)"
-        case "$l" in "needs-human #$n "*|"conflict #$n "*|"queued #$n "*) printf '%s\n' "$l" ;; esac
+        if merging_since "$n" >/dev/null; then merging_line "$n"; else paused_line "$n"; fi
     done
+}
+# paused_line <N> — #N's stored line, cleaned and capped, only when it names #N; else nothing.
+paused_line() {
+    local l; l="$(sed -n 2p "$(issue_dir "$1")/paused" 2>/dev/null | tr -d '[:cntrl:]' | cut -c1-1000)"
+    case "$l" in "needs-human #$1 "*|"conflict #$1 "*|"queued #$1 "*) printf '%s\n' "$l" ;; esac
 }
 # merging_since <N> — when --merging recorded #N's merger (HH:MM), or fails when none is recorded.
 merging_since() {
