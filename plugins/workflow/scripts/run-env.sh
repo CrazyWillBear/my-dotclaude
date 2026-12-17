@@ -147,26 +147,27 @@ group_kill() {
     exited "$1"
 }
 
-# fold_sha <N> — issue-N's newest fold into the run branch, found by STRUCTURE (a merger writes its
-# own merge messages): the newest first-parent merge on ORCH_BRANCH since launch whose second parent
-# is issue-N's tip or an ancestor of it, and which issue-N does not itself contain (a branch cut from
-# the run branch carries every earlier fold). Prints the sha; fails when there is none.
+# fold_sha <N> [<rev>] — issue-N's newest fold into the run branch, found by STRUCTURE (a merger
+# writes its own merge messages): the newest first-parent merge on ORCH_BRANCH since launch whose
+# second parent is <rev> (default issue-N) or an ancestor of it, and which <rev> does not itself
+# contain (a branch cut from the run branch carries every earlier fold). <rev> lets a caller ask about
+# a snapshot (prev/issue-N-<runid>) whose issue-N is gone. Prints the sha; fails when there is none.
 fold_sha() {
-    local m
-    git -C "$BASE_REPO" show-ref --verify --quiet "refs/heads/issue-$1" || return 1
+    local m rev="${2:-refs/heads/issue-$1}"
+    git -C "$BASE_REPO" rev-parse -q --verify "$rev^{commit}" >/dev/null 2>&1 || return 1
     for m in $(git -C "$BASE_REPO" rev-list --first-parent --merges "$BASE_SHA..$ORCH_BRANCH" 2>/dev/null); do
-        git -C "$BASE_REPO" merge-base --is-ancestor "$m^2" "issue-$1" 2>/dev/null \
-            && ! git -C "$BASE_REPO" merge-base --is-ancestor "$m" "issue-$1" 2>/dev/null \
+        git -C "$BASE_REPO" merge-base --is-ancestor "$m^2" "$rev" 2>/dev/null \
+            && ! git -C "$BASE_REPO" merge-base --is-ancestor "$m" "$rev" 2>/dev/null \
             && { echo "$m"; return 0; }
     done
     return 1
 }
-# fold_reverted <N> — issue-N's fold (fold_sha) was reverted by a later commit, and that revert not
+# fold_reverted <N> [<rev>] — issue-N's fold (fold_sha, same <rev>) was reverted by a later commit, and that revert not
 # reverted in turn: issue-N is an ancestor of the branch but its work is not on it, so it has NOT
 # landed. The revert is read from the `This reverts commit <sha>` line git revert writes.
 fold_reverted() {
     local m r
-    m="$(fold_sha "$1")" || return 1
+    m="$(fold_sha "$@")" || return 1
     r="$(git -C "$BASE_REPO" log -1 --format=%H --grep="This reverts commit $m" "$m..$ORCH_BRANCH" 2>/dev/null)"
     [ -n "$r" ] || return 1
     [ -z "$(git -C "$BASE_REPO" log -1 --format=%H --grep="This reverts commit $r" "$r..$ORCH_BRANCH" 2>/dev/null)" ]

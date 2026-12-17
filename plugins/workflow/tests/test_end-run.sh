@@ -74,12 +74,18 @@ git -C "$REPO" worktree add -q -b issue-16 "$REPO/.worktrees/r1/issue-16" orches
 printf "16\n" >"$REPO/.worktrees/r1/issue-16/f16"; git -C "$REPO/.worktrees/r1/issue-16" add f16
 git -C "$REPO/.worktrees/r1/issue-16" -c user.email=t@t.t -c user.name=t commit -q -m sixteen
 git -C "$ORCH_WT" merge -q --no-ff --no-edit issue-16; git -C "$ORCH_WT" revert -m 1 --no-edit HEAD >/dev/null
+# #18 likewise folded and reverted, but its issue-18 branch is gone: only prev/issue-18-r1 holds the work.
+git -C "$REPO" branch issue-18 orchestrate-r1; git -C "$REPO" worktree add -q "$WORK/wt18" issue-18
+printf "18\n" >"$WORK/wt18/f18"; git -C "$WORK/wt18" add f18; git -C "$WORK/wt18" -c user.email=t@t.t -c user.name=t commit -q -m eighteen
+git -C "$REPO" worktree remove "$WORK/wt18"; git -C "$REPO" branch prev/issue-18-r1 issue-18
+git -C "$ORCH_WT" merge -q --no-ff --no-edit issue-18; git -C "$ORCH_WT" revert -m 1 --no-edit HEAD >/dev/null
+git -C "$REPO" branch -D issue-18 >/dev/null
 git -C "$REPO" branch issue-14 orchestrate-r1
 git -C "$REPO" worktree add -q "$REPO/.worktrees/r1/issue-14" issue-14
 mkdir -p "$WORK/planted"; printf '%s\n' "$WORK/planted" >"$REPO/.git/worktrees/issue-14/commondir"   # a worker rewrote commondir
 
 GRAPH="$WORK/graph.json"
-printf '%s' '{"issues":[{"n":11,"title":"one","tier":"standard","labels":[]},{"n":12,"title":"two","tier":"trivial","labels":[]},{"n":13,"title":"three","tier":"complex","labels":[]},{"n":14,"title":"four","tier":"standard","labels":[]},{"n":15,"title":"five","tier":"standard","labels":[],"blockedBy":[99,14]},{"n":17,"title":"seven","tier":"standard","labels":[],"blockedBy":[99,98]}],"blockerStates":{"99":"closed-after-launch","14":"open","98":"open"},"mockDebtOpen":[]}' >"$GRAPH"
+printf '%s' '{"issues":[{"n":11,"title":"one","tier":"standard","labels":[]},{"n":12,"title":"two","tier":"trivial","labels":[]},{"n":13,"title":"three","tier":"complex","labels":[]},{"n":14,"title":"four","tier":"standard","labels":[]},{"n":15,"title":"five","tier":"standard","labels":[],"blockedBy":[99,14]},{"n":17,"title":"seven","tier":"standard","labels":[],"blockedBy":[99,98]},{"n":18,"title":"eight","tier":"standard","labels":[]}],"blockerStates":{"99":"closed-after-launch","14":"open","98":"open"},"mockDebtOpen":[]}' >"$GRAPH"
 mkrunenv() {
     mkdir -p "$ORCH_RUN_ROOT/$1"
     cat >"$ORCH_RUN_ROOT/$1/run.env" <<EOF2
@@ -177,7 +183,8 @@ done
 if [ -d "$REPO/.worktrees/r1/issue-13" ]; then ok "unmerged worktree kept"; else no "unmerged worktree removed"; fi
 if [ -d "$REPO/.worktrees/r1/issue-14" ]; then ok "a worktree failing the containment check is left alone"; else no "a tampered worktree was removed"; fi
 if [ -d "$REPO/.worktrees/r1/issue-16" ]; then ok "a reverted fold's worktree is kept"; else no "a reverted fold's worktree was removed"; fi
-assert_contains "and the counts are reported" "$OUT" "worktrees/branches: 3 removed, 4 kept"
+if git -C "$REPO" show-ref --verify --quiet refs/heads/prev/issue-18-r1; then ok "a reverted fold's prev/ branch is kept with issue-N gone"; else no "a reverted fold's prev/ branch was deleted (issue-18 gone)"; fi
+assert_contains "and the counts are reported" "$OUT" "worktrees/branches: 3 removed, 5 kept"
 
 assert_not_contains "on the default branch, no close warning" "$OUT" "will NOT close"
 assert_not_contains "a clean cleanup does not claim a failure" "$OUT" "FAILED"

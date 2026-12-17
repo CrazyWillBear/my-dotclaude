@@ -157,9 +157,10 @@ fi
 # on the same issue is otherwise held as "a stale issue-N branch exists". Unmerged work
 # (a held slice, a prev/ snapshot) and a dirty worktree stay.
 TIDIED=0; KEPT=0
-# merged_in_run <rev> <N> — on the run branch, and issue-N's fold not reverted (an ancestor whose
-# merge was undone still holds the only copy of that work).
-merged_in_run() { git -C "$BASE_REPO" merge-base --is-ancestor "$1" "$ORCH_BRANCH" 2>/dev/null && ! fold_reverted "$2"; }
+# merged_in_run <rev> <N> — on the run branch, and <rev>'s fold of issue-N not reverted (an ancestor
+# whose merge was undone still holds the only copy of that work). The fold is looked up from <rev>
+# itself, so a prev/ snapshot whose issue-N branch is gone is still checked.
+merged_in_run() { git -C "$BASE_REPO" merge-base --is-ancestor "$1" "$ORCH_BRANCH" 2>/dev/null && ! fold_reverted "$2" "$1"; }
 for wt in "$BASE_REPO/.worktrees/$RUNID"/issue-*; do
     [ -d "$wt" ] || continue
     # safe_git: the worker wrote this worktree's git dir; `worktree remove` runs a git status in it.
