@@ -49,9 +49,14 @@ nothing, and return `claim taken`. `error: run … is busy` → a script call ho
 (for up to 10 minutes).
 
 A claim is only ever re-armed once the earlier merger for this run is certainly gone (it returned, or
-the session restarted and killed it). So a merge in progress (`MERGE_HEAD`) or tracked edits in the base
-worktree are **a dead predecessor merger's leftovers**: `git -C <base> merge --abort`, then
-`git -C <base> checkout -- .` (tracked files only — never `clean`), then start.
+the session restarted and killed it). So anything left in the base worktree is
+**a dead predecessor merger's leftovers**. Clear it, in this order:
+1. `git -C <base> merge --abort` only if `MERGE_HEAD` exists (`git -C <base> rev-parse -q --verify MERGE_HEAD`);
+2. `git -C <base> revert --abort` if `REVERT_HEAD` exists;
+3. `git -C <base> restore --source=HEAD --staged --worktree -- .` (index and files, staged leftovers too);
+4. `git -C <base> clean -fd` (no `-x`: this worktree belongs to the run, ignored files stay).
+
+Then `git -C <base> status --porcelain` must be empty; if not, stop and report it, touching nothing more.
 
 Only for a `conflict` pause: if `issue-<N>` is **already an ancestor of HEAD** because a predecessor
 committed its merge, do not re-merge it. Reverted since (a later commit says
@@ -127,8 +132,8 @@ For each `conflict` branch the fold set aside, `git -C <base> merge issue-<N>`:
   conflict markers, or — for a **post-fold failure** — to make the fix that task describes (e.g.
   renumbering a migration). Never edit a worktree's own files, never push, never rebase, never switch
   branches.
-- **Never `git reset`, `checkout`, `clean`, `stash` or any `revert` beyond those** (and beyond Step 0's
-  `merge --abort` and tracked-only `checkout -- .`). The orchestrator may have
+- **Never `git reset`, `checkout`, `clean`, `stash` or any `revert` beyond those** (and beyond Step 0's cleanup:
+  `merge --abort`, `revert --abort`, `restore --source=HEAD --staged --worktree -- .`, `clean -fd`). The orchestrator may have
   other work on the base branch; a hard reset has dropped a merge commit that landed meanwhile. A merge
   in progress is undone with `git merge --abort`; a merge you already committed, with
   `git revert -m 1`. handle-report.sh also holds other folds back while you work, but that is the
