@@ -351,6 +351,8 @@ assert_contains "handed to the merger with the check's message" "$OUT" "conflict
 assert_contains "naming the failure" "$OUT" "two alembic heads"
 assert_not_contains "and not logged merged" "$(state | grep '^merged=')" "16"
 assert_equals "and parks it as post-fold (admission and other folds wait)" "$(head -1 "$(rdir 16)/paused")" "post-fold"
+run --merging 16
+assert_contains "a post-fold fix is recorded as merging too" "$OUT" "merging #16 recorded"
 run --merged 16
 assert_contains "--merged records it once the merger's fix is in" "$OUT" "merged #16"
 
@@ -381,6 +383,16 @@ assert_contains "21 is queued behind the merger on #20" "$OUT" "queued #21 its f
 assert_contains "and the conflict line is re-printed, whole, until --merged" "$OUT" "conflict #20 f — spawn workflow:merger"
 OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
 assert_contains "admit.sh --next re-prints it too" "$OUT" "conflict #20 f — spawn workflow:merger"
+run --merging 12
+assert_equals "--merging refuses an issue not paused on a conflict" "$RC" "1"
+run --merging 20
+assert_contains "--merging records the merger: spawn it now" "$OUT" "merging #20 recorded"
+run --merging 20
+assert_not_contains "a second --merging never says spawn again" "$OUT" "recorded"
+assert_contains "it names the running merger instead" "$OUT" "merging #20 — "
+OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
+assert_contains "once recorded, the re-print says a merger is running" "$OUT" "merging #20 — run handle-report.sh r1 --merged 20 (or --hold 20) when the merger returns"
+assert_not_contains "and never asks for another one" "$OUT" "spawn workflow:merger"
 assert_not_contains "and is not merged" "$(state | grep "^merged=")" "21"
 run --merged 20
 assert_equals "--merged refuses an unmerged branch" "$RC" "1"

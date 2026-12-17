@@ -61,8 +61,17 @@ run_state() {
 
 # paused_lines — for every paused issue, the actionable line it was paused with (line 2 of its
 # `paused` file; line 1 is the state). Re-printed by every --wait and --next until resolved: a call
-# that died after pausing must not lose a conflict or a question.
-paused_lines() { awk 'FNR == 2' "$RUN_DIR"/issue-*/paused 2>/dev/null; }
+# that died after pausing must not lose a conflict or a question. Once `--merging N` recorded a
+# merger (line 3: merging), the conflict line gives way to merging_line: never a second merger.
+paused_lines() {
+    local f n
+    for f in "$RUN_DIR"/issue-*/paused; do
+        [ -f "$f" ] || continue
+        n="${f%/paused}"; n="${n##*/issue-}"
+        if [ "$(sed -n 3p "$f")" = merging ]; then merging_line "$n"; else sed -n 2p "$f"; fi
+    done
+}
+merging_line() { echo "merging #$1 — run handle-report.sh $RUNID --merged $1 (or --hold $1) when the merger returns"; }
 issue_dir() { printf '%s/issue-%s' "$RUN_DIR" "$1"; }
 worktree_of() { printf '%s/.worktrees/%s/issue-%s' "$BASE_REPO" "$RUNID" "$1"; }
 tier_of() { jq -r --argjson n "$1" '.issues[] | select(.n == $n) | .tier // empty' "$GRAPH"; }
