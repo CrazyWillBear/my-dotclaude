@@ -43,7 +43,8 @@ for f in handle-report.sh run-env.sh admit.sh ready.sh run-log.sh merge-fold.sh 
 mv "$WF/run-log.sh" "$WF/run-log-real.sh"
 cat >"$WF/run-log.sh" <<'STUB'
 #!/usr/bin/env bash
-[ "$1" != "${STUB_RUNLOG_FAIL:-}" ] || { echo "run-log.sh: boom" >&2; exit 1; }
+# STUB_RUNLOG_FAIL=<command>[:<event>] — that call fails (append:held fails only the held appends).
+case "$1:${3:-}" in "${STUB_RUNLOG_FAIL:-none}"|"${STUB_RUNLOG_FAIL:-none}":*) echo "run-log.sh: boom" >&2; exit 1 ;; esac
 if [ "$1" = append ]; then
     d="$ORCH_RUN_ROOT/$2/issue-$(jq -r '.n' <<<"$4")"
     echo "$3 $(jq -r '.n' <<<"$4") pid=$([ -e "$d/pid" ] && echo y || echo n) status=$([ -e "$d/status" ] && echo y || echo n)" >>"$STUB_LOG.order"
@@ -544,6 +545,16 @@ ORCH_BUDGET=50 POSTFOLD_TIMEOUT=10 HOOK_KILL_AFTER=30 run --wait
 assert_contains "10 s of hook + 30 s grace + 20 s margin does not fit 50 s: deferred" "$OUT" "deferred #29"
 run --wait
 assert_contains "and folds on a full call" "$OUT" "merged #29"
+
+echo "test: once its escalation is logged, a failed start and hold never put the escalate status back (a tier skipped)"
+rl append r1 admitted '{"n":27,"tier":"x"}' >/dev/null
+rl append r1 escalated '{"n":27,"from":"x","to":"trivial","reason":"fixture"}' >/dev/null
+reset; mkrun 27 "escalate review-cap"; rm -f "$(rdir 27)/pid"; mkdir "$(rdir 27)/pid"   # start_module cannot record a pid
+STUB_RUNLOG_FAIL=append:held run --wait
+assert_equals "exit 1" "$RC" "1"
+assert_equals "the escalation is logged" "$(rl replay r1 | jq -rR 'fromjson? | select(.event == "escalated" and .n == 27) | .to' | tail -1)" "standard"
+assert_equals "and its status is not put back to escalate again (standard → complex)" "$(cat "$(rdir 27)/status" 2>/dev/null)" ""
+rmdir "$(rdir 27)/pid"; live_module 27
 
 echo "test: --merge-base merges the launch branch's upstream into the run branch, never beside a merger"
 git init -q --bare "$WORK/up.git"
