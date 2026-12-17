@@ -395,10 +395,16 @@ run --merging 20
 assert_contains "--merging records the merger: spawn it now" "$OUT" "merging #20 recorded"
 run --merging 20
 assert_not_contains "a second --merging never says spawn again" "$OUT" "recorded"
-assert_contains "it names the running merger instead" "$OUT" "merging #20 — "
+assert_contains "it names the running merger instead, and since when" "$OUT" "merging #20 since "
+if sed -n 3p "$(rdir 20)/paused" | grep -qE '^merging [0-9]+$'; then ok "the record carries its time"; else no "no time on the merging record"; fi
 OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
-assert_contains "once recorded, the re-print says a merger is running" "$OUT" "merging #20 — run handle-report.sh r1 --merged 20 (or --hold 20) when the merger returns"
+assert_contains "once recorded, the re-print says a merger is running" "$OUT" "merging #20 since "
+assert_contains "and what to run when it returns" "$OUT" " — run handle-report.sh r1 --merged 20 (or --hold 20) when the merger returns"
 assert_not_contains "and never asks for another one" "$OUT" "spawn workflow:merger"
+run --merging 19 --again
+assert_equals "--again refuses an issue with no merger recorded" "$RC" "1"
+run --merging 20 --again
+assert_contains "--again re-issues the spawn for a merger that was lost" "$OUT" "merging #20 recorded"
 assert_not_contains "and is not merged" "$(state | grep "^merged=")" "21"
 run --merged 20
 assert_equals "--merged refuses an unmerged branch" "$RC" "1"

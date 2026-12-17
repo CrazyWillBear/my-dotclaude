@@ -4,7 +4,7 @@
 #
 # Usage:
 #   bash handle-report.sh <runid> --wait                    # block (≤ ~4 min) for the next status
-#   bash handle-report.sh <runid> --merging <N>             # record a merger on #N's conflict, then spawn it
+#   bash handle-report.sh <runid> --merging <N> [--again]   # record a merger on #N's conflict, then spawn it
 #   bash handle-report.sh <runid> --merged <N>              # the merger landed issue-<N>
 #   bash handle-report.sh <runid> --answer <N> <text>       # a human answered #N's question
 #   bash handle-report.sh <runid> --resource <N> --env K=V…  # a human provisioned #N's resource
@@ -38,7 +38,7 @@ set -uo pipefail
 # shellcheck source=run-env.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-env.sh"
 
-USAGE="usage: handle-report.sh <runid> --wait | --merging N | --merged N | --answer N <text> | --resource N --env K=V... | --hold N [why] | --retry N | --max N"
+USAGE="usage: handle-report.sh <runid> --wait | --merging N [--again] | --merged N | --answer N <text> | --resource N --env K=V... | --hold N [why] | --retry N | --max N"
 [ $# -ge 2 ] || die "$USAGE"
 load_run "$1"; shift
 MODE="$1"; shift
@@ -257,12 +257,15 @@ case "$MODE" in
 --merging)
     # Recorded BEFORE the merger is spawned: every re-print then names the running merger instead of
     # asking for one, so a repeat (or a model that lost track) never starts a second in the same worktree.
-    [ $# -eq 1 ] || die "$USAGE"
+    # --again: the recorded merger is gone (it returned without landing, or the session restarted)
+    # — record a fresh one and say spawn once more.
+    [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = --again ]; } || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     f="$(issue_dir "$N")/paused"
     case "$(head -1 "$f" 2>/dev/null)" in conflict|post-fold) ;; *) die "#$N is not paused on a conflict" ;; esac
-    if [ "$(sed -n 3p "$f")" = merging ]; then merging_line "$N"; exit 0; fi
-    { head -2 "$f"; echo merging; } >"$f.tmp" && mv -f "$f.tmp" "$f" || die "cannot record the merger on #$N"
+    if [ $# -eq 2 ]; then merging_since "$N" >/dev/null || die "no merger is recorded on #$N — run --merging $N"
+    elif merging_since "$N" >/dev/null; then merging_line "$N"; exit 0; fi
+    { head -2 "$f"; echo "merging $(date +%s)"; } >"$f.tmp" && mv -f "$f.tmp" "$f" || die "cannot record the merger on #$N"
     echo "merging #$N recorded — spawn workflow:merger now (pass it #$N's conflict line), then --merged $N (or --hold $N) when it returns" ;;
 --merged)
     [ $# -eq 1 ] || die "$USAGE"
