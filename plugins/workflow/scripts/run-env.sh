@@ -84,7 +84,7 @@ merging_since() {
     local t; t="$(sed -n 3p "$(issue_dir "$1")/paused" 2>/dev/null)"
     case "$t" in merging) echo "?" ;; "merging "*[0-9]) date -d "@${t#merging }" +%H:%M 2>/dev/null || echo "?" ;; *) return 1 ;; esac
 }
-merging_line() { echo "merging #$1 since $(merging_since "$1") — run handle-report.sh $RUNID --merged $1 (or --hold $1) when the merger returns; if it returned without landing, or you lost track of it, run handle-report.sh $RUNID --merging $1 --again"; }
+merging_line() { echo "merging #$1 since $(merging_since "$1") — run handle-report.sh $RUNID --merged $1 (or --hold $1) when the merger returns; only if its Agent call returned to you without landing, or this Claude Code session restarted (which kills a running merger), run handle-report.sh $RUNID --merging $1 --again"; }
 issue_dir() { printf '%s/issue-%s' "$RUN_DIR" "$1"; }
 worktree_of() { printf '%s/.worktrees/%s/issue-%s' "$BASE_REPO" "$RUNID" "$1"; }
 tier_of() { jq -r --argjson n "$1" '.issues[] | select(.n == $n) | .tier // empty' "$GRAPH"; }

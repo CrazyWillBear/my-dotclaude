@@ -91,6 +91,8 @@ assert_contains "a cleanup is reported done only from an exit status" "$BODY" "o
 assert_contains "then --merged" "$BODY" "handle-report.sh <runid> --merged N"
 assert_contains "a merger is recorded before it is spawned" "$BODY" "first run \`handle-report.sh <runid> --merging N\`; only when it prints \`merging #N recorded\`"
 assert_contains "a lost merger is re-spawned through the script" "$BODY" "--merging N --again\`, then spawn"
+assert_contains "--again only once the merger is certainly gone" "$BODY" "only when that merger's Agent call returned to you without landing"
+case "$BODY" in *"compacted since"*) no "a compaction does not end a merger" ;; *) ok "a compaction is no reason for --again" ;; esac
 assert_contains "a recorded merger is never spawned again" "$BODY" "| \`merging #N since … — …\` | a merger for #N is already recorded"
 assert_contains "a blocker closed mid-run defers its dependents to a relaunch" "$BODY" "| \`note: blocker #B closed after launch …\` | nothing to do"
 assert_contains "the base is never merged by hand" "$BODY" "Never merge the base into the orchestration branch by hand"
