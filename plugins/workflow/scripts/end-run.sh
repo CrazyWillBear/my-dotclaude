@@ -4,7 +4,9 @@
 #
 # Usage: bash end-run.sh <runid>
 #
-# In order:
+# In order, under the run lock (strict: a busy run is an error — run end-run.sh again):
+#   0. every in-flight issue's live module, group-killed (run-env.sh group_kill), and leftover
+#      worker processes reaped (reap.sh) — before anything is reviewed or pushed.
 #   1. the integration review (follow-up.sh --integration) of <launch HEAD>..HEAD — cross-issue
 #      problems only; high/medium ones become one follow-up issue.
 #   2. the end-merge preview (merge-fold.sh --preview) against the launch branch's upstream,
@@ -16,8 +18,7 @@
 #      be closed by hand after the merge (the next launch skips them either way — launch.sh
 #      drops issues already merged into its branch). The run never closes an issue and never
 #      merges the PR.
-#   4. cleanup: every in-flight issue's live module, group-killed (run-env.sh group_kill);
-#      leftover worker processes (reap.sh); the repo's .orchestrate/teardown.sh per
+#   4. cleanup: the repo's .orchestrate/teardown.sh per
 #      issue, with that issue's provisioned env (the other half of admit.sh's provision.sh);
 #      every issue's provisioned env file; worker transcripts in the boxes (by the session ids
 #      in the run dir's per-role stream files); every worker
@@ -33,9 +34,22 @@ set -uo pipefail
 
 [ $# -eq 1 ] || die "usage: end-run.sh <runid>"
 load_run "$1"
+# The run lock, held to the end: no admit.sh or handle-report.sh (one that outlived its Bash call
+# included) may start, admit or fold while the run is reviewed, pushed and torn down.
+run_lock strict
 cd "$ORCH_WT" || die "no orchestration worktree at $ORCH_WT"
 TMP="$(mktemp -d)" || die "cannot create a temp dir"
 trap 'rm -rf "${TMP:?}"' EXIT
+
+# --- 0. stop every live module -------------------------------------------------------
+# Before the review: a module left running could still commit to issue-N after it. reap.sh only
+# finds ORCH_WORKER-tagged calls, and a module's own bash is untagged — left alone it would go on
+# escalating, posting and using its worktree after teardown.
+STOPPED=0; STUCK=""
+for n in $(run_state in_flight); do
+    if ! exited "$n"; then group_kill "$n" && STOPPED=$((STOPPED + 1)) || STUCK="$STUCK #$n"; fi
+done
+REAPED="$(bash "$INFRA/reap.sh" "$RUNID/" 2>&1 | tail -1)"
 HEAD="$(git rev-parse HEAD)"
 
 # --- 1. integration review -----------------------------------------------------------
@@ -115,13 +129,6 @@ if [ -n "${MERGED// /}" ]; then
 fi
 
 # --- 4. cleanup ----------------------------------------------------------------------
-# Live modules first: reap.sh only finds ORCH_WORKER-tagged calls, and a module's own bash is
-# untagged — left alone it would go on escalating, posting and using its worktree after teardown.
-STOPPED=0; STUCK=""
-for n in $(run_state in_flight); do
-    if ! exited "$n"; then group_kill "$n" && STOPPED=$((STOPPED + 1)) || STUCK="$STUCK #$n"; fi
-done
-REAPED="$(bash "$INFRA/reap.sh" "$RUNID/" 2>&1 | tail -1)"
 # Test infra the repo's provision.sh stood up (containers, DBs): its teardown.sh, once per issue
 # that has a run dir, from the launch commit. Before the env files go — teardown may want them.
 TORN=0; TFAIL=0; TEARDOWN=""
@@ -130,7 +137,7 @@ if repo_hook teardown "$TMP/teardown.sh"; then
         [ -d "$d" ] || continue
         n="$(basename "$d")"; n="${n#issue-}"
         case "$n" in ''|*[!0-9]*) continue ;; esac
-        if (cd "$BASE_REPO" && timeout "${TEARDOWN_TIMEOUT:-300}" bash "$WF/with-env.sh" "$RUNID" "$n" -- bash "$TMP/teardown.sh" "$RUNID" "$n" "$(worktree_of "$n")" >/dev/null 2>&1 </dev/null); then
+        if (cd "$BASE_REPO" && timeout "${TEARDOWN_TIMEOUT:-300}" bash "$WF/with-env.sh" "$RUNID" "$n" -- bash "$TMP/teardown.sh" "$RUNID" "$n" "$(worktree_of "$n")" >/dev/null 2>&1 </dev/null 9>&-); then
             TORN=$((TORN + 1)); else TFAIL=$((TFAIL + 1)); fi
     done
     TEARDOWN="teardown ran for $TORN issue(s)$([ "$TFAIL" -eq 0 ] || echo ", $TFAIL FAILED"); "

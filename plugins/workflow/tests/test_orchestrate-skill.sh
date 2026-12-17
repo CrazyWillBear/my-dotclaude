@@ -101,6 +101,7 @@ echo "test: the end — end-run.sh, one PR, nothing closed by the run"
 assert_contains "end-run.sh" "$BODY" 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/end-run.sh" <runid>'
 assert_contains "one PR with Closes" "$BODY" "\`Closes #N\` per merged slice"
 assert_contains "leaves the worktree" "$BODY" "ExitWorktree(keep)"
+assert_contains "a busy run means run it again" "$BODY" "\`error: run … is busy\` means a straggler still holds the run: run \`end-run.sh\` again"
 assert_contains "the run never closes or merges" "$BODY" "never closes an issue and never merges the PR"
 assert_contains "the mock-debt ledger mirror" "$BODY" "## Mock-debt ledger"
 

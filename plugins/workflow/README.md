@@ -77,7 +77,7 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    fold it in; `escalate` → the next tier on the same branch (past complex: held); `needs-human`
    → printed for the human, then `--answer` resumes the module; `failed` → held. A merge
    conflict goes to the `merger` agent. Then `admit.sh --next` refills the slot.
-5. **`end-run.sh`** — the integration review, the end-merge preview, a push and **one PR** into the
+5. **`end-run.sh`** — under the run lock, stops every live module first, then the integration review, the end-merge preview, a push and **one PR** into the
    launch branch with `Closes #N` per merged slice, then cleanup (teardown hook, env files, and the
    worker worktrees and branches whose work is already on the run branch).
 

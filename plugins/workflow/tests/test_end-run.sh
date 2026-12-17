@@ -30,6 +30,7 @@ for f in end-run.sh run-env.sh run-log.sh merge-fold.sh with-env.sh; do cp "$REA
 cat >"$WF/follow-up.sh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG.followup"
+echo review >>"$STUB_LOG.order"
 echo "integration: 0 high, 0 medium, 1 low — nothing filed"
 STUB
 INFRA="$WORK/infra"; mkdir -p "$INFRA"; export ORCH_INFRA="$INFRA"
@@ -172,7 +173,7 @@ echo "test: no origin remote — the work stays on the branch, and it says so"
 REPO3="$WORK/repo3"; git init -q -b dev "$REPO3"
 git -C "$REPO3" config user.email t@t.t; git -C "$REPO3" config user.name t
 printf 'x\n' >"$REPO3/f"; mkdir "$REPO3/.orchestrate"
-printf '#!/usr/bin/env bash\necho "$* ${DATABASE_URL:-noenv}" >>"$STUB_LOG.teardown"\n[ "$2" != 12 ]\n' >"$REPO3/.orchestrate/teardown.sh"
+printf '#!/usr/bin/env bash\necho "$* ${DATABASE_URL:-noenv}" >>"$STUB_LOG.teardown"\n( : >&9 ) 2>/dev/null && echo "fd 9 leaked" >>"$STUB_LOG.fd9"\n[ "$2" != 12 ]\n' >"$REPO3/.orchestrate/teardown.sh"
 git -C "$REPO3" add f .orchestrate; git -C "$REPO3" commit -qm init
 ORCH3="$WORK/orch3"; git -C "$REPO3" worktree add -q -b orchestrate-r3 "$ORCH3" dev
 printf 'b\n' >"$ORCH3/b"; git -C "$ORCH3" add b; git -C "$ORCH3" -c user.email=t@t.t -c user.name=t commit -qm m
@@ -182,7 +183,8 @@ mkdir -p "$ORCH_RUN_ROOT/r3/issue-11" "$ORCH_RUN_ROOT/r3/issue-12" "$ORCH_RUN_RO
 # #12 is still in flight with a live module (as start_module starts it: own group, pid recorded);
 # #13 is in flight too, but its recorded pid now belongs to an unrelated group leader.
 for n in 12 13; do (cd "$REPO3" && bash "$WF/run-log.sh" append r3 admitted "{\"n\":$n,\"tier\":\"x\"}" >/dev/null); done
-printf '#!/usr/bin/env bash\nsleep 600\n' >"$WF/run-issue.sh"
+printf '#!/usr/bin/env bash\ntrap "echo stopped >>$STUB_LOG.order; exit" TERM\nsleep 600 & wait\n' >"$WF/run-issue.sh"
+: >"$STUB_LOG.order"
 set -m; bash "$WF/run-issue.sh" standard 12 - "$ORCH_RUN_ROOT/r3/issue-12" & LEADER=$!; sleep 300 & STRANGER=$!; set +m
 printf '%s\n' "$LEADER" >"$ORCH_RUN_ROOT/r3/issue-12/pid"; printf '%s\n' "$STRANGER" >"$ORCH_RUN_ROOT/r3/issue-13/pid"
 OUT="$(bash "$WF/end-run.sh" r3 2>/dev/null)"
@@ -199,6 +201,20 @@ echo "test: an in-flight module is group-killed before cleanup; an unrelated pro
 if kill -0 "$LEADER" 2>/dev/null && [ -n "$(tr -d '\0' <"/proc/$LEADER/cmdline" 2>/dev/null)" ]; then no "the live module survived end-run"; else ok "the live module was stopped"; fi
 if kill -0 "$STRANGER" 2>/dev/null; then ok "the unrelated process lives"; else no "a reused pid was killed"; fi
 assert_contains "and the stop is reported" "$OUT" "cleanup: 1 module(s) stopped; reaped"
+assert_equals "modules are stopped BEFORE the integration review (nothing may fold after it)" "$(cat "$STUB_LOG.order")" "stopped
+review"
+assert_equals "teardown runs without the run lock's fd 9" "$(cat "$STUB_LOG.fd9" 2>/dev/null)" ""
+
+echo "test: end-run takes the run lock — a busy run is an error to retry, and nothing is pushed"
+(exec 9>"$ORCH_RUN_ROOT/r1/.lock"; flock 9; sleep 3) &
+LOCKER=$!
+sleep 0.5
+: >"$STUB_LOG.gh"
+OUT="$(ORCH_LOCK_WAIT=0 bash "$WF/end-run.sh" r1 2>&1)"; RC=$?
+assert_equals "exit 1" "$RC" "1"
+assert_contains "busy, retry" "$OUT" "error: run r1 is busy"
+assert_equals "gh never called" "$(cat "$STUB_LOG.gh")" ""
+wait "$LOCKER"
 
 echo "test: bad usage fails loud"
 bash "$WF/end-run.sh" >/dev/null 2>&1; assert_equals "no runid" "$?" "1"

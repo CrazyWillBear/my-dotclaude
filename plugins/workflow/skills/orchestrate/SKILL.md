@@ -110,7 +110,8 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/end-run.sh" <runid>
 ```
 
 It runs the integration review, previews the end merge, pushes `orchestrate-<runid>`, opens **one
-PR** into the launch branch with `Closes #N` per merged slice, and cleans up. Then
+PR** into the launch branch with `Closes #N` per merged slice, and cleans up
+(`error: run … is busy` means a straggler still holds the run: run `end-run.sh` again). Then
 `ExitWorktree(keep)` and paste its table and its `pr:` line. For a PRD run, also rewrite the PRD
 body's `## Mock-debt ledger` section from `gh issue list --label mock-debt` (that section only).
 The run never closes an issue and never merges the PR: the slices close when the user merges it.
