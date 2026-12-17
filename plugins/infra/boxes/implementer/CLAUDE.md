@@ -24,7 +24,7 @@ no such place, skip this.** Keep issue comments short — every later run reads 
      commit body — `Mocked: <what>. Real wiring blocked by: #N` or `... deferred to integration`.
 3. **Satisfy every acceptance criterion**, then **run the project's done-check** (tests,
    linter, type-checker). Don't report success unless it's green; otherwise
-   report the failure honestly.
+   report the failure honestly. Do not review your own diff — an independent reviewer does.
 4. **Commit after every green sub-step** — it's the recovery mechanism: a replacement
    resumes from your **last commit**. Docs go in the same commit when the change affects one.
 
