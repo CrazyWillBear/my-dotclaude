@@ -88,6 +88,7 @@ ORCH_WT="$BASE_REPO/.claude/worktrees/$ORCH_BRANCH"
 if [ -n "$PRD" ]; then
     CHILDREN="$(bash "$WF/prd-children.sh" "$PRD")"
     [ -n "$CHILDREN" ] || die "could not list PRD #$PRD's children (gh failed, or it has no slices yet)"
+    PRD_SLICES="$(printf '%s\n' "$CHILDREN" | grep -c .)"   # the PRD's full size, for telemetry
     OPEN="$(printf '%s\n' "$CHILDREN" | awk '$2 == "open"' | grep -c . || true)"
     echo "prd #$PRD: $OPEN open children"
     if [ "$OPEN" -eq 0 ]; then
@@ -175,6 +176,7 @@ cp "$TMP/graph.json" "$GRAPH"
     for v in RUNID BASE_SHA BASE_BRANCH BASE_REPO ORCH_BRANCH ORCH_WT GRAPH MAX PRD SKIP_UNKNOWN; do
         printf '%s=%q\n' "$v" "${!v}"
     done
+    printf 'PRD_SLICES=%q\n' "${PRD_SLICES:-}"
 } >"$RUN_DIR/run.env"
 runlog append "$RUNID" scope "$(jq -c '{issues: [.issues[].n]}' "$GRAPH")" >/dev/null \
     || die "could not record the scope in the run log"

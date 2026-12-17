@@ -15,7 +15,7 @@ die() { echo "error: $*" >&2; exit 1; }
 
 WF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INFRA="${ORCH_INFRA:-${HOME:-/nonexistent}/.claude/kit/infra/scripts}"
-RUNROOT="${CODEX_RUN_ROOT:-${HOME:-/nonexistent}/.claude/codex-runs}"
+RUNROOT="${ORCH_RUN_ROOT:-${CODEX_RUN_ROOT:-${HOME:-/nonexistent}/.claude/codex-runs}}"
 
 check_runid() {
     case "$1" in .|..|''|*[!A-Za-z0-9._-]*)
@@ -24,6 +24,7 @@ check_runid() {
 }
 
 # load_run <runid> — RUNID BASE_SHA BASE_BRANCH BASE_REPO ORCH_BRANCH ORCH_WT GRAPH MAX PRD SKIP_UNKNOWN
+# PRD_SLICES (the PRD's child count; empty without --prd)
 load_run() {
     check_runid "$1"
     RUN_DIR="$RUNROOT/$1"
