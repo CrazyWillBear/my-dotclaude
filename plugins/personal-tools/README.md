@@ -55,7 +55,7 @@ plugins/personal-tools/
   spawners (e.g. `/orchestrate`) route on; never edits, posts, or comments. For a PR it checks the tree
   is clean, checks out, reviews, then restores your original branch. The skill stays
   **dependency-free of the `workflow` plugin** — the tier judgment is its own, never a
-  `classify-task` / `resolve-tier.sh` call. (The `/my-review` command is always report-only; the
+  `classify-task` call. (The `/my-review` command is always report-only; the
   agent gains a single narrow write — filing a `mock-debt` follow-up — only on the central-mechanism
   audit path it runs when `/orchestrate` points it at an `issue-<N>` branch.)
 - **`/check-updates`** — report whether a newer kit release is available. Runs
