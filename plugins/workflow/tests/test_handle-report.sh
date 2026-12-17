@@ -62,6 +62,13 @@ STUB
 
 INFRA="$WORK/infra"; mkdir -p "$INFRA"; export ORCH_INFRA="$INFRA"
 cp "$REAL_INFRA/env-pairs.sh" "$REAL_INFRA/common-git-dir.sh" "$INFRA/"
+# common-git-dir.sh behind a probe: with STUB_PROBE=<file>, each call logs whether <file> exists then.
+mv "$INFRA/common-git-dir.sh" "$INFRA/common-git-dir-real.sh"
+cat >"$INFRA/common-git-dir.sh" <<'STUB'
+#!/usr/bin/env bash
+[ -z "${STUB_PROBE:-}" ] || { [ -e "$STUB_PROBE" ] && echo present || echo absent; } >>"$STUB_LOG.probe"
+exec bash "$(dirname "$0")/common-git-dir-real.sh" "$@"
+STUB
 cat >"$INFRA/reap.sh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG.reap"
@@ -331,7 +338,9 @@ printf 'needs-human\n' >"$(rdir 16)/paused"
 STUB_RUNLOG_FAIL=append run --hold 16
 assert_equals "a hold the run log cannot record fails" "$RC" "1"
 assert_equals "and leaves the pause, so running --hold again is safe" "$(cat "$(rdir 16)/paused" 2>/dev/null)" "needs-human"
-run --hold 16
+: >"$STUB_LOG.probe"
+STUB_PROBE="$(rdir 16)/paused" run --hold 16
+assert_equals "the pause is lifted once held is recorded, BEFORE the salvage (which can fail or hang)" "$(head -1 "$STUB_LOG.probe")" "absent"
 if kill -0 "$LEADER" 2>/dev/null; then no "the module survived"; kill -- -"$LEADER" 2>/dev/null; else ok "the module was group-killed"; fi
 assert_contains "held" "$OUT" "held #16 held by the operator"
 

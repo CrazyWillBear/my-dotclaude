@@ -95,6 +95,7 @@ hold() {
     bash "$INFRA/reap.sh" "$RUNID/$1" >/dev/null 2>&1
     runlog append "$RUNID" held "$(jq -cn --argjson n "$1" --arg why "$2" '{n: $n, why: $why}')" >/dev/null \
         || runlog_fail "$1" write
+    unpause "$1"   # once held is recorded, before the salvage: a failed hold keeps its pause, to rerun
     echo "held #$1 $2$(kept_note "$1")"
 }
 # restore_die <why> — stop BEFORE a step's effect, with the status --wait consumed for it (CONSUMED)
@@ -312,7 +313,6 @@ case "$MODE" in
     case " $INF " in *" $N "*) ;; *) die "#$N is not in flight" ;; esac
     kill_worker "$N" || die "could not stop #$N's module"
     hold "$N" "${*:-held by the operator}"
-    unpause "$N"   # only once the hold is recorded: a failed one leaves the pause, and --hold can rerun
     drain_folds
     next ;;
 --retry)
