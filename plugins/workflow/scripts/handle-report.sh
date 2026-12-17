@@ -235,7 +235,8 @@ case "$MODE" in
         for n in "${WAITSET[@]}"; do
             exited "$n" || continue
             d="$(issue_dir "$n")"
-            if [ -s "$d/status" ]; then act "$n" "$(head -1 "$d/status")"
+            # The worker can forge it: one line, capped, no control characters (no terminal escapes).
+            if [ -s "$d/status" ]; then act "$n" "$(head -1 "$d/status" | cut -c1-300 | tr -d '[:cntrl:]')"
             else act "$n" "failed module exited without a status: $(tail -1 "$d/run.log" 2>/dev/null)"; fi
             next; exit 0
         done

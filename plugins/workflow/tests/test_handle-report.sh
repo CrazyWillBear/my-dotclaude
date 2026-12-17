@@ -171,6 +171,15 @@ else no "no resume for #21: $(cat "$STUB_LOG.run")"; fi
 assert_equals "unpaused" "$(ls "$(rdir 21)" | grep -c '^paused$')" "0"
 assert_equals "and its old status is gone" "$(ls "$(rdir 21)" | grep -c '^status$')" "0"
 
+echo "test: a forged status line is cut to one 300-char line with no control characters"
+readmit 21
+reset; mkrun 21 "needs-human $(printf 'q\033[2Jx%.0s' $(seq 1 100))"; printf 'second line\n' >>"$(rdir 21)/status"
+run --wait
+assert_not_contains "no escape byte reaches the caller" "$OUT" "$(printf '\033')"
+assert_not_contains "only the first line" "$OUT" "second line"
+assert_equals "cut at 300 characters" "$(head -1 <<<"$OUT")" "needs-human #21 $(printf 'q[2Jx%.0s' $(seq 1 48))"
+run --answer 21 "ok" >/dev/null
+
 echo "test: needs-human infra: --resource stores the pairs privately and resumes"
 reset; mkrun 22 "needs-human infra: postgres"
 run --wait
