@@ -39,9 +39,17 @@ never print, read or echo them — the wrapper puts them in the environment and 
 
 ## How to merge
 
-### Step 0 — before anything: clear a dead predecessor's leftovers
-You are only spawned once any earlier merger for this run is certainly gone (it returned, or the
-session restarted and killed it). So a merge in progress (`MERGE_HEAD`) or tracked edits in the base
+### Step 0 — before anything: claim the merge, then clear a dead predecessor's leftovers
+First claim the conflicted issue, under the run lock:
+```
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/handle-report.sh" <runid> --merging <N>
+```
+`merging #N claimed` → go on. `claim taken` (exit 2) → another merger has it: stop at once, touch
+nothing, and return `claim taken`. `error: run … is busy` → a script call holds the lock: retry it
+(for up to 10 minutes).
+
+A claim is only ever re-armed once the earlier merger for this run is certainly gone (it returned, or
+the session restarted and killed it). So a merge in progress (`MERGE_HEAD`) or tracked edits in the base
 worktree are **a dead predecessor merger's leftovers**: `git -C <base> merge --abort`, then
 `git -C <base> checkout -- .` (tracked files only — never `clean`), then start.
 

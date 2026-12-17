@@ -4,7 +4,7 @@
 #
 # Usage:
 #   bash handle-report.sh <runid> --wait                    # block (≤ ~4 min) for the next status
-#   bash handle-report.sh <runid> --merging <N> [--again]   # record a merger on #N's conflict, then spawn it
+#   bash handle-report.sh <runid> --merging <N> [--again]   # a merger claims #N's conflict (--again: clear a dead one's)
 #   bash handle-report.sh <runid> --merged <N>              # the merger landed issue-<N>
 #   bash handle-report.sh <runid> --answer <N> <text>       # a human answered #N's question
 #   bash handle-report.sh <runid> --resource <N> --env K=V…  # a human provisioned #N's resource
@@ -30,7 +30,7 @@
 #   (none, pid dead)    held: the module exited without a status
 #
 # Then admit.sh --next refills the freed slots. Every outcome is ONE line; the caller acts only
-# on: needs-human (relay to the human), conflict (--merging, then spawn workflow:merger, then --merged), and
+# on: needs-human (relay to the human), conflict (spawn workflow:merger — it claims with --merging —, then --merged), and
 # error:. A paused issue's needs-human / conflict line is kept in its `paused` file and re-printed
 # by every --wait (and admit.sh --next) until resolved. Exit 0 except on bad usage or error:.
 
@@ -172,7 +172,7 @@ fold() {
             # claim the next number: different files, no conflict, two heads). The repo's own
             # post-fold.sh decides; a failure goes to the merger, with the merge already committed.
             if ! chk="$(post_fold "$n")"; then
-                pause "$n" post-fold "conflict #$n post-fold — issue-$n is merged into $ORCH_BRANCH (merge commit ${sha:0:7}) but the repo's post-fold check failed ($chk): run handle-report.sh $RUNID --merging $n, then spawn workflow:merger to FIX it with a new commit in $ORCH_WT (no reset), then: handle-report.sh $RUNID --merged $n"
+                pause "$n" post-fold "conflict #$n post-fold — issue-$n is merged into $ORCH_BRANCH (merge commit ${sha:0:7}) but the repo's post-fold check failed ($chk): spawn workflow:merger to FIX it with a new commit in $ORCH_WT (no reset; run $RUNID — it claims #$n itself with handle-report.sh $RUNID --merging $n), then: handle-report.sh $RUNID --merged $n"
                 return
             fi
             # Unrecorded, the `done` status stays: the next call re-folds (idempotent) and records it.
@@ -181,7 +181,7 @@ fold() {
             unpause "$n"
             echo "merged #$n ${sha:0:7}" ;;
         conflict)
-            pause "$n" conflict "conflict #$n $(printf '%s\n' "$out" | awk -v b="issue-$n" '$1 == "conflict" && $2 == b {print $3}') — run handle-report.sh $RUNID --merging $n, then spawn workflow:merger for issue-$n into $ORCH_BRANCH in $ORCH_WT, then: handle-report.sh $RUNID --merged $n" ;;
+            pause "$n" conflict "conflict #$n $(printf '%s\n' "$out" | awk -v b="issue-$n" '$1 == "conflict" && $2 == b {print $3}') — spawn workflow:merger for issue-$n into $ORCH_BRANCH in $ORCH_WT (run $RUNID — it claims #$n itself with handle-report.sh $RUNID --merging $n), then: handle-report.sh $RUNID --merged $n" ;;
         *)
             hold "$n" "fold failed: $(printf '%s' "$out" | tail -1)" ;;
     esac
@@ -262,9 +262,10 @@ case "$MODE" in
     done
     echo "waiting: $(printf '%s ' "${WAITSET[@]}" | xargs | tr ' ' ',')" ;;
 --merging)
-    # Recorded BEFORE the merger is spawned: every re-print then names the running merger instead of
-    # asking for one, so a repeat never starts a second in the same worktree.
-    # --again: only once the recorded merger is certainly gone — its Agent call returned without
+    # The MERGER claims its conflict, under the run lock, before it touches anything: claimed (0) it
+    # goes on; `claim taken` (2) it stops at once. So a second merger never works the same worktree,
+    # and a lost line never strands the run (the conflict line asks for a merger until one claims it).
+    # --again clears a claim, only once its merger is certainly gone — its Agent call returned without
     # landing, or the Claude Code session restarted (which kills it); the runbook holds that rule.
     # No worktree check: a killed merger's leftovers look like one at work, and the next merger
     # cleans them up itself (agents/merger.md).
@@ -273,10 +274,16 @@ case "$MODE" in
     f="$(issue_dir "$N")/paused"
     case "$(head -1 "$f" 2>/dev/null)" in conflict|post-fold) ;; *) die "#$N is not paused on a conflict" ;; esac
     if [ $# -eq 2 ]; then
-        merging_since "$N" >/dev/null || die "no merger is recorded on #$N — run --merging $N"
-    elif merging_since "$N" >/dev/null; then merging_line "$N"; exit 0; fi
-    { head -2 "$f"; echo "merging $(date +%s)"; } >"$f.tmp" && mv -f "$f.tmp" "$f" || die "cannot record the merger on #$N"
-    echo "merging #$N recorded — spawn workflow:merger now, passing it this conflict line verbatim: $(paused_line "$N") — then --merged $N (or --hold $N) when it returns" ;;
+        merging_since "$N" >/dev/null || die "no merger is recorded on #$N — spawn workflow:merger (it claims #$N itself)"
+        head -2 "$f" >"$f.tmp" && mv -f "$f.tmp" "$f" || die "cannot clear the merger claim on #$N"
+        echo "merger claim on #$N cleared — spawn workflow:merger now for: $(paused_line "$N")"
+        exit 0
+    fi
+    if merging_since "$N" >/dev/null; then
+        echo "claim taken: another merger claimed #$N at $(merging_since "$N") — stop now and touch nothing"; exit 2
+    fi
+    { head -2 "$f"; echo "merging $(date +%s)"; } >"$f.tmp" && mv -f "$f.tmp" "$f" || die "cannot record the merger claim on #$N"
+    echo "merging #$N claimed — you are its merger; go on" ;;
 --merged)
     [ $# -eq 1 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac

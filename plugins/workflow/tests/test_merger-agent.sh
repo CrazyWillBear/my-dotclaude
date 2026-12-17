@@ -67,6 +67,8 @@ assert_contains "the sha is read off the base branch" "$content" "rev-parse HEAD
 # merges that never needed it — and nothing else would catch that.
 echo "test: a dead predecessor merger's leftovers are cleared, and its committed merge gated, never redone"
 assert_contains "a step before everything else" "$content" "### Step 0 — before anything"
+assert_contains "the merger claims the merge under the run lock first" "$content" 'scripts/handle-report.sh" <runid> --merging <N>'
+assert_contains "and stops at once when another merger holds it" "$content" "return \`claim taken\`"
 assert_contains "a merge in progress is aborted" "$content" "a dead predecessor merger's leftovers"
 assert_contains "tracked edits only are dropped" "$content" "git -C <base> checkout -- .\` (tracked files only"
 assert_contains "Boundaries allow exactly that" "$content" "beyond Step 0's"

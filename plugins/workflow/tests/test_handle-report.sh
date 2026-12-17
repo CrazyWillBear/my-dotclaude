@@ -373,15 +373,15 @@ readmit 16
 reset; mkrun 16 done
 STUB_POSTFOLD_FAIL=1 run --wait
 assert_contains "handed to the merger with the check's message" "$OUT" "conflict #16 post-fold"
-assert_contains "recording the merger first" "$OUT" "run handle-report.sh r1 --merging 16, then spawn workflow:merger to FIX it"
+assert_contains "spawning a merger that claims it itself" "$OUT" "spawn workflow:merger to FIX it with a new commit in $ORCH_WT (no reset; run r1 — it claims #16 itself with handle-report.sh r1 --merging 16)"
 assert_contains "naming the failure" "$OUT" "two alembic heads"
 assert_not_contains "and not logged merged" "$(state | grep '^merged=')" "16"
 assert_equals "and parks it as post-fold (admission and other folds wait)" "$(head -1 "$(rdir 16)/paused")" "post-fold"
 run --merging 16
-assert_contains "a post-fold fix is recorded as merging too" "$OUT" "merging #16 recorded"
+assert_contains "a post-fold fix is claimed too" "$OUT" "merging #16 claimed"
 printf 'leftover\n' >>"$ORCH_WT/f"   # a killed merger's tracked edit; the branch is already an ancestor
 run --merging 16 --again
-assert_contains "--again is allowed on a dead merger's leftovers (the next merger cleans them up)" "$OUT" "merging #16 recorded"
+assert_contains "--again is allowed on a dead merger's leftovers (the next merger cleans them up)" "$OUT" "merger claim on #16 cleared"
 git -C "$ORCH_WT" checkout -q -- f
 run --merged 16
 assert_contains "--merged records it once the merger's fix is in" "$OUT" "merged #16"
@@ -406,24 +406,25 @@ run --wait
 assert_contains "19 merges" "$OUT" "merged #19"
 mkrun 20 done
 run --wait
-assert_contains "20 conflicts, and the caller is told to record the merger before spawning it" "$OUT" "conflict #20 f — run handle-report.sh r1 --merging 20, then spawn workflow:merger"
+assert_contains "20 conflicts, and the caller is told to spawn a merger, which claims it itself" "$OUT" "conflict #20 f — spawn workflow:merger for issue-20 into orchestrate-r1 in $ORCH_WT (run r1 — it claims #20 itself with handle-report.sh r1 --merging 20), then: handle-report.sh r1 --merged 20"
 mkrun 21 done
 run --wait
 assert_contains "21 is queued behind the merger on #20" "$OUT" "queued #21 its fold waits for the merger on #20"
-assert_contains "and the conflict line is re-printed, whole, until --merged" "$OUT" "conflict #20 f — run handle-report.sh r1 --merging 20, then spawn workflow:merger"
+assert_contains "and the conflict line is re-printed, whole, until a merger claims it" "$OUT" "conflict #20 f — spawn workflow:merger for issue-20"
 OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
-assert_contains "admit.sh --next re-prints it too" "$OUT" "conflict #20 f — run handle-report.sh r1 --merging 20, then spawn workflow:merger"
+assert_contains "admit.sh --next re-prints it too" "$OUT" "conflict #20 f — spawn workflow:merger for issue-20"
 run --merging 12
 assert_equals "--merging refuses an issue not paused on a conflict" "$RC" "1"
 run --merging 20
-assert_contains "--merging records the merger: spawn it now" "$OUT" "merging #20 recorded"
+assert_equals "the merger's claim succeeds" "$RC" "0"
+assert_contains "and says so" "$OUT" "merging #20 claimed"
 run --merging 20
-assert_not_contains "a second --merging never says spawn again" "$OUT" "recorded"
-assert_contains "it names the running merger instead, and since when" "$OUT" "merging #20 since "
+assert_equals "a second merger's claim fails" "$RC" "2"
+assert_contains "and tells it to stop" "$OUT" "claim taken"
 if sed -n 3p "$(rdir 20)/paused" | grep -qE '^merging [0-9]+$'; then ok "the record carries its time"; else no "no time on the merging record"; fi
 OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
-assert_contains "once recorded, the re-print says a merger is running" "$OUT" "merging #20 since "
-assert_contains "and what to run when it returns" "$OUT" " — run handle-report.sh r1 --merged 20 (or --hold 20) when the merger returns"
+assert_contains "once claimed, the re-print says a merger is running" "$OUT" "merging #20 since "
+assert_contains "and what to run when it returns" "$OUT" "a merger claimed it: wait for it, then handle-report.sh r1 --merged 20 (or --hold 20) when it returns"
 assert_not_contains "and never asks for another one" "$OUT" "spawn workflow:merger"
 mkdir -p "$(rdir 95)"; printf 'conflict\nconflict #95 x — run handle-report.sh r1 --merging 95\n' >"$(rdir 95)/paused"
 run --merging 95 --again
@@ -431,8 +432,12 @@ assert_equals "--again refuses a conflict with no merger recorded" "$RC" "1"
 assert_contains "saying so" "$ERR" "no merger is recorded on #95"
 rm -rf "$(rdir 95)"
 run --merging 20 --again
-assert_contains "--again re-issues the spawn for a merger that returned without landing" "$OUT" "merging #20 recorded"
-assert_contains "with the conflict line for the merger, which a compacted session no longer has" "$OUT" "conflict #20 f — run handle-report.sh r1 --merging 20"
+assert_contains "--again clears the claim of a merger that returned without landing" "$OUT" "merger claim on #20 cleared"
+assert_contains "with the conflict line for the next merger" "$OUT" "conflict #20 f — spawn workflow:merger for issue-20"
+OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
+assert_contains "and the conflict line asks for a merger again" "$OUT" "conflict #20 f — spawn workflow:merger for issue-20"
+run --merging 20
+assert_contains "which can claim it" "$OUT" "merging #20 claimed"
 assert_not_contains "and is not merged" "$(state | grep "^merged=")" "21"
 run --merged 20
 assert_equals "--merged refuses an unmerged branch" "$RC" "1"
