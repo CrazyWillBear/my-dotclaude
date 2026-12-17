@@ -170,6 +170,22 @@ assert_contains "says so" "$ERR" "error: cannot read the run log"
 assert_equals "nothing started" "$(sleep 0.3; grep -v '^live ' "$STUB_LOG.run")" ""
 assert_equals "the status is back for the next call" "$(cat "$(rdir 17)/status" 2>/dev/null)" "escalate review-cap"
 
+echo "test: an escalation the run log cannot record starts no module, its status kept for the next call"
+reset; mkrun 17 "escalate review-cap"
+STUB_RUNLOG_FAIL=append run --wait
+assert_equals "exit 1" "$RC" "1"
+assert_contains "says so" "$ERR" "error: cannot write the run log"
+assert_equals "nothing started" "$(sleep 0.3; grep -v '^live ' "$STUB_LOG.run")" ""
+assert_equals "the status is back for the next call" "$(cat "$(rdir 17)/status" 2>/dev/null)" "escalate review-cap"
+
+echo "test: a hold the run log cannot record fails loud, its status kept for the next call"
+reset; mkrun 12 "failed x"
+STUB_RUNLOG_FAIL=append run --wait
+assert_equals "exit 1" "$RC" "1"
+assert_contains "says so" "$ERR" "error: cannot write the run log"
+assert_equals "the status is back for the next call" "$(cat "$(rdir 12)/status" 2>/dev/null)" "failed x"
+reset; live_module 12
+
 echo "test: escalate at trivial starts the module again at standard, on the same worktree"
 reset; mkrun 17 "escalate review-cap"
 run --wait

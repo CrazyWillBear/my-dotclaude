@@ -39,7 +39,8 @@ TMP="$(mktemp -d)" || die "cannot create a temp dir"
 trap 'rm -rf "${TMP:?}"' EXIT
 
 hold() {
-    runlog append "$RUNID" held "$(jq -cn --argjson n "$1" --arg why "$2" '{n: $n, why: $why}')" >/dev/null
+    runlog append "$RUNID" held "$(jq -cn --argjson n "$1" --arg why "$2" '{n: $n, why: $why}')" >/dev/null \
+        || die "cannot write the run log — #$1 not held ($2)"
     echo "held #$1 $2"
 }
 
@@ -94,7 +95,8 @@ start() {
     [ "$rc" -eq 0 ] || { hold "$n" "$(tail -1 "$TMP/prov-$n.msg")"; return 1; }
     # Write-ahead: `admitted` before the module starts. A crash between the two leaves an in-flight
     # issue with no module, which --wait holds; the other order could admit it twice.
-    runlog append "$RUNID" admitted "{\"n\":$n,\"tier\":\"$(tier_of "$n")\"}" >/dev/null
+    runlog append "$RUNID" admitted "{\"n\":$n,\"tier\":\"$(tier_of "$n")\"}" >/dev/null \
+        || die "cannot write the run log — #$n was not started"
     start_module "$n" "$(tier_of "$n")" 2>"$TMP/start-$n.err" \
         || { hold "$n" "module failed to start: $(tail -1 "$TMP/start-$n.err")"; return 1; }
     echo "admitted #$n tier=$(tier_of "$n")"

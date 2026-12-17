@@ -91,13 +91,14 @@ kept_note() { local b; b="$(salvage "$1")"; [ -z "$b" ] || printf ' (work kept o
 # editing the worktree, which salvage would snapshot mid-edit.
 hold() {
     bash "$INFRA/reap.sh" "$RUNID/$1" >/dev/null 2>&1
-    runlog append "$RUNID" held "$(jq -cn --argjson n "$1" --arg why "$2" '{n: $n, why: $why}')" >/dev/null
+    runlog append "$RUNID" held "$(jq -cn --argjson n "$1" --arg why "$2" '{n: $n, why: $why}')" >/dev/null \
+        || runlog_fail "$1" write
     echo "held #$1 $2$(kept_note "$1")"
 }
 # runlog_fail <N> <read|write> — a step that cannot use the run log stops BEFORE its effect, with
-# #N's consumed status put back so the next call acts on it again.
+# the status --wait consumed for it (CONSUMED) put back so the next call acts on it again.
 runlog_fail() {
-    [ ! -f "$(issue_dir "$1")/status.acted" ] || mv -f "$(issue_dir "$1")/status.acted" "$(issue_dir "$1")/status"
+    [ -z "${CONSUMED:-}" ] || mv -f "$CONSUMED" "${CONSUMED%.acted}"
     die "cannot $2 the run log — #$1 is left as it was; fix it, then call again"
 }
 pause() { printf '%s\n' "$2" >"$(issue_dir "$1")/paused"; }
@@ -164,8 +165,10 @@ fold() {
                 echo "conflict #$n post-fold — issue-$n is merged into $ORCH_BRANCH (merge commit ${sha:0:7}) but the repo's post-fold check failed ($chk): spawn workflow:merger to FIX it with a new commit in $ORCH_WT (no reset), then: handle-report.sh $RUNID --merged $n"
                 return
             fi
+            # Unrecorded, the `done` status stays: the next call re-folds (idempotent) and records it.
+            runlog append "$RUNID" merged "$(jq -cn --argjson n "$n" --arg s "$sha" '{n: $n, sha: $s}')" >/dev/null \
+                || runlog_fail "$n" write
             unpause "$n"
-            runlog append "$RUNID" merged "$(jq -cn --argjson n "$n" --arg s "$sha" '{n: $n, sha: $s}')" >/dev/null
             echo "merged #$n ${sha:0:7}" ;;
         conflict)
             pause "$n" conflict
@@ -188,7 +191,7 @@ act() {
                 *) hold "$n" "failed: escalate past complex"; return ;;
             esac
             runlog append "$RUNID" escalated "$(jq -cn --argjson n "$n" --arg f "$from" --arg t "$to" --arg r "${line#escalate }" \
-                '{n: $n, from: $f, to: $t, reason: $r}')" >/dev/null
+                '{n: $n, from: $f, to: $t, reason: $r}')" >/dev/null || runlog_fail "$n" write
             start_module "$n" "$to" || { hold "$n" "could not start the $to module"; return; }
             echo "escalated #$n $from→$to (${line#escalate })" ;;
         needs-human)
@@ -231,7 +234,7 @@ case "$MODE" in
             # `done`: its fold is idempotent (merge-fold reports an already-merged branch as merged),
             # and a crash mid-fold must re-fold, not read as "exited without a status".
             if [ -s "$d/status" ] && [ "$(head -c 5 "$d/status")" = "done" ]; then act "$n" "$(clean <"$d/status")"
-            elif [ -s "$d/status" ] && mv -f "$d/status" "$d/status.acted"; then act "$n" "$(clean <"$d/status.acted")"
+            elif [ -s "$d/status" ] && mv -f "$d/status" "$d/status.acted"; then CONSUMED="$d/status.acted"; act "$n" "$(clean <"$d/status.acted")"
             else act "$n" "failed module exited without a status: $(tail -1 "$d/run.log" 2>/dev/null | clean)"; fi
             next; exit 0
         done
@@ -244,8 +247,9 @@ case "$MODE" in
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     git -C "$ORCH_WT" merge-base --is-ancestor "issue-$N" HEAD 2>/dev/null \
         || die "issue-$N is not merged into $ORCH_BRANCH yet"
+    runlog append "$RUNID" merged "$(jq -cn --argjson n "$N" --arg s "$(git -C "$ORCH_WT" rev-parse HEAD)" '{n: $n, sha: $s}')" >/dev/null \
+        || die "cannot write the run log — #$N not recorded merged; run --merged $N again"
     unpause "$N"
-    runlog append "$RUNID" merged "$(jq -cn --argjson n "$N" --arg s "$(git -C "$ORCH_WT" rev-parse HEAD)" '{n: $n, sha: $s}')" >/dev/null
     echo "merged #$N $(git -C "$ORCH_WT" rev-parse --short=7 HEAD)"
     drain_folds
     next ;;
@@ -312,7 +316,7 @@ case "$MODE" in
         mkdir -p "$d" || die "cannot recreate $d"
         [ ! -f "$old/env" ] || cp -p "$old/env" "$d/env" || die "cannot carry #$N's env over"
     fi
-    runlog append "$RUNID" released "{\"n\":$N}" >/dev/null
+    runlog append "$RUNID" released "{\"n\":$N}" >/dev/null || die "cannot write the run log — #$N is still held; run --retry $N again"
     echo "released #$N"
     next ;;
 --max)

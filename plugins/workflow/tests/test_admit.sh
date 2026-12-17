@@ -126,6 +126,13 @@ STUB_RUNLOG_FAIL=state run r1 14
 assert_equals "a single admission stops too" "$RC" "1"
 assert_equals "and starts nothing" "$(sleep 0.3; cat "$STUB_LOG.run")" ""
 
+echo "test: an admission the run log cannot record starts no module"
+STUB_RUNLOG_FAIL=append run r1 14
+sleep 0.3
+assert_equals "exit 1" "$RC" "1"
+assert_contains "says so" "$ERR" "error: cannot write the run log"
+assert_equals "no module started (it would run unrecorded: never waited on, never stopped)" "$(cat "$STUB_LOG.run")" ""
+
 echo "test: a merge frees a slot and satisfies a blocker"
 (cd "$REPO" && bash "$RUNLOG" append r1 merged '{"n":11,"sha":"abc"}')
 run r1 --next
