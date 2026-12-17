@@ -15,7 +15,9 @@ slip through. You do **not** close issues, comment, push, or review — that sta
 orchestrator's job.
 
 ## Input
-The orchestrator gives you: the **absolute base-repo path** and its **base branch**; the **ordered
+The orchestrator gives you: the **orchestration worktree** (`<base>` below: the absolute path the
+conflict line names, checked out on the run branch `orchestrate-<runid>` — that run branch is the
+**base branch** you merge into, never the repo's primary checkout or default branch); the **ordered
 list of completed issues** (each: issue number `N`, branch `issue-<N>`, and its **absolute worktree
 path**); and the project's **done-check command** (its tests, linter, type-checker — from the
 project's `CLAUDE.md` / `STYLEGUIDE.md` / config); and the **run id**. You merge in ascending
@@ -48,6 +50,9 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/handle-report.sh" <runid> --merging <N>
 (for up to 10 minutes). Anything else (after the busy retries) → stop at once, touch nothing, and return that line verbatim
 (`claim taken …` means another merger has it; `error: #N is not paused on a conflict` means there is nothing to merge).
 
+Before any cleanup, `git -C <base> rev-parse --abbrev-ref HEAD` must print the run branch the conflict line names (`orchestrate-<runid>`).
+Anything else → stop, touch nothing, and return `cannot clean <base>: on <branch>, not orchestrate-<runid>`.
+
 A claim is only ever re-armed once the earlier merger for this run is certainly gone (it returned, or
 the session restarted and killed it). So anything left in the base worktree is
 **a dead predecessor merger's leftovers**. Clear it, in this order:
@@ -70,7 +75,7 @@ done-check). After any fix commit, run the gate again.
 ```
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/merge-fold.sh" --allow-behind <base-branch> issue-<N1> issue-<N2> ...
 ```
-Run it from the **base repo path**, in ascending issue number. The orchestrator's launch check
+Run it in `<base>` (the orchestration worktree), in ascending issue number. The orchestrator's launch check
 already gated the starting base; `--allow-behind` lets upstream movement during the run pass without
 stalling the conflicted remainder. It folds every branch that merges
 **without a conflict** straight onto the base — deterministically, with no model and no test run —
