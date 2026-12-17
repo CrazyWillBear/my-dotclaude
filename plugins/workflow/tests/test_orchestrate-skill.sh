@@ -93,6 +93,7 @@ assert_contains "the merger claims the conflict itself" "$BODY" "it claims the m
 assert_contains "a lost merger is re-spawned through the script" "$BODY" "--merging N --again\` (it clears the claim), then spawn"
 assert_contains "--again only once the merger is certainly gone" "$BODY" "only when that merger's Agent call returned to you without landing"
 case "$BODY" in *"compacted since"*) no "a compaction does not end a merger" ;; *) ok "a compaction is no reason for --again" ;; esac
+assert_contains "a conflict-stop is held only with the merger gone" "$BODY" "\`handle-report.sh <runid> --hold N --merger-stopped\`"
 assert_contains "a recorded merger is never spawned again" "$BODY" "| \`merging #N since … — …\` | a merger has claimed #N"
 assert_contains "a blocker closed mid-run defers its dependents to a relaunch" "$BODY" "| \`note: blocker #B closed after launch …\` | nothing to do"
 assert_contains "a relaunch only after this run's PR is merged" "$BODY" "after this run's PR is merged and the base branch pulled"

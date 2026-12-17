@@ -8,7 +8,7 @@
 #   bash handle-report.sh <runid> --merged <N>              # the merger landed issue-<N>
 #   bash handle-report.sh <runid> --answer <N> <text>       # a human answered #N's question
 #   bash handle-report.sh <runid> --resource <N> --env K=V…  # a human provisioned #N's resource
-#   bash handle-report.sh <runid> --hold <N> [why]          # stop #N's module and hold it; the run goes on
+#   bash handle-report.sh <runid> --hold <N> [--merger-stopped] [why]  # stop #N's module and hold it; the run goes on
 #   bash handle-report.sh <runid> --retry <N>               # lift #N's hold: it is admitted afresh
 #   bash handle-report.sh <runid> --max <N>                 # change the run's worker cap mid-run
 #
@@ -38,7 +38,7 @@ set -uo pipefail
 # shellcheck source=run-env.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-env.sh"
 
-USAGE="usage: handle-report.sh <runid> --wait | --merging N [--again] | --merged N | --answer N <text> | --resource N --env K=V... | --hold N [why] | --retry N | --max N"
+USAGE="usage: handle-report.sh <runid> --wait | --merging N [--again] | --merged N | --answer N <text> | --resource N --env K=V... | --hold N [--merger-stopped] [why] | --retry N | --max N"
 [ $# -ge 2 ] || die "$USAGE"
 load_run "$1"; shift
 MODE="$1"; shift
@@ -335,6 +335,13 @@ case "$MODE" in
             unpause "$N"; echo "held #$N (its leftover pause lifted)"
             drain_folds; next; exit 0 ;;
     esac
+    # A merger that claimed #N may still be working the orchestration worktree: lifting its pause
+    # would let other folds land under it. Only once its Agent call returned (a conflict-stop
+    # included) or the session restarted does the operator say --merger-stopped.
+    if [ "${1:-}" = --merger-stopped ]; then shift
+    elif merging_since "$N" >/dev/null; then
+        die "a merger claimed #$N and may still be working — only once its Agent call returned (or the session restarted): --hold $N --merger-stopped"
+    fi
     kill_worker "$N" || die "could not stop #$N's module"
     hold "$N" "${*:-held by the operator}"
     drain_folds
