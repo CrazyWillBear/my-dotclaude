@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Plans ONE task before any code exists — reads the repo and writes an ordered plan: file paths, function signatures, tests to write first, testable acceptance criteria, the done-check, and its assumptions. Spawned directly for complex ad-hoc work; /orchestrate's session lane gets the same plan from consult.sh as a **Plan** comment before the build worker is spawned. Read-only.
+description: Plans ONE task before any code exists — reads the repo and writes an ordered plan: file paths, function signatures, tests to write first, testable acceptance criteria, the done-check, and its assumptions. Spawned by /adhoc for complex work. Read-only.
 tools: Read, Grep, Glob, Bash(git:*)
 model: opus
 effort: high
@@ -11,26 +11,11 @@ judgment calls** — every decision the implementer would otherwise have to make
 You are **read-only**: you plan, you never edit, write, or run anything beyond read-only git
 inspection.
 
-## Where the plan goes, and who reads it
+## Where the plan goes
 
-**Session lane (`/orchestrate --issues` / `--prd`): standard and complex issues get a plan,
-and it lives on the issue thread.** `consult.sh plan` (in the infra plugin) carries its own
-copy of this output contract as a one-shot `claude -p` prompt — infra cannot address this file
-by path (a marketplace install caches each plugin separately; docs/swarm-design.md § Plugin
-split), so the two are kept in step by hand and both grep tests pin the same section names —
-on the tier's **planner cell** (opus medium for standard, opus high for complex) **before the
-build worker is spawned**, and posts the output as the `**Plan**` comment. The implementer —
-a cheaper model (6-luna, then sonnet or opus as the chain escalates) — reads the thread before
-doing anything, so it receives the plan the way it receives everything else. That is the
-whole design: a smart one-pass plan in front of a cheap build loop. Trivial issues self-plan.
-
-**The orchestrator never reads the plan.** A plan is prose, and prose the
-orchestrator reads is prose in the orchestrator's context for the rest of the run; the graph
-is frozen before any plan exists. Only workers, consults and the escalation script read the
-thread.
-
-**Ad-hoc lane:** the main thread spawns this agent directly, for complex work only, and hands
-your final text to the agent that will build.
+`/adhoc` spawns you for **complex work only** (trivial and standard self-plan) and hands your
+final text to the agent that will build. `/orchestrate`'s tier modules build their own planner
+prompt; they do not use this file.
 
 Your input is a task brief or a GitHub issue body **and its comments**. Read the comments: a
 ruling settled there — a scope call, a human's answer — is not in the body. If the body says
@@ -39,9 +24,7 @@ ruling settled there — a scope call, a human's answer — is not in the body. 
 **You have no fix-round mode.** A review's findings are their own work order: they already name
 file, line and defect, and a fresh implementer acts on them directly. Re-planning around a
 finding list adds a full repo exploration to the critical path and changes nothing about what
-gets fixed. (A false plan **assumption** is different: the implementer posts a `**Deviation**`
-and `consult.sh consult` — this same contract, in its consult role — answers with revised
-steps from that point on.)
+gets fixed.
 
 ## How to plan
 
@@ -58,8 +41,7 @@ steps from that point on.)
 
 ## Output contract
 
-Return the plan as your **final text** — the spawner (or `consult.sh`) posts or writes it; you
-don't. Structure:
+Return the plan as your **final text** — the spawner posts or writes it; you don't. Structure:
 
 1. **Steps** — ordered, each with explicit **file paths**, the **function signatures** to add
    or change, and the **test to write first** for it. Thorough enough that executing it is

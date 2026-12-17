@@ -15,20 +15,19 @@
 # its head is the arithmetic this design keeps out of prose. `state` folds them into
 # `in_flight=` (admitted − merged − held) and `merged=`.
 #
-# The issue thread is the coordination medium (decision 12), which makes almost
-# everything a run log would traditionally store redundant — and a stored copy is
-# worse than redundant, because it can disagree with the truth:
+# The issue thread is the coordination medium, which makes almost everything a run log would
+# traditionally store redundant — and a stored copy is worse than redundant, because it can
+# disagree with the truth:
 #
 #   not stored          recovered from
 #   ----------          --------------
-#   started             the run dir's pid and status files
+#   started, status     the module's run dir (pid, status)
 #   reviewed, cycles    the round lines of $RUNDIR/rounds — never a field
 #
-# `held` is stored because a hold is an in-run judgment, not a fact on the issue. `released`
-# is the human lifting a hold (`handle-report.sh --retry`): it drops the issue from `held` AND
-# from `admitted` — a retry is a fresh admission — so a hold is never a dead end for the run.
-# `escalated` ({n, from, to, reason}) is on the thread as a **Handoff**, but stored here too
-# because the escalation rate per tier is a question across runs, not one thread.
+# `held` is stored because a hold is an in-run judgment, not a fact on the issue. `released` is
+# the human lifting a hold (`handle-report.sh --retry`): it drops the issue from `held` AND from
+# `admitted` — a retry is a fresh admission. `escalated` (from, to, reason) is on the thread as a
+# **Handoff** too, but stored here so escalation rates can be compared across runs.
 #
 # Append-only means no read-modify-write: no lost updates, and no format drift
 # after a compact. Each line gets a `ts` and the event name; the rest is yours.
