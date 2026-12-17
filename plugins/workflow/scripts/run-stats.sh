@@ -36,7 +36,7 @@ for t in tiers:
     n = len(rs)
     peaks = sorted((r.get("peak_context") or {}).get("implementer") or 0 for r in rs)
     print("%-9s %6d %8.0f%% %7.2f %10.2f %10d" % (
-        t, n, 100.0 * sum(1 for r in rs if r.get("escalations")) / n,
+        t, n, 100.0 * sum(1 for r in rs if r.get("tier_final") != r.get("tier_label")) / n,  # escalated: ended on another tier
         sum(r.get("review_rounds") or 0 for r in rs) / n,
         sum((r.get("cost_usd") or {}).get("total") or 0 for r in rs) / n,
         peaks[math.ceil(0.9 * n) - 1]))  # nearest-rank p90

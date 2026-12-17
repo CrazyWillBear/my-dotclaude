@@ -21,11 +21,12 @@ assert_contains()     { case "$2" in *"$3"*) ok "$1" ;; *) no "$1 (missing '$3' 
 assert_not_contains() { case "$2" in *"$3"*) no "$1 (unexpected '$3')" ;; *) ok "$1" ;; esac; }
 
 export ORCH_STATS_FILE="$WORK/stats.jsonl" HOME="$WORK/home"
-# rec <repo> <ts> <prd> <tier_label> <escalated 0|1> <rounds> <total $> <implementer peak>
+# rec <repo> <ts> <prd> <tier_label> <escalated 0|1> <rounds> <total $> <implementer peak> — an escalated
+# record ends on complex; a complex one with e=1 is a complex failure, ledgered but not escalated.
 rec() {
     jq -cn --arg r "$1" --arg ts "$2" --argjson p "$3" --arg t "$4" --argjson e "$5" --argjson n "$6" \
         --argjson c "$7" --argjson k "$8" \
-        '{ts:$ts, repo:$r, run:"r1", issue:1, prd:$p, tier_label:$t, tier_final:$t, status:"done",
+        '{ts:$ts, repo:$r, run:"r1", issue:1, prd:$p, tier_label:$t, tier_final:(if $e == 1 then "complex" else $t end), status:"done",
           escalations:(if $e == 1 then [{from:$t, reason:"review-cap"}] else [] end), review_rounds:$n,
           cost_usd:{total:$c}, peak_context:{implementer:$k}}' >>"$ORCH_STATS_FILE"
 }
@@ -38,6 +39,7 @@ done
 rec a/b 2026-12-10T00:00:00Z 6 standard 0 2 1.0 50000
 rec a/b 2026-12-12T00:00:00Z 6 standard 1 3 2.0 70000
 rec c/d 2026-11-01T00:00:00Z 7 complex 0 1 4.0 200000
+rec c/d 2026-11-02T00:00:00Z 7 complex 1 2 2.0 100000
 echo 'not json' >>"$ORCH_STATS_FILE"
 SUM="$(cksum <"$ORCH_STATS_FILE")"
 
@@ -47,7 +49,7 @@ assert_equals "exit 0" "$RC" "0"
 assert_contains "has a header" "$OUT" "tier"
 assert_equals "trivial row" "$(row "$OUT" trivial)" "trivial 10 30% 1.00 0.50 9000"
 assert_equals "standard row" "$(row "$OUT" standard)" "standard 2 50% 2.50 1.50 70000"
-assert_equals "complex row" "$(row "$OUT" complex)" "complex 1 0% 1.00 4.00 200000"
+assert_equals "complex row: a complex failure is not an escalation" "$(row "$OUT" complex)" "complex 2 0% 1.50 3.00 200000"
 assert_equals "tiers in routing order" "$(printf '%s\n' "$OUT" | awk 'NR > 1 { printf "%s ", $1 }')" "trivial standard complex "
 assert_equals "read-only" "$(cksum <"$ORCH_STATS_FILE")" "$SUM"
 
