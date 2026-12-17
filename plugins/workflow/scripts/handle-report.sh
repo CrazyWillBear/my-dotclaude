@@ -50,8 +50,13 @@ module_pid() {
     pid="$(head -1 "$d/pid" 2>/dev/null)"
     case "$pid" in ''|*[!0-9]*) return 1 ;; esac
     [ "$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$pid" ] || return 1
-    case "$(ps -ww -o args= -p "$pid" 2>/dev/null) " in *run-issue.sh*" $d "*) echo "$pid" ;; *) return 1 ;; esac
+    # Exact argv bytes from /proc (ps renders non-ASCII as '?' under a C locale).
+    tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | grep -q '/run-issue\.sh$' || return 1
+    tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | grep -qFx -- "$d" || return 1
+    echo "$pid"
 }
+# clean — worker-writable text (status, run.log) as one capped line with no control characters.
+clean() { head -1 | cut -c1-300 | tr -d '[:cntrl:]'; }
 # exited <N> — the ONE liveness test: never the status file.
 exited() { ! module_pid "$1" >/dev/null; }
 
@@ -236,8 +241,8 @@ case "$MODE" in
             exited "$n" || continue
             d="$(issue_dir "$n")"
             # The worker can forge it: one line, capped, no control characters (no terminal escapes).
-            if [ -s "$d/status" ]; then act "$n" "$(head -1 "$d/status" | cut -c1-300 | tr -d '[:cntrl:]')"
-            else act "$n" "failed module exited without a status: $(tail -1 "$d/run.log" 2>/dev/null)"; fi
+            if [ -s "$d/status" ]; then act "$n" "$(clean <"$d/status")"
+            else act "$n" "failed module exited without a status: $(tail -1 "$d/run.log" 2>/dev/null | clean)"; fi
             next; exit 0
         done
         [ "$(date +%s)" -lt "$END" ] || break
