@@ -4,32 +4,27 @@
 #
 # Usage:
 #   bash admit.sh <runid> <N>        # admit one issue
-#   bash admit.sh <runid> --next     # collect finished plans, then fill every free slot
+#   bash admit.sh <runid> --next     # fill every free slot
 #
 # Admitting an issue: cut its worktree (`issue-<N>` off the orchestration branch, at
-# <repo>/.worktrees/<runid>/issue-<N>); a trivial issue is spawned at once (spawn.sh,
-# attempt 0, run-log `admitted`). A standard or complex one first needs a **Plan**:
-# consult.sh runs DETACHED (its own process group, PLAN_TIMEOUT cap, default 30 min) and
-# this call returns — an opus plan outlasts any Bash call. Each later pass COLLECTS finished
-# plans: exit 0 → run-log `planned`, spawn, `admitted`; anything else → `held` (nothing is
-# ever spawned onto an issue with no plan). A planning issue holds its slot and counts as in
-# flight for ready.sh, so it is never admitted twice.
+# <repo>/.worktrees/<runid>/issue-<N>), then start its tier module DETACHED (start_module:
+# run-issue.sh at the issue's tier label, any tier — planning happens inside the module) and
+# log run-log `admitted`.
 #
 # One call at a time per run (run_lock). An existing issue-<N> worktree is reused; an
 # existing issue-<N> BRANCH is reused only when it grew from this run's base — a stale one
 # from an earlier run is held, never built on.
 #
-# A worker is spawned only after the repo's .orchestrate/provision.sh (if it has one) ran: see provision().
+# A module starts only after the repo's .orchestrate/provision.sh (if it has one) ran: see provision().
 #
 # --next first refreshes blocker states (refresh-blockers.sh), then reads merged / held /
-# in-flight from run-log.sh and asks ready.sh what is admissible; readiness is never computed here. A recorded drain (`decision` "drain: …")
-# stops all admission (finished plans are still collected, never spawned).
+# in-flight from run-log.sh and asks ready.sh what is admissible; readiness is never computed here.
 #
 # Output, one line per outcome:
-#   admitted #N tier=<t> attempt=0      planning #N tier=<t>      held #N <why>
+#   admitted #N tier=<t>      held #N <why>      deferred #N <why>
 # then exactly one of:
-#   in-flight: 12,13            something is running (workers, or plans with planning: …)
-#   waiting: planning #N …      only plans are running — call again
+#   in-flight: 12,13            something is running
+#   waiting: <why>              nothing running yet, but call again
 #   nothing-to-do: <why>        nothing running and nothing admissible (ready.sh's reason)
 #   error: <why>                ready.sh's unexplained empty — stop and report (exit 1)
 
@@ -42,8 +37,6 @@ load_run "$1"
 run_lock
 TMP="$(mktemp -d)" || die "cannot create a temp dir"
 trap 'rm -rf "${TMP:?}"' EXIT
-PLANS="$RUN_DIR/plans"
-mkdir -p "$PLANS" || die "cannot create $PLANS"
 
 hold() {
     runlog append "$RUNID" held "$(jq -cn --argjson n "$1" --arg why "$2" '{n: $n, why: $why}')" >/dev/null
@@ -65,8 +58,8 @@ prepare() {
     fi || { hold "$n" "worktree: $(tail -1 "$TMP/wt-$n.err")"; return 1; }
 }
 
-# provision <N> — run the repo's .orchestrate/provision.sh (if any) BEFORE the first spawn, so the
-# worker's tests find their DBs/Redis/S3 on attempt 0. Its stdout is NAME=VALUE lines (the same
+# provision <N> — run the repo's .orchestrate/provision.sh (if any) BEFORE the module starts, so the
+# worker's tests find their DBs/Redis/S3 on its first call. Its stdout is NAME=VALUE lines (the same
 # pairs `--resource` stores; values are never printed or logged). Skipped when the issue already
 # has env (a retry, or a human's --resource). Fails (→ held) on a non-zero exit or a bad pair.
 provision() {
@@ -88,84 +81,33 @@ provision() {
     ( umask 077; printf '%s\0' "${pairs[@]}" >"$(issue_dir "$n")/env" ) || { echo "cannot store the pairs" >&2; return 1; }
 }
 
-spawn_now() {   # spawn_now <N> — attempt 0, logged; 1 when it was held instead, 2 when deferred
-    local rc
-    # A plan can take a while and the run branch moves meanwhile: a clean worktree catches up here
-    # so the worker never needs `git merge` (its permission layer denies it). Diverged/dirty: left alone.
-    safe_git "$(worktree_of "$1")" merge -q --ff-only "$ORCH_BRANCH" >/dev/null 2>&1 || :
-    provision "$1" 2>"$TMP/prov-$1.msg"; rc=$?
-    [ "$rc" -ne 2 ] || { echo "deferred #$1 no time left in this call to provision its env; admitted on the next pass"; return 2; }
-    [ "$rc" -eq 0 ] || { hold "$1" "$(tail -1 "$TMP/prov-$1.msg")"; return 1; }
-    spawn_issue "$1" build 1 0 2>"$TMP/spawn-$1.err" </dev/null \
-        || { hold "$1" "spawn failed: $(tail -1 "$TMP/spawn-$1.err")"; return 1; }
-    runlog append "$RUNID" admitted "{\"n\":$1,\"tier\":\"$(tier_of "$1")\"}" >/dev/null
-    echo "admitted #$1 tier=$(tier_of "$1") attempt=0"
-}
-
-# start <N> — prepare, then spawn (trivial) or start the detached plan. Fails when the issue
-# was held instead: a held pick must not use up a slot.
+# start <N> — prepare, then start the module. 0 started, 1 held instead (a held pick must not use
+# up a slot), 2 deferred.
 start() {
-    local n="$1" tier
+    local n="$1" rc
     prepare "$n" || return
-    tier="$(tier_of "$n")"
-    if [ "$tier" = trivial ]; then spawn_now "$n"; return; fi
-    rm -f "$PLANS/$n.rc" "$PLANS/$n.out" "$PLANS/$n.err"
-    : >"$PLANS/$n.started"
-    # Detached: its own group (set -m), no stdin, and fd 9 (the run lock) closed, so it
-    # neither blocks the next call nor dies with this one.
-    ( set -m; nohup bash -c 'timeout "$1" bash "$2" plan "$3" "$4" "$5" "$6" >"$7.out" 2>"$7.err" </dev/null
-                             echo $? >"$7.rc.tmp" && mv -f "$7.rc.tmp" "$7.rc"' _ "${PLAN_TIMEOUT:-1800}" "$INFRA/consult.sh" \
-        "$RUNID" "$n" "$tier" "$(worktree_of "$n")" "$PLANS/$n" </dev/null >/dev/null 2>&1 9>&- & )
-    echo "planning #$n tier=$tier"
+    # The run branch moves while other issues fold: a clean reused worktree catches up here so the
+    # worker never needs `git merge` (its permission layer denies it). Diverged/dirty: left alone.
+    safe_git "$(worktree_of "$n")" merge -q --ff-only "$ORCH_BRANCH" >/dev/null 2>&1 || :
+    provision "$n" 2>"$TMP/prov-$n.msg"; rc=$?
+    [ "$rc" -ne 2 ] || { echo "deferred #$n no time left in this call to provision its env; admitted on the next pass"; return 2; }
+    [ "$rc" -eq 0 ] || { hold "$n" "$(tail -1 "$TMP/prov-$n.msg")"; return 1; }
+    start_module "$n" "$(tier_of "$n")" 2>"$TMP/start-$n.err" \
+        || { hold "$n" "module failed to start: $(tail -1 "$TMP/start-$n.err")"; return 1; }
+    runlog append "$RUNID" admitted "{\"n\":$n,\"tier\":\"$(tier_of "$n")\"}" >/dev/null
+    echo "admitted #$n tier=$(tier_of "$n")"
 }
-
-# collect — every finished plan becomes a spawn or a hold. A good plan needs a free worker
-# slot: when --max was lowered under it, it waits (`.rc.deferred`, still counted as planning)
-# and is looked at again on the next pass.
-collect() {
-    local f n rc live
-    live="$(run_state in_flight | wc -w)"
-    for f in "$PLANS"/*.rc.deferred; do [ -e "$f" ] && mv -f "$f" "${f%.deferred}"; done
-    for f in "$PLANS"/*.rc; do
-        [ -e "$f" ] || continue
-        n="$(basename "$f" .rc)"; rc="$(head -1 "$f")"
-        if [ -n "$DRAIN" ]; then
-            hold "$n" "plan finished after the drain — not spawned"
-        elif [ "$rc" = 0 ]; then
-            if [ "$live" -ge "$MAX" ]; then mv -f "$f" "$f.deferred"; continue; fi
-            runlog append "$RUNID" planned "{\"n\":$n}" >/dev/null
-            spawn_now "$n"; rc=$?
-            [ "$rc" -ne 2 ] || { mv -f "$f" "$f.deferred"; continue; }
-            [ "$rc" -ne 0 ] || live=$((live + 1))
-        elif [ "$rc" = 124 ]; then
-            hold "$n" "plan timed out after ${PLAN_TIMEOUT:-1800}s"
-        else
-            hold "$n" "plan failed: $(tail -1 "$PLANS/$n.err" 2>/dev/null)"
-        fi
-        rm -f "$PLANS/$n".*
-    done
-}
-
-planning() { for f in "$PLANS"/*.started; do [ -e "$f" ] && basename "$f" .started; done; }
 
 final_line() {
-    local f p
-    f="$(run_state in_flight | xargs)"; p="$(planning | xargs)"
-    if [ -n "$f" ]; then
-        echo "in-flight: ${f// /,}${p:+ planning: ${p// /,}}"
-    elif [ -n "$p" ]; then
-        echo "waiting: planning #${p// /, #} — call handle-report.sh $RUNID --wait again"
-    else
-        return 1
-    fi
+    local f
+    f="$(run_state in_flight | xargs)"
+    [ -n "$f" ] || return 1
+    echo "in-flight: ${f// /,}"
 }
 
-STATE="$(runlog state "$RUNID" 2>/dev/null)"
-DRAIN="$(printf '%s\n' "$STATE" | sed -n 's/^decision=\(drain: .*\)$/\1/p' | head -1)"
 # A fold whose post-fold check failed is committed on the run branch until the merger fixes it: no
-# new worktree, plan collection or fast-forward may start from that tree meanwhile.
+# new worktree or fast-forward may start from that tree meanwhile.
 PF="$(grep -lx 'post-fold' "$RUN_DIR"/issue-*/paused 2>/dev/null | head -1 | sed 's|.*/issue-\([0-9]*\)/paused|\1|')"
-[ -n "$PF" ] || collect
 
 if [ -n "$PF" ]; then
     echo "paused: no new work while #$PF's post-fold fix is pending (see its conflict line; --merged $PF lifts this)"
@@ -176,16 +118,11 @@ fi
 if [ "$2" != --next ]; then
     N="${2#\#}"
     case "$N" in ''|*[!0-9]*) die "issue must be a number, got '$2'" ;; esac
-    case " $(run_state in_flight) $(run_state merged) $(planning | xargs) " in
+    case " $(run_state in_flight) $(run_state merged) " in
         *" $N "*) die "#$N is already admitted" ;;
     esac
     start "$N"
     final_line
-    exit 0
-fi
-
-if [ -n "$DRAIN" ]; then
-    final_line || echo "nothing-to-do: drained ($DRAIN)"
     exit 0
 fi
 
@@ -204,7 +141,7 @@ fi
 ARGS=()
 for n in $(run_state merged);                   do ARGS+=(--merged "$n"); done
 for n in $(run_state held);                     do ARGS+=(--held "$n"); done
-for n in $(run_state in_flight) $(planning);    do ARGS+=(--in-flight "$n"); done
+for n in $(run_state in_flight);                do ARGS+=(--in-flight "$n"); done
 [ -z "${SKIP_UNKNOWN:-}" ] || ARGS+=(--skip-unknown)
 READY="$(bash "$WF/ready.sh" "$GRAPH" ${ARGS[@]+"${ARGS[@]}"} 2>"$TMP/ready.err")"; RC=$?
 WHY="$(head -1 "$TMP/ready.err")"
@@ -215,7 +152,7 @@ if [ "$RC" -ne 0 ]; then
 fi
 
 BUSY=0; DEFERRED=0
-for n in $(run_state in_flight) $(planning); do BUSY=$((BUSY + 1)); done
+for n in $(run_state in_flight); do BUSY=$((BUSY + 1)); done
 for n in $READY; do
     [ "$BUSY" -lt "$MAX" ] || break
     start "$n"; rc=$?

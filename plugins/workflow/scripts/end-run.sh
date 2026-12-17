@@ -16,10 +16,10 @@
 #      be closed by hand after the merge (the next launch skips them either way — launch.sh
 #      drops issues already merged into its branch). The run never closes an issue and never
 #      merges the PR.
-#   4. cleanup: session-gc.sh --run <runid>; every issue's provisioned env file; this run's
-#      the repo's .orchestrate/teardown.sh per issue, with that issue's provisioned env (the other half of
-#      admit.sh's provision.sh);
-#      worker transcripts in the boxes (by the session ids in its event logs); every worker
+#   4. cleanup: leftover worker processes (reap.sh); the repo's .orchestrate/teardown.sh per
+#      issue, with that issue's provisioned env (the other half of admit.sh's provision.sh);
+#      every issue's provisioned env file; worker transcripts in the boxes (by the session ids
+#      in the run dir's per-role stream files); every worker
 #      worktree and branch (`issue-N`, `prev/issue-N-<runid>`) whose work is already on the run
 #      branch. One holding unmerged commits, or a dirty worktree, is kept and counted.
 #
@@ -65,7 +65,7 @@ for line in open(sys.argv[2]):
     if e == "merged": merged[n] = str(r.get("sha") or "")[:7]
     elif e == "held": held[n] = r.get("why") or ""
     elif e == "released": held.pop(n, None); admitted.discard(n)
-    elif e == "escalated": esc.setdefault(n, []).append(r.get("reason") or "?")
+    elif e == "escalated": esc.setdefault(n, []).append("%s→%s (%s)" % (r.get("from") or "?", r.get("to") or "?", r.get("reason") or "?"))
     elif e == "admitted": admitted.add(n)
 print("| # | title | tier | outcome | escalations |")
 print("|---|---|---|---|---|")
@@ -79,8 +79,6 @@ for i in graph.get("issues") or []:
     print("| #%s | %s | %s | %s | %s |" % (n, title, i.get("tier") or "-", out, ", ".join(esc.get(n, [])) or "-"))
 PY
 MERGED="$(run_state merged)"
-# Findings a follow-up could not file anywhere: they need a human, so the PR says so.
-UNFILED="$(runlog state "$RUNID" 2>/dev/null | sed -n 's/^decision=\(follow-up: .*\)/\1/p')"
 DEFAULT="$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null)"
 NOCLOSE=""
 if [ -n "${MERGED// /}" ] && [ -n "$DEFAULT" ] && [ "$DEFAULT" != "$BASE_BRANCH" ]; then
@@ -92,7 +90,6 @@ fi
     echo
     echo "- $INTEG"
     echo "- $PREVIEW"
-    [ -z "$UNFILED" ] || printf '%s\n' "$UNFILED" | sed 's/^/- /'
     echo "- \`.worktrees/\` and \`.claude/worktrees/\` were added to this repo's local \`.git/info/exclude\` and stay there."
     echo
     for n in $MERGED; do echo "Closes #$n"; done
@@ -116,10 +113,6 @@ if [ -n "${MERGED// /}" ]; then
 fi
 
 # --- 4. cleanup ----------------------------------------------------------------------
-# Reported from the command's exit status: a removal that failed is not "done".
-GC_OUT="$(bash "$INFRA/session-gc.sh" --run "$RUNID" 2>&1)"; GC_RC=$?
-if [ "$GC_RC" -eq 0 ]; then GC="$(printf '%s\n' "$GC_OUT" | tail -1)"
-else GC="session-gc FAILED (exit $GC_RC): $(printf '%s\n' "$GC_OUT" | grep '^error:' | tr '\n' ';')"; fi
 REAPED="$(bash "$INFRA/reap.sh" "$RUNID/" 2>&1 | tail -1)"
 # Test infra the repo's provision.sh stood up (containers, DBs): its teardown.sh, once per issue
 # that has a run dir, from the launch commit. Before the env files go — teardown may want them.
@@ -156,7 +149,7 @@ done
 find "$RUN_DIR" -mindepth 2 -maxdepth 2 -path '*/issue-*/env' -type f -delete 2>/dev/null
 BOXES="${CLAUDE_BOX_ROOT:-${HOME:-/nonexistent}/.claude/kit/boxes}"
 GONE=0
-for sid in $(cat "$RUN_DIR"/issue-*/events.jsonl 2>/dev/null \
+for sid in $(cat "$RUN_DIR"/issue-*/*.jsonl 2>/dev/null \
         | jq -rR 'fromjson? | select(type == "object" and .type == "system" and .subtype == "init") | .session_id // empty' \
         | sort -u); do
     case "$sid" in *[!A-Za-z0-9-]*) continue ;; esac
@@ -169,7 +162,6 @@ cat "$TMP/table.md"
 echo
 echo "$INTEG"
 echo "$PREVIEW"
-[ -z "$UNFILED" ] || printf '%s\n' "$UNFILED"
-echo "cleanup: ${GC:-session-gc gave no output}; ${REAPED:-reap.sh gave no output}; env files removed; ${TEARDOWN}worktrees/branches: $TIDIED removed, $KEPT kept (unmerged work); $GONE worker transcript path(s) removed"
+echo "cleanup: ${REAPED:-reap.sh gave no output}; env files removed; ${TEARDOWN}worktrees/branches: $TIDIED removed, $KEPT kept (unmerged work); $GONE worker transcript path(s) removed"
 [ -z "$NOCLOSE" ] || echo "$NOCLOSE"
 echo "$PR"

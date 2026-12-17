@@ -1,41 +1,34 @@
 #!/usr/bin/env bash
 #
-# handle-report.sh — wait for the next worker report and act on it, by table.
+# handle-report.sh — wait for the next tier module's status and act on it, by table.
 #
 # Usage:
-#   bash handle-report.sh <runid> --wait                    # block (≤ ~9 min) for the next report
+#   bash handle-report.sh <runid> --wait                    # block (≤ ~4 min) for the next status
 #   bash handle-report.sh <runid> --merged <N>              # the merger landed issue-<N>
 #   bash handle-report.sh <runid> --answer <N> <text>       # a human answered #N's question
 #   bash handle-report.sh <runid> --resource <N> --env K=V…  # a human provisioned #N's resource
-#   bash handle-report.sh <runid> --hold <N> [why]          # stop #N's worker and hold it; the run goes on
+#   bash handle-report.sh <runid> --hold <N> [why]          # stop #N's module and hold it; the run goes on
 #   bash handle-report.sh <runid> --retry <N>               # lift #N's hold: it is admitted afresh
 #   bash handle-report.sh <runid> --max <N>                 # change the run's worker cap mid-run
 #
-# --wait blocks in worker-report.sh --any (≤ HANDLE_WAIT_TIMEOUT, default 240 s) on the
-# in-flight workers (run-log.sh) that are not PAUSED on a human or a merger. On a timeout it
-# runs escalate.sh on every worker still running — a stall or a full context is only visible
-# from outside — acts on what fires, and otherwise prints `waiting: …`; the caller calls it
-# again. One call at a time per run (run_lock), inside a wall-clock budget: a plan or consult
-# that would cross it is deferred to the next call, never turned into a hold. A report is
-# then handled:
+# --wait polls the in-flight issues (run-log.sh) that are not PAUSED on a human or a merger, every
+# HANDLE_WAIT_INTERVAL (10 s) for up to HANDLE_WAIT_TIMEOUT (240 s), and acts on the first module
+# that has EXITED: no live module_pid. Only then is its `status` read — the worker runs
+# unsandboxed and can write its run dir, so a status beside a live module is never trusted. A
+# missing pid is exited too: start_module writes it under the run lock. One call at a time per run
+# (run_lock).
 #
-#   report                     escalate.sh says         action
-#   built/fixed, 0 high+med    (nothing)                fold it in (merge-fold.sh) → merged / conflict
-#   built/fixed, findings      (nothing)                fix round, same attempt
-#   built/fixed                recurrence: <area>       consult.sh decide, then the fix round
-#   built/fixed                no-progress: / backstop: log escalated; fold it in CAPPED → follow-up.sh
-#   any                        any other reason         group-kill, log escalated, respawn at the next
-#                                                       chain position (quota: the first claude cell);
-#                                                       past the top: DRAIN
-#   escalate deviation: …      (nothing)                consult.sh consult, then worker-resume.sh
-#   escalate <question>        (nothing)                PAUSE — printed for the human (--answer)
-#   blocked infra: <what>      (nothing)                PAUSE — printed for the human (--resource)
+#   status              action
+#   done                fold it in (merge-fold.sh) → merged / conflict / queued
+#   escalate <reason>   run-log `escalated`, start the module at the next tier (trivial → standard
+#                       → complex) on the same worktree; past complex → held
+#   needs-human <q>     PAUSE — printed for the human (--answer, or --resource for `infra:`)
+#   failed <why>        held (its work salvaged to prev/issue-N-<runid>)
+#   (none, pid dead)    held: the module exited without a status
 #
-# Then admit.sh --next refills the freed slots. A drain logs `decision` "drain: …" and
-# admit.sh stops admitting; the run ends when nothing is in flight.
-#
-# Every outcome is ONE line; the caller acts only on: escalate/blocked (relay to the human),
-# conflict (spawn workflow:merger, then --merged), and error:. Exit 0 except on bad usage.
+# Then admit.sh --next refills the freed slots. Every outcome is ONE line; the caller acts only
+# on: needs-human (relay to the human), conflict (spawn workflow:merger, then --merged), and
+# error:. Exit 0 except on bad usage.
 
 set -uo pipefail
 # shellcheck source=run-env.sh
@@ -49,16 +42,33 @@ if [ "$MODE" = --wait ]; then run_lock; else run_lock strict; fi
 TMP="$(mktemp -d)" || die "cannot create a temp dir"
 trap 'rm -rf "$TMP"' EXIT
 
-# salvage <N> — keep a stopped worker's work before a hold or drain strands it: commit what it
+# module_pid <N> — the recorded pid, printed only while it is still #N's module: it leads its own
+# group AND runs run-issue.sh on #N's run dir. Anything else is a module long gone whose pid the
+# kernel may have handed to an unrelated process: never signalled, never waited on.
+module_pid() {
+    local d pid; d="$(issue_dir "$1")"
+    pid="$(head -1 "$d/pid" 2>/dev/null)"
+    case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$pid" ] || return 1
+    # Exact argv bytes from /proc (ps renders non-ASCII as '?' under a C locale).
+    # Captured, never `| grep -q`: under pipefail grep's early exit SIGPIPEs tr on a >64 KiB argv.
+    local args; args="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null)" || return 1
+    grep -q '/run-issue\.sh$' <<<"$args" && grep -qFx -- "$d" <<<"$args" || return 1
+    echo "$pid"
+}
+# clean — worker-writable text (status, run.log) as one capped line with no control characters.
+clean() { head -1 | cut -c1-300 | tr -d '[:cntrl:]'; }
+# exited <N> — the ONE liveness test: never the status file.
+exited() { ! module_pid "$1" >/dev/null; }
+
+# salvage <N> — keep a stopped module's work before a hold strands it: commit what it
 # left uncommitted and point prev/issue-N-<runid> at the branch. Prints the branch name, or
 # nothing when there was nothing to keep (no worker, still running, or a worktree that fails the
-# containment check — the same tripwire spawn.sh runs before the first host git in a worktree).
+# containment check — the same tripwire run-issue.sh runs before its review).
 salvage() {
-    local n="$1" d wt pid idx head tree snap
-    d="$(issue_dir "$n")"; wt="$(worktree_of "$n")"
-    [ -f "$d/pid" ] && [ -d "$wt" ] || return 0
-    pid="$(head -1 "$d/pid" 2>/dev/null)"
-    { [ -e "$d/exit" ] || ! kill -0 "$pid" 2>/dev/null; } || return 0
+    local n="$1" wt idx head tree snap
+    wt="$(worktree_of "$n")"
+    [ -d "$wt" ] && exited "$n" || return 0
     bash "$INFRA/common-git-dir.sh" --roots "$wt" >/dev/null 2>&1 || return 0
     # A repo nested in the worktree brings its own config, and git runs that config's clean
     # filters when it looks inside: the worker wrote it, so nothing here may touch it.
@@ -95,20 +105,10 @@ hold() {
     runlog append "$RUNID" held "$(jq -cn --argjson n "$1" --arg why "$2" '{n: $n, why: $why}')" >/dev/null
     echo "held #$1 $2$(kept_note "$1")"
 }
-drain() {
-    runlog append "$RUNID" held "$(jq -cn --argjson n "$1" --arg why "drained: $2" '{n: $n, why: $why}')" >/dev/null
-    runlog append "$RUNID" decision "$(jq -cn --arg w "drain: #$1 $2" '{what: $w}')" >/dev/null
-    echo "drain: #$1 $2$(kept_note "$1")"
-}
 pause() { printf '%s\n' "$2" >"$(issue_dir "$1")/paused"; }
 unpause() { rm -f "$(issue_dir "$1")/paused"; }
-capped() {
-    runlog replay "$RUNID" 2>/dev/null | jq -e --argjson n "$1" \
-        'select(.event == "escalated" and .n == $n and (.reason == "no-progress" or .reason == "backstop"))' \
-        >/dev/null 2>&1
-}
 
-# kill_worker <N> — stop the worker, then reap what it left running (a backgrounded build
+# kill_worker <N> — stop the module, then reap what it left running (a backgrounded build
 # outlives the group kill; reap.sh finds it by the ORCH_WORKER tag in its environment).
 kill_worker() {
     local rc
@@ -117,56 +117,15 @@ kill_worker() {
     return "$rc"
 }
 
-# group_kill <N> — group-kill the wrapper (it leads its own group), bounded wait.
+# group_kill <N> — group-kill the module (it leads its own group), bounded wait. No module_pid:
+# already gone (0).
 group_kill() {
     local pid
-    # A worker that wrote `exit` is gone; its pid may already belong to someone else.
-    [ ! -e "$(issue_dir "$1")/exit" ] || return 0
-    pid="$(head -1 "$(issue_dir "$1")/pid" 2>/dev/null)"
-    case "$pid" in ''|*[!0-9]*) return 0 ;; esac
-    kill -0 "$pid" 2>/dev/null || return 0
-    [ "$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$pid" ] || return 1
+    pid="$(module_pid "$1")" || return 0
     kill -- -"$pid" 2>/dev/null
-    for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || return 0; sleep 2; done
-    kill -9 -- -"$pid" 2>/dev/null; sleep 1
-    ! kill -0 "$pid" 2>/dev/null
-}
-
-# escalate_to_next <N> <reason> <detail> <attempt> <role> <round>
-escalate_to_next() {
-    local n="$1" reason="$2" detail="$3" a="$4" role="$5" round="$6" tier chain next b
-    [ "$role" = fix ] || { role=build; round=1; }
-    tier="$(tier_of "$n")"
-    kill_worker "$n" || { hold "$n" "could not stop the worker (pid not a live group leader) — not respawning onto its worktree"; return; }
-    runlog append "$RUNID" escalated "$(jq -cn --argjson n "$n" --arg r "$reason" --argjson a "$a" '{n: $n, reason: $r, attempt: $a}')" >/dev/null
-    chain="$(bash "$INFRA/resolve-tier.sh" "$tier" 0 2>/dev/null | sed -n 's/^implementer_chain=//p')"
-    next=$((a + 1))
-    if [ "$reason" = quota ]; then
-        # Every codex model shares the quota: skip to the first claude cell, if any.
-        while [ "$next" -lt "${chain:-1}" ]; do
-            b="$(bash "$INFRA/resolve-tier.sh" "$tier" "$next" 2>/dev/null | sed -n 's/^implementer_backend=//p')"
-            [ "$b" = claude ] && break
-            next=$((next + 1))
-        done
-    fi
-    if [ "$next" -ge "${chain:-1}" ]; then
-        drain "$n" "$reason at the top of its chain: $detail"; return
-    fi
-    spawn_issue "$n" "$role" "$round" "$next" 2>"$TMP/spawn.err" \
-        || { drain "$n" "respawn failed: $(tail -1 "$TMP/spawn.err")"; return; }
-    echo "escalated #$n $reason → attempt $next"
-}
-
-follow_up() {
-    local n="$1" dep
-    if bash "$WF/follow-up.sh" "$RUNID" "$n" "$(tier_of "$n")" "$GRAPH" >"$TMP/fu.out" 2>"$TMP/fu.err"; then
-        cat "$TMP/fu.out"; tail -1 "$TMP/fu.err" | grep '^follow-up: .*nothing filed' || true
-    else
-        echo "follow-up failed #$n: $(tail -1 "$TMP/fu.err")"
-        for dep in $(jq -r --argjson n "$n" '.issues[] | select((.blockedBy // []) | index($n)) | .n' "$GRAPH"); do
-            hold "$dep" "follow-up for #$n failed"
-        done
-    fi
+    for _ in $(seq 1 30); do exited "$1" && return 0; sleep 2; done
+    exited "$1" || kill -9 -- -"$pid" 2>/dev/null; sleep 1
+    exited "$1"
 }
 
 # merger_holds — the issue whose conflict a merger is resolving on the orchestration branch,
@@ -223,8 +182,7 @@ fold() {
             fi
             unpause "$n"
             runlog append "$RUNID" merged "$(jq -cn --argjson n "$n" --arg s "$sha" '{n: $n, sha: $s}')" >/dev/null
-            echo "merged #$n ${sha:0:7}"
-            ! capped "$n" || follow_up "$n" ;;
+            echo "merged #$n ${sha:0:7}" ;;
         conflict)
             pause "$n" conflict
             echo "conflict #$n $(printf '%s\n' "$out" | awk -v b="issue-$n" '$1 == "conflict" && $2 == b {print $3}') — spawn workflow:merger for issue-$n into $ORCH_BRANCH in $ORCH_WT, then: handle-report.sh $RUNID --merged $n" ;;
@@ -233,136 +191,32 @@ fold() {
     esac
 }
 
-escalate() {   # escalate <N> <tier> <worktree> <attempt> — escalate.sh, retried once
-    bash "$INFRA/escalate.sh" "$RUNID" "$1" "$2" "$3" --base "$ORCH_BRANCH" --attempt "$4" 2>"$TMP/esc.err" && return
-    sleep "${HANDLE_RETRY_SLEEP:-5}"
-    bash "$INFRA/escalate.sh" "$RUNID" "$1" "$2" "$3" --base "$ORCH_BRANCH" --attempt "$4" 2>"$TMP/esc.err"
-}
-
-# timed <consult args…> — consult.sh inside what is left of this call's budget; 124 = deferred.
-#
-# A deferral is bounded: the issue's run dir counts them (`deferrals`), and past
-# HANDLE_MAX_DEFERRALS (default 2) the consult runs past the call's budget, capped only by
-# CONSULT_TIMEOUT (default 30 min) — the call may overrun Bash's cap once, which beats
-# re-asking the same opus call forever while every other finished worker queues behind it.
-# Hitting that hard cap returns 125: the caller holds the issue, never defers again. A
-# finished consult resets the count.
-timed_consult() {
-    local n="$3" left c f
-    f="$(issue_dir "$n")/deferrals"
-    c="$(head -1 "$f" 2>/dev/null)"; c="${c:-0}"
-    if [ "$c" -ge "${HANDLE_MAX_DEFERRALS:-2}" ]; then
-        timeout "${CONSULT_TIMEOUT:-1800}" bash "$INFRA/consult.sh" "$@" >/dev/null 2>"$TMP/c.err" </dev/null
-        local rc=$?
-        rm -f "$f"
-        [ "$rc" -ne 124 ] || return 125
-        return "$rc"
-    fi
-    left="$(budget_left)"
-    if [ "$left" -lt 60 ]; then echo $((c + 1)) >"$f"; return 124; fi
-    timeout "$left" bash "$INFRA/consult.sh" "$@" >/dev/null 2>"$TMP/c.err" </dev/null; local rc=$?
-    if [ "$rc" -eq 124 ]; then echo $((c + 1)) >"$f"; else rm -f "$f"; fi
-    return "$rc"
-}
-
-resume_bg() {   # resume_bg <N> <answer> — worker-resume.sh, backgrounded; the next --wait reads it
-    local n="$1" d
-    d="$(issue_dir "$n")"
-    env_args "$n"
-    ( set -m; nohup bash "$INFRA/worker-resume.sh" "$RUNID" "$n" "$(tier_of "$n")" "$(worktree_of "$n")" \
-        --base "$ORCH_BRANCH" --attempt "$(attempt_of "$n")" --answer "$2" ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} \
-        >"$d/resume.log" 2>&1 </dev/null 9>&- & )
-    # It clears `exit` before it runs anything; until then the old terminal state would be
-    # re-reported. A resume that never gets that far is held, not looped on.
-    for _ in $(seq 1 30); do [ -e "$d/exit" ] || return 0; sleep 1; done
-    hold "$n" "resume did not start: $(tail -1 "$d/resume.log" 2>/dev/null)"; return 1
-}
-
-# handle "<report line>"
-handle() {
-    local line="$1" n status rest tier a k role reason key detail h m wt rc
-    n="$(printf '%s' "$line" | awk '{print $2}')"; status="$(printf '%s' "$line" | awk '{print $3}')"
-    rest="${line#issue "$n" "$status"}"; rest="${rest# }"
-    tier="$(tier_of "$n")"; a="$(attempt_of "$n")"; k="$(rounds_of "$n")"; k="${k:-0}"
-    role="$(head -1 "$(issue_dir "$n")/role" 2>/dev/null)"; role="${role:-build}"
-    wt="$(worktree_of "$n")"
-    # Retried once: its thread read is a `gh` call, and a blip must not end a reviewed issue.
-    # Still failing → an error line and the issue stays in flight (re-reported next call).
-    reason="$(escalate "$n" "$tier" "$wt" "$a")" \
-        || { echo "error: escalate.sh failed for #$n: $(tail -1 "$TMP/esc.err")"; return; }
-    key="${reason%%:*}"; detail="${reason#*: }"
-    case "$status" in
-    built|fixed)
-        h="$(printf '%s' "$rest" | sed -n 's/.*review=\([0-9]*\) high.*/\1/p')"
-        m="$(printf '%s' "$rest" | sed -n 's/.*review=[0-9]* high, \([0-9]*\) medium.*/\1/p')"
-        case "$key" in
-        "")
-            if [ "$((${h:-0} + ${m:-0}))" -eq 0 ]; then fold "$n"
-            else
-                spawn_issue "$n" fix "$k" "$a" 2>"$TMP/spawn.err" \
-                    || { hold "$n" "fix round failed to spawn: $(tail -1 "$TMP/spawn.err")"; return; }
-                echo "fix #$n round=$k attempt=$a ($h high, $m medium)"
-            fi ;;
-        recurrence)
-            timed_consult decide "$RUNID" "$n" "$tier" "$wt" --attempt "$a"; rc=$?
-            if [ "$rc" -eq 0 ]; then
-                runlog append "$RUNID" consulted "{\"n\":$n}" >/dev/null
-                echo "decided #$n $detail"
-            elif [ "$rc" -eq 125 ]; then
-                hold "$n" "decide timed out after ${CONSULT_TIMEOUT:-1800}s"; return
-            elif [ "$rc" -eq 124 ]; then
-                # A real deferral: un-spend the fire escalate.sh just recorded for this round,
-                # so the next --wait re-reports this worker and asks for the decide again.
-                sed -i "/^$a	$k	/d" "$(issue_dir "$n")/recurrence" 2>/dev/null
-                echo "deferred #$n its decide did not finish in this call; asked again on the next --wait"
-                return
-            else
-                echo "decide refused #$n: $(tail -1 "$TMP/c.err") — fixing anyway"
-            fi
-            spawn_issue "$n" fix "$k" "$a" 2>"$TMP/spawn.err" \
-                || { hold "$n" "fix round failed to spawn: $(tail -1 "$TMP/spawn.err")"; return; }
-            echo "fix #$n round=$k attempt=$a (after the decision)" ;;
-        no-progress|backstop)
-            # Once: a deferred fold is re-reported, and the cap must not be counted again.
-            capped "$n" || runlog append "$RUNID" escalated "$(jq -cn --argjson n "$n" --arg r "$key" --argjson a "$a" '{n: $n, reason: $r, attempt: $a}')" >/dev/null
-            echo "capped #$n $reason"
-            fold "$n" ;;
-        *)
-            escalate_to_next "$n" "$key" "$detail" "$a" fix "$k" ;;
-        esac ;;
-    failed|escalate)
-        case "$key" in
-        no-progress|backstop)
-            # The issue's loop is over and there is nothing built to merge: end it, no respawn.
-            hold "$n" "ended: $reason"; return ;;
-        "") ;;
-        *)  escalate_to_next "$n" "$key" "$detail" "$a" "$role" "$k"; return ;;
-        esac
-        if [ "$status" = failed ]; then drain "$n" "failed: $rest"
-        elif [ "${rest#deviation:}" != "$rest" ]; then
-            timed_consult consult "$RUNID" "$n" "$tier" "$wt" --attempt "$a"; rc=$?
-            if [ "$rc" -eq 0 ]; then
-                runlog append "$RUNID" consulted "{\"n\":$n}" >/dev/null
-                resume_bg "$n" "Consult posted: read the newest **Consult** comment on #$n and follow its decision." \
-                    && echo "consulted #$n; resumed"
-            elif [ "$rc" -eq 125 ]; then
-                hold "$n" "consult timed out after ${CONSULT_TIMEOUT:-1800}s"
-            elif [ "$rc" -eq 124 ]; then
-                echo "deferred #$n its consult did not finish in this call; retried on the next --wait"
-            else
-                escalate_to_next "$n" deviation-cap "consult refused: $(tail -1 "$TMP/c.err")" "$a" "$role" "$k"
-            fi
-        else
-            pause "$n" escalate
-            echo "escalate #$n $rest"
-        fi ;;
-    blocked)
-        pause "$n" blocked
-        echo "blocked #$n $rest" ;;
-    *)
-        hold "$n" "unknown report: $line" ;;
+# act <N> "<status line>" — the whole state machine: one line in, one action.
+act() {
+    local n="$1" line="$2" from to
+    case "${line%% *}" in
+        done) fold "$n" ;;
+        escalate)
+            from="$(current_tier "$n")"
+            case "$from" in
+                trivial) to=standard ;;
+                standard) to=complex ;;
+                *) hold "$n" "failed: escalate past complex"; return ;;
+            esac
+            runlog append "$RUNID" escalated "$(jq -cn --argjson n "$n" --arg f "$from" --arg t "$to" --arg r "${line#escalate }" \
+                '{n: $n, from: $f, to: $t, reason: $r}')" >/dev/null
+            start_module "$n" "$to" || { hold "$n" "could not start the $to module"; return; }
+            echo "escalated #$n $from→$to (${line#escalate })" ;;
+        needs-human)
+            pause "$n" needs-human
+            echo "needs-human #$n ${line#needs-human }" ;;
+        failed) hold "$n" "failed: ${line#failed }" ;;
+        *) hold "$n" "unknown status: $line" ;;
     esac
 }
+
+# human_input <N> — an answer or a resource is only for a module paused on a human.
+human_input() { [ "$(head -1 "$(issue_dir "$1")/paused" 2>/dev/null)" = needs-human ] || die "#$1 is not waiting on a human"; }
 
 next() { bash "$WF/admit.sh" "$RUNID" --next; }
 
@@ -374,80 +228,28 @@ case "$MODE" in
         if [ -f "$(issue_dir "$n")/paused" ]; then PAUSED+=("#$n ($(head -1 "$(issue_dir "$n")/paused"))")
         else WAITSET+=("$n"); fi
     done
-    # The wait leaves HANDLE_RESERVE seconds of this call's budget for handling what it
-    # returns (a decide or a consult runs inline) — a call that overruns Bash's cap is moved
-    # to the background and its lines are never read.
-    WAIT=$(( $(budget_left) - ${HANDLE_RESERVE:-420} ))
-    [ "$WAIT" -le "${HANDLE_WAIT_TIMEOUT:-240}" ] || WAIT="${HANDLE_WAIT_TIMEOUT:-240}"
-    [ "$WAIT" -ge 5 ] || WAIT=5
     if [ "${#WAITSET[@]}" -eq 0 ]; then
-        # No worker to wait on. Plans may still be running: wait for one to finish, then let
-        # admit.sh collect it.
-        if ls "$RUN_DIR"/plans/*.started >/dev/null 2>&1; then
-            for _ in $(seq 1 "$((WAIT / 5))"); do
-                ls "$RUN_DIR"/plans/*.rc >/dev/null 2>&1 && break
-                sleep 5
-            done
-            next
-        elif [ "${#PAUSED[@]}" -gt 0 ]; then
-            # Waiting on a human is no reason to leave a free slot idle.
-            next; echo "paused: ${PAUSED[*]}"
-        else next; fi
+        # Waiting on a human is no reason to leave a free slot idle.
+        next; [ "${#PAUSED[@]}" -eq 0 ] || echo "paused: ${PAUSED[*]}"
         exit 0
     fi
-    LINE="$(bash "$INFRA/worker-report.sh" --any "$RUNID" "${WAITSET[@]}" \
-        --timeout "$WAIT" --interval "${HANDLE_WAIT_INTERVAL:-10}" 2>"$TMP/wr.err")"; RC=$?
-    if [ "$RC" -ne 0 ]; then
-        if grep -q 'timed out' "$TMP/wr.err"; then
-            # Nobody reported: look at the ones still running. A stall, a full context or a
-            # worker that died without an exit code is only visible from out here.
-            # A DRY run first: escalate.sh's real run posts a Handoff and writes its marks, and
-            # on a worker that finished since the last poll it could fire a review-cap or a
-            # recurrence this scan would then throw away. Finished workers are skipped (the
-            # next --wait reports them); a failed scan is skipped too — a background check
-            # must never stop the run.
-            ACTED=""
-            for n in "${WAITSET[@]}"; do
-                [ ! -e "$(issue_dir "$n")/exit" ] || continue
-                a="$(attempt_of "$n")"; k="$(rounds_of "$n")"
-                role="$(head -1 "$(issue_dir "$n")/role" 2>/dev/null)"
-                tier="$(tier_of "$n")"; wt="$(worktree_of "$n")"
-                reason="$(bash "$INFRA/escalate.sh" "$RUNID" "$n" "$tier" "$wt" --base "$ORCH_BRANCH" \
-                    --attempt "$a" --dry-run 2>/dev/null)" || continue
-                case "${reason%%:*}" in stall|occupancy|failed|quota) ;; *) continue ;; esac
-                reason="$(bash "$INFRA/escalate.sh" "$RUNID" "$n" "$tier" "$wt" --base "$ORCH_BRANCH" \
-                    --attempt "$a" 2>/dev/null)" || continue
-                case "${reason%%:*}" in
-                    stall|occupancy|failed|quota)
-                        escalate_to_next "$n" "${reason%%:*}" "${reason#*: }" "$a" "${role:-build}" "${k:-0}"
-                        ACTED=1 ;;
-                esac
-            done
-            # A plan that finished meanwhile is collected now, not when some worker next reports.
-            if [ -n "$ACTED" ] || ls "$RUN_DIR"/plans/*.rc >/dev/null 2>&1; then next
-            else echo "waiting: $(printf '%s ' "${WAITSET[@]}" | xargs | tr ' ' ',')"; fi
-            exit 0
-        fi
-        N="$(sed -n 's/^error: issue \([0-9]*\) .*/\1/p' "$TMP/wr.err" | head -1)"
-        [ -n "$N" ] || { echo "error: worker-report.sh: $(tail -1 "$TMP/wr.err")"; exit 0; }
-        WHY="$(sed -n 's/^error: //p' "$TMP/wr.err" | head -1 | cut -c1-300)"
-        a="$(attempt_of "$N")"; k="$(rounds_of "$N")"; role="$(head -1 "$(issue_dir "$N")/role" 2>/dev/null)"
-        chain="$(bash "$INFRA/resolve-tier.sh" "$(tier_of "$N")" 0 2>/dev/null | sed -n 's/^implementer_chain=//p')"
-        # A worker that ended with no report at all is "failed": the next cell of its chain
-        # picks up its worktree, as for any other failure. At the top there is no next cell;
-        # that is a hold (not a drain — a report glitch must not stop the whole run).
-        case "$WHY" in
-            *"wrote no report"*|*"unreadable report"*)
-                if [ "$((a + 1))" -lt "${chain:-1}" ]; then
-                    escalate_to_next "$N" failed "no report: $WHY" "$a" "${role:-build}" "${k:-0}"
-                    next; exit 0
-                fi ;;
-        esac
-        hold "$N" "no readable report: $WHY"
-    else
-        handle "$LINE"
-    fi
-    next ;;
+    # Leave room in this call's budget for what the status asks for (a fold's post-fold check).
+    WAIT=$(( $(budget_left) - 330 ))
+    [ "$WAIT" -le "${HANDLE_WAIT_TIMEOUT:-240}" ] || WAIT="${HANDLE_WAIT_TIMEOUT:-240}"
+    END=$(( $(date +%s) + WAIT ))
+    while :; do
+        for n in "${WAITSET[@]}"; do
+            exited "$n" || continue
+            d="$(issue_dir "$n")"
+            # The worker can forge it: one line, capped, no control characters (no terminal escapes).
+            if [ -s "$d/status" ]; then act "$n" "$(clean <"$d/status")"
+            else act "$n" "failed module exited without a status: $(tail -1 "$d/run.log" 2>/dev/null | clean)"; fi
+            next; exit 0
+        done
+        [ "$(date +%s)" -lt "$END" ] || break
+        sleep "${HANDLE_WAIT_INTERVAL:-10}"
+    done
+    echo "waiting: $(printf '%s ' "${WAITSET[@]}" | xargs | tr ' ' ',')" ;;
 --merged)
     [ $# -eq 1 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
@@ -456,15 +258,16 @@ case "$MODE" in
     unpause "$N"
     runlog append "$RUNID" merged "$(jq -cn --argjson n "$N" --arg s "$(git -C "$ORCH_WT" rev-parse HEAD)" '{n: $n, sha: $s}')" >/dev/null
     echo "merged #$N $(git -C "$ORCH_WT" rev-parse --short=7 HEAD)"
-    ! capped "$N" || follow_up "$N"
     drain_folds
     next ;;
 --answer)
     [ $# -eq 2 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     [ -n "${2//[[:space:]]/}" ] || die "the answer is empty"
+    human_input "$N"
     unpause "$N"
-    resume_bg "$N" "$2" && echo "resumed #$N" ;;
+    start_module "$N" --resume "$2" || die "could not resume #$N"
+    echo "resumed #$N" ;;
 --resource)
     [ $# -ge 3 ] || die "$USAGE"
     N="${1#\#}"; shift; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
@@ -474,24 +277,21 @@ case "$MODE" in
         PAIRS+=("$2"); shift 2
     done
     bash "$INFRA/env-pairs.sh" "${PAIRS[@]}" || exit 1
+    human_input "$N"
     ( umask 077; printf '%s\0' "${PAIRS[@]}" >"$(issue_dir "$N")/env" ) || die "cannot store the pairs"
-    kill_worker "$N" || die "could not stop #$N's worker"
     unpause "$N"
-    ROLE="$(head -1 "$(issue_dir "$N")/role" 2>/dev/null)"; ROLE="${ROLE:-build}"
-    ROUND=1; [ "$ROLE" = build ] || ROUND="$(rounds_of "$N")"
-    spawn_issue "$N" "$ROLE" "${ROUND:-1}" "$(attempt_of "$N")" 2>"$TMP/spawn.err" \
-        || die "respawn failed: $(tail -1 "$TMP/spawn.err")"
-    NAMES="$(for p in "${PAIRS[@]}"; do printf '%s\n' "${p%%=*}"; done | jq -R . | jq -cs .)"
-    runlog append "$RUNID" respawned "{\"n\":$N,\"reason\":\"infra\",\"env\":$NAMES}" >/dev/null
-    echo "respawned #$N with $(printf '%s' "$NAMES" | jq -r 'join(",")')" ;;
+    # Names only: a value never leaves the 0600 env file (run-issue.sh exports it to the implementer).
+    NAMES="$(for p in "${PAIRS[@]}"; do printf '%s\n' "${p%%=*}"; done | paste -sd, -)"
+    start_module "$N" --resume "Provisioned: $NAMES are now set in your environment. Continue." || die "could not resume #$N"
+    echo "resumed #$N with $NAMES" ;;
 --hold)
-    # Drop one in-flight issue without ending the run: a worker paused on `blocked infra` (or
+    # Drop one in-flight issue without ending the run: a module paused on `needs-human infra:` (or
     # anything else the human will not fix now) otherwise pins its slot and its dependents.
     # Its work is salvaged to prev/issue-N-<runid>; --retry N admits it afresh later.
     [ $# -ge 1 ] || die "$USAGE"
     N="${1#\#}"; shift; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     case " $(run_state in_flight) " in *" $N "*) ;; *) die "#$N is not in flight" ;; esac
-    kill_worker "$N" || die "could not stop #$N's worker"
+    kill_worker "$N" || die "could not stop #$N's module"
     unpause "$N"
     hold "$N" "${*:-held by the operator}"
     drain_folds
@@ -499,7 +299,7 @@ case "$MODE" in
 --retry)
     # A hold is the run's judgment, not the issue's: once its cause is fixed (a stale branch
     # deleted, a prerequisite landed) this lifts it. A retry is a FRESH admission, so the old
-    # worker's run dir (rounds, chain position) is kept aside, not reused; only the human's
+    # module's run dir (tier, status, review ledger) is kept aside, not reused; only the human's
     # provisioned env pairs carry over. The worktree and branch are reused by admit.sh.
     [ $# -eq 1 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
@@ -513,7 +313,7 @@ case "$MODE" in
         && ! git -C "$BASE_REPO" merge-base --is-ancestor "$fold_sha" "issue-$N" 2>/dev/null; then
         die "#$N was folded into $ORCH_BRANCH and then reverted — retrying on its branch would re-fold only new commits. Delete issue-$N and its worktree so it rebuilds from the run branch, then --retry $N"
     fi
-    kill_worker "$N" || die "could not stop #$N's worker"
+    kill_worker "$N" || die "could not stop #$N's module"
     d="$(issue_dir "$N")"
     if [ -d "$d" ]; then
         old="$d.held-$(date +%s)-$$"
@@ -521,7 +321,6 @@ case "$MODE" in
         mkdir -p "$d" || die "cannot recreate $d"
         [ ! -f "$old/env" ] || cp -p "$old/env" "$d/env" || die "cannot carry #$N's env over"
     fi
-    rm -f "$RUN_DIR/plans/$N".*
     runlog append "$RUNID" released "{\"n\":$N}" >/dev/null
     echo "released #$N"
     next ;;
