@@ -154,6 +154,11 @@ The tier modules are **not a sandbox**. These gaps are known and accepted; each 
   group leader, running `run-issue.sh` on that run dir), and it is read as one capped line with
   control characters stripped. The tier comes from the run log (`current_tier`); a `--resume`
   derives its tier and worktree, never reading them from the run dir.
+- **A deliberately hostile worker is out of scope.** Against a worker that forges its run-dir
+  files (`pid`, `passes`, `paused`, `base-sha`, `reviewed-head`, `rounds`), the review cap,
+  fold-once and review guarantees do not hold: it is unsandboxed on the host. The defenses target
+  an honest-but-fallible worker and prompt injection (the author filter). See
+  `docs/orchestrate-proof.md` §8.
 - **The commondir residual.** A worker can rewrite its worktree's `commondir`.
   `common-git-dir.sh --roots` refuses such a worktree before any host git trusts it, but a human
   running git *inside* it still follows the rewrite (see `common-git-dir.sh`).
