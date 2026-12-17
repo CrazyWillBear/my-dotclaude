@@ -20,11 +20,6 @@
       "name": "workflow",
       "source": "./plugins/workflow",
       "description": "An autonomous dev loop: /orchestrate is a standing dispatcher that routes work by shape — one explicit unit runs as a subagent chain, an issue graph or PRD runs one boxed one-shot worker per issue in its own git worktree, coordinating over the issue thread — with an independent reviewer on every built slice, a deterministic merge fold, and one PR at the end. It also holds /classify-task and the manager's front half, /to-prd and /to-issues."
-    },
-    {
-      "name": "swarm",
-      "source": "./plugins/swarm",
-      "description": "Roster-driven multi-session teams: /init-swarm writes a project's .claude/swarm/roster.json, charter, and one brief per chosen role (orchestrator, swe-manager, performance-engineer), roster.sh validates the roster and answers the get/list queries other swarm tooling routes on, and swarm.sh runs the team: up, down, attach and brief."
     }
   ]
 }
