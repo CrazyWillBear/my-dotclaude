@@ -272,7 +272,7 @@ case "$MODE" in
 --retry)
     # A hold is the run's judgment, not the issue's: once its cause is fixed (a stale branch
     # deleted, a prerequisite landed) this lifts it. A retry is a FRESH admission, so the old
-    # module's run dir (tier, status, review ledger) is kept aside, not reused; only the human's
+    # module's run dir (status, review ledger) is kept aside, not reused; only the human's
     # provisioned env pairs carry over. The worktree and branch are reused by admit.sh.
     [ $# -eq 1 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac

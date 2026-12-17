@@ -343,8 +343,11 @@ infra: postgres"
 impl 2 built "done with sqlite"
 text 3 "$CLEAN"
 echo 'sleep 300 >/dev/null 2>&1 & echo $! >"$STUB_Q/bg.pid"' >"$STUB_Q/3.sh"   # the reviewer leaves a process behind
+echo complex >"$RD/tier"; echo "$WORK/forged" >"$RD/worktree"   # the worker can write its run dir
 run --resume "$RD" "use sqlite"
 assert_equals "resume exits 0" "$RC" "0"
+assert_equals "a forged tier file is ignored: the tier comes from the run log / label" "$(after --model "$(argv 2)")" "haiku"
+assert_equals "a forged worktree file is ignored" "$(cat "$STUB_Q/cwd.2")" "$WT"
 assert_equals "resumed to done" "$(status)" "done"
 A="$(argv 2)"
 assert_equals "resumes session S" "$(after --resume "$A")" "S"
@@ -427,7 +430,6 @@ assert_contains "prompt says continue from the Handoff" "$(argv 2)" "newest **Ha
 assert_contains "planner hears it too" "$(argv 1)" "newest **Handoff**"
 assert_equals "base-sha unchanged" "$(cat "$RD/base-sha")" "$FIRST"
 assert_equals "tier-label keeps the first tier" "$(cat "$RD/tier-label")" "trivial"
-assert_equals "tier is the current one" "$(cat "$RD/tier")" "standard"
 
 # ---------------------------------------------------------------------------
 echo "test 13: usage errors exit 1 with no status"

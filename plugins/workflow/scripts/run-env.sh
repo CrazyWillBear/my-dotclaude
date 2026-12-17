@@ -6,7 +6,7 @@
 # A run's state crosses many separate Bash calls, and a model carrying it between them is
 # the arithmetic this design keeps out of prose. So launch.sh writes it ONCE to
 # <runroot>/<runid>/run.env and every later script takes only the runid. Per-issue state
-# comes from the run dir run-issue.sh writes (tier, status, pid, env) and from run-log.sh,
+# comes from the run dir run-issue.sh writes (status, pid, env) and from run-log.sh,
 # never from the model's memory.
 #
 # Seams (env): ORCH_INFRA (infra's scripts; default the ~/.claude/kit/infra link),

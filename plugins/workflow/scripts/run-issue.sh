@@ -10,7 +10,7 @@
 # Status (temp file + rename, once): done | escalate <reason> | needs-human <question> | failed <why>.
 # Exit 0 = a status was written. Exit 1 = bad usage, stderr only.
 #
-# Run dir: tier issue worktree (each start), tier-label started base-sha (once), passes
+# Run dir: tier-label started base-sha (once), passes
 # (review passes with findings, this tier), session, plan.md, escalations (JSONL),
 # {planner,implementer,reviewer}.jsonl (stream-json per role), prompt.md (the latest call's prompt,
 # fed on stdin: one argv string is capped at 128 KiB on Linux), rounds reviewed-head review.txt
@@ -26,19 +26,20 @@ USAGE="usage: run-issue.sh <trivial|standard|complex> <issue> <worktree> <run-di
 ANSWER=""
 if [ "${1:-}" = --resume ]; then
     [ "$#" -eq 3 ] && [ -n "$3" ] || die "$USAGE"
-    RD="$2"; ANSWER="$3"
+    RD="$2"; ANSWER="$3"; ISSUE="${RD##*/issue-}"
     [ -s "$RD/session" ] || die "nothing to resume: no session in $RD"
-    TIER="$(cat "$RD/tier")"; ISSUE="$(cat "$RD/issue")"; WT="$(cat "$RD/worktree")"
 else
     [ "$#" -eq 4 ] || die "$USAGE"
     TIER="$1"; ISSUE="$2"; WT="$3"; RD="$4"
 fi
-case "$TIER" in trivial|standard|complex) ;; *) die "unknown tier '$TIER'" ;; esac
 case "$ISSUE" in ''|*[!0-9]*) die "issue must be a number, got '$ISSUE'" ;; esac
-[ -d "$WT" ] || die "no worktree at $WT"
 RUNID="$(basename "$(dirname "$RD")")"
 load_run "$RUNID"
 [ "$RD" = "$(issue_dir "$ISSUE")" ] || die "run dir must be $(issue_dir "$ISSUE"), got $RD"
+# A resume derives its tier (run log, else label) and worktree: the worker can write its run dir.
+[ -z "$ANSWER" ] || { TIER="$(current_tier "$ISSUE")"; WT="$(worktree_of "$ISSUE")"; }
+case "$TIER" in trivial|standard|complex) ;; *) die "unknown tier '$TIER'" ;; esac
+[ -d "$WT" ] || die "no worktree at $WT"
 mkdir -p "$RD" || die "cannot create $RD"
 
 # telemetry <status word> — one JSON line for the issue's final outcome. Best effort: finish
@@ -369,7 +370,7 @@ if [ -n "$ANSWER" ]; then
 Continue from where you stopped. $REPORT" --resume
 else
     rm -f "$RD/session"
-    echo "$TIER" >"$RD/tier"; echo "$ISSUE" >"$RD/issue"; echo "$WT" >"$RD/worktree"; echo 0 >"$RD/passes"
+    echo 0 >"$RD/passes"
     [ -s "$RD/tier-label" ] || echo "$TIER" >"$RD/tier-label"
     [ -s "$RD/started" ] || date +%s >"$RD/started"
     [ -s "$RD/base-sha" ] || safe_git "$WT" merge-base "$ORCH_BRANCH" HEAD >"$RD/base-sha" \
