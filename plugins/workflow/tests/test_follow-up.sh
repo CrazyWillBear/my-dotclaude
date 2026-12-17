@@ -31,23 +31,6 @@ export HOME="$WORK/home"; mkdir -p "$HOME"
 git init -q "$WORK/repo" && cd "$WORK/repo" || exit 1
 export ORCH_RUN_ROOT="$WORK/runs"
 export ORCH_INFRA="$PLUGIN_ROOT/../infra/scripts"
-# The integration reviewer's tier table (review-cmd.sh's <tier> form, until it takes a model).
-export RESOLVE_TIER_ROOT="$WORK/tiers"; mkdir -p "$RESOLVE_TIER_ROOT"
-cat >"$RESOLVE_TIER_ROOT/model-tiers.json" <<'JSON'
-{
-  "trivial":  { "planner": {"backend":"claude","model":"opus","effort":"medium"},
-                "implementer": {"backend":"claude","model":"opus","effort":"medium"},
-                "reviewer": {"backend":"claude","model":"opus","effort":"low"} },
-  "standard": { "planner": {"backend":"claude","model":"opus","effort":"medium"},
-                "implementer": {"backend":"claude","model":"opus","effort":"medium"},
-                "reviewer": {"backend":"claude","model":"opus","effort":"high"} },
-  "complex":  { "planner": {"backend":"claude","model":"opus","effort":"medium"},
-                "implementer": [ {"backend":"codex","model":"gpt-6-luna","effort":"xhigh"},
-                                 {"backend":"claude","model":"opus","effort":"medium"} ],
-                "reviewer": {"backend":"claude","model":"opus","effort":"xhigh"} }
-}
-JSON
-
 BIN="$WORK/bin"; mkdir -p "$BIN"
 cat >"$BIN/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -119,7 +102,7 @@ assert_contains "body has the P1 verbatim" "$BODY" "- [P1] shared contract broke
 assert_not_contains "body omits the P3" "$BODY" "wording nit"
 assert_contains "labels highest tier complex" "$ARGV" "tier:complex"
 assert_contains "labels ready-for-agent" "$ARGV" "ready-for-agent"
-assert_contains "review uses xhigh reviewer effort" "$(cat "$WORK/claude.log")" "--effort xhigh"
+assert_contains "a complex graph reviews on opus medium" "$(cat "$WORK/claude.log")" "--model opus --effort medium"
 assert_not_contains "review cwd is outside the source repo" "$(cat "$WORK/claude.log")" "PWD=$INTEGRATION_REPO"
 assert_contains "review checkout is at the frozen head" "$(cat "$WORK/claude.log")" "HEAD=$INTEGRATION_HEAD"
 REPLAY="$(cd "$INTEGRATION_REPO" && HOME="$HOME" bash "$RUNLOG" replay int_findings)"
@@ -139,6 +122,15 @@ assert_equals "clean review creates nothing" "$(creates)" "0"
 assert_contains "clean review logs zero counts" "$(cd "$INTEGRATION_REPO" && bash "$RUNLOG" replay int_clean)" '"high": 0, "low": 0, "medium": 0'
 assert_contains "clean review logs null child" "$(cd "$INTEGRATION_REPO" && bash "$RUNLOG" replay int_clean)" '"child": null'
 assert_contains "clean review says nothing filed" "$OUT" "nothing filed"
+
+echo "test: a graph topping out below complex reviews on sonnet medium"
+reset
+: >"$CLAUDE_LOG"
+STD_GRAPH="$WORK/std-graph.json"
+printf '{"issues":[{"n":1,"tier":"trivial"},{"n":2,"tier":"standard"}]}' >"$STD_GRAPH"
+run_from "$INTEGRATION_REPO" --integration int_std "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$STD_GRAPH"
+assert_equals "standard graph exits 0" "$RC" "0"
+assert_contains "a standard graph reviews on sonnet medium" "$(cat "$CLAUDE_LOG")" "--model sonnet --effort medium"
 
 echo "test: an unparseable integration review fails without a child or event"
 reset
@@ -169,7 +161,7 @@ assert_contains "and prints the integration usage" "$ERR" "usage: follow-up.sh -
 echo "test: with no ORCH_RUN_ROOT the review is kept under the same run root as run-env.sh"
 reset
 export CLAUDE_REVIEW_OUT='Looks fine to me.'
-OUT="$(cd "$INTEGRATION_REPO" && env -u ORCH_RUN_ROOT -u CODEX_RUN_ROOT bash "$FOLLOWUP" --integration int_default "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$INTEGRATION_GRAPH" 2>&1)"
+OUT="$(cd "$INTEGRATION_REPO" && env -u ORCH_RUN_ROOT bash "$FOLLOWUP" --integration int_default "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$INTEGRATION_GRAPH" 2>&1)"
 assert_equals "kept at ~/.claude/orchestrate-runs" "$(cat "$HOME/.claude/orchestrate-runs/int_default/integration-review.txt" 2>/dev/null)" "Looks fine to me."
 unset CLAUDE_REVIEW_OUT
 
