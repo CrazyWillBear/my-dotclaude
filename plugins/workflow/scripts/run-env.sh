@@ -9,13 +9,24 @@
 # comes from the run dir run-issue.sh writes (status, pid, env) and from run-log.sh,
 # never from the model's memory.
 #
-# Seams (env): ORCH_INFRA (infra's scripts; default the ~/.claude/kit/infra link),
+# Seams (env): ORCH_INFRA (infra's scripts; overrides everything. Default: a loaded run's INFRA_PIN,
+# else this plugin's sibling infra, else the ~/.claude/kit/infra link),
 # ORCH_RUN_ROOT (the run root), CLAUDE_BOX_ROOT (as link-kit.sh).
 
 die() { echo "error: $*" >&2; exit 1; }
 
 WF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INFRA="${ORCH_INFRA:-${HOME:-/nonexistent}/.claude/kit/infra/scripts}"
+# Infra from this workflow plugin's own install, so the pair always matches: plugins/infra beside it
+# in a checkout, the same-version cache/<mkt>/infra/<ver> in a marketplace install. The shared kit
+# link is only the fallback — any session's SessionStart relinks it.
+sibling_infra() {
+    local p
+    for p in "$WF/../../infra/scripts" "$WF/../../../infra/$(basename "$(dirname "$WF")")/scripts"; do
+        [ -f "$p/review-cmd.sh" ] && { (cd "$p" && pwd -P); return; }
+    done
+}
+INFRA="${ORCH_INFRA:-$(sibling_infra)}"
+INFRA="${INFRA:-${HOME:-/nonexistent}/.claude/kit/infra/scripts}"
 RUNROOT="${ORCH_RUN_ROOT:-${HOME:-/nonexistent}/.claude/orchestrate-runs}"
 
 check_runid() {

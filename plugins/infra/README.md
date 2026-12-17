@@ -33,6 +33,10 @@ Other plugins cannot know where infra is installed (a marketplace cache dir, a d
 bash ~/.claude/kit/infra/scripts/review-counts.sh <review-file>
 ```
 
+`/orchestrate` is the exception: its scripts take infra from their own install's sibling (falling
+back to the link) and a run pins it in `run.env` at launch, because any session's SessionStart can
+relink the shared link mid-run.
+
 ## Boxes
 
 A box is a per-role `CLAUDE_CONFIG_DIR` at `~/.claude/kit/boxes/<role>`, built by `link-kit.sh`:

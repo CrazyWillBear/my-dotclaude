@@ -43,7 +43,9 @@ plugins/workflow/
 ```
 
 The boxes, the reviewer argv and the review counts live in the [`infra`](../infra/README.md)
-plugin; workflow calls them at `~/.claude/kit/infra/scripts/`.
+plugin. Workflow takes infra from its own install's sibling (else the `~/.claude/kit/infra` link),
+and a run pins that path in `run.env` at launch, so a session relinking the shared kit mid-run
+cannot swap a live run's scripts.
 
 ## The session lane
 

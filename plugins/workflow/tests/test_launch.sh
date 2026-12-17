@@ -100,6 +100,21 @@ assert_equals "load_run uses the pin, not a relinked kit" \
     "$(cd "$REAL_INFRA" && pwd -P)|$(cd "$REAL_INFRA" && pwd -P)"
 assert_contains "scope is in the run log" "$(cd "$REPO" && bash "$WF/run-log.sh" state r1)" "scope=12,13"
 
+echo "test: infra resolves from the workflow plugin's own sibling, not the shared kit link"
+# A relink between session start and launch must not pin another checkout's infra.
+assert_equals "a checkout: plugins/infra beside plugins/workflow" \
+    "$(env -u ORCH_INFRA HOME="$WORK/otherhome" bash -c '. "$1/run-env.sh"; printf %s "$INFRA"' _ "$REAL_WF")" \
+    "$(cd "$REAL_INFRA" && pwd -P)"
+MKT="$WORK/cache/mkt"; mkdir -p "$MKT/workflow/9.9.9" "$MKT/infra/9.9.9"
+cp -r "$REAL_WF" "$MKT/workflow/9.9.9/scripts"; cp -r "$REAL_INFRA" "$MKT/infra/9.9.9/scripts"
+assert_equals "a marketplace install: the same-version infra in the cache" \
+    "$(env -u ORCH_INFRA HOME="$WORK/otherhome" bash -c '. "$1/run-env.sh"; printf %s "$INFRA"' _ "$MKT/workflow/9.9.9/scripts")" \
+    "$(cd "$MKT/infra/9.9.9/scripts" && pwd -P)"
+mkdir -p "$WORK/lone/scripts"; cp "$REAL_WF/run-env.sh" "$WORK/lone/scripts/"
+assert_equals "no sibling: the kit link" \
+    "$(env -u ORCH_INFRA HOME="$WORK/otherhome" bash -c '. "$1/run-env.sh"; printf %s "$INFRA"' _ "$WORK/lone/scripts")" \
+    "$WORK/otherhome/.claude/kit/infra/scripts"
+
 echo "test: --max defaults to 6, the global worker cap"
 graph 12:standard:open
 run r-default --issues 12
