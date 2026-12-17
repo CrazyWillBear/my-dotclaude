@@ -613,6 +613,22 @@ git -C "$ORCH_WT" revert --no-edit HEAD >/dev/null   # the revert itself reverte
 run --merged 33
 assert_contains "a re-reverted fold lands" "$OUT" "merged #33"
 
+echo "test: a --hold that died after its held record (the pause still there) is completed by --hold again"
+rl append r1 admitted '{"n":34,"tier":"x"}' >/dev/null
+mkrun 34 ""; printf 'needs-human\nneeds-human #34 which db?\n' >"$(rdir 34)/paused"
+rl append r1 held '{"n":34,"why":"held by the operator"}' >/dev/null   # the crash: held, still paused
+run --answer 34 "postgres"
+assert_equals "--answer refuses a held issue (it would start a module for it)" "$RC" "1"
+assert_contains "saying why" "$ERR" "not in flight"
+run --resource 34 --env DB=x
+assert_equals "--resource too" "$RC" "1"
+run --hold 34
+assert_equals "--hold completes it" "$RC" "0"
+assert_contains "saying so" "$OUT" "held #34"
+assert_equals "the pause is gone" "$(ls "$(rdir 34)" | grep -c '^paused$')" "0"
+run --hold 34
+assert_equals "an issue held and not paused is still refused" "$RC" "1"
+
 echo "test: a pause that cannot be written fails loud, its status kept for the next call"
 rl append r1 admitted '{"n":28,"tier":"x"}' >/dev/null
 reset; mkrun 28 "needs-human which db?"; mkdir "$(rdir 28)/paused.tmp"   # the write fails

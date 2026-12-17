@@ -211,8 +211,14 @@ act() {
     esac
 }
 
-# human_input <N> — an answer or a resource is only for a module paused on a human.
-human_input() { [ "$(head -1 "$(issue_dir "$1")/paused" 2>/dev/null)" = needs-human ] || die "#$1 is not waiting on a human"; }
+# human_input <N> — an answer or a resource is only for an IN-FLIGHT module paused on a human: a held
+# issue can still carry its pause (a --hold that died after its held record), and must not restart.
+human_input() {
+    local inf
+    [ "$(head -1 "$(issue_dir "$1")/paused" 2>/dev/null)" = needs-human ] || die "#$1 is not waiting on a human"
+    inf="$(run_state in_flight)" || exit 1
+    case " $inf " in *" $1 "*) ;; *) die "#$1 is not in flight (held?) — nothing to resume" ;; esac
+}
 
 next() { bash "$WF/admit.sh" "$RUNID" --next; }
 
@@ -313,8 +319,15 @@ case "$MODE" in
     # Its work is salvaged to prev/issue-N-<runid>; --retry N admits it afresh later.
     [ $# -ge 1 ] || die "$USAGE"
     N="${1#\#}"; shift; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
-    INF="$(run_state in_flight)" || exit 1
-    case " $INF " in *" $N "*) ;; *) die "#$N is not in flight" ;; esac
+    INF="$(run_state in_flight)" && HELD="$(run_state held)" || exit 1
+    case " $INF " in
+        *" $N "*) ;;
+        *)  # Held, but a --hold that died after its held record left the pause: finish that one.
+            case " $HELD " in *" $N "*) [ -f "$(issue_dir "$N")/paused" ] ;; *) false ;; esac \
+                || die "#$N is not in flight"
+            unpause "$N"; echo "held #$N (its leftover pause lifted)"
+            drain_folds; next; exit 0 ;;
+    esac
     kill_worker "$N" || die "could not stop #$N's module"
     hold "$N" "${*:-held by the operator}"
     drain_folds
