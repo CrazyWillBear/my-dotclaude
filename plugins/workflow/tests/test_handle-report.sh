@@ -226,6 +226,7 @@ echo "test: a module that died with no status is held"
 reset; mkrun 13 ""; printf 'boom: line 9\n' >"$(rdir 13)/run.log"
 run --wait
 assert_contains "held, with the log's last line" "$OUT" "held #13 failed: module exited without a status: boom: line 9"
+assert_contains "and what its group left running is reaped by tag (a SIGKILLed module's claude lives on)" "$(cat "$STUB_LOG.reap")" "r1/13"
 
 echo "test: an unknown status is held"
 reset; mkrun 14 "bogus thing"

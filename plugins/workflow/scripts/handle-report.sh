@@ -86,7 +86,10 @@ salvage() {
 }
 # kept_note <N> — " (work kept on <branch>)" when a salvage saved something, else nothing.
 kept_note() { local b; b="$(salvage "$1")"; [ -z "$b" ] || printf ' (work kept on %s)' "$b"; }
+# hold <N> <why> — reap first: a module SIGKILLed without a status leaves its tagged claude call
+# editing the worktree, which salvage would snapshot mid-edit.
 hold() {
+    bash "$INFRA/reap.sh" "$RUNID/$1" >/dev/null 2>&1
     runlog append "$RUNID" held "$(jq -cn --argjson n "$1" --arg why "$2" '{n: $n, why: $why}')" >/dev/null
     echo "held #$1 $2$(kept_note "$1")"
 }
