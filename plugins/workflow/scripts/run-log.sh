@@ -5,17 +5,15 @@
 # Usage:
 #   bash run-log.sh append <runid> <event> ['{"json":"payload"}']
 #   bash run-log.sh replay <runid>        # every event, in order, as JSONL
-#   bash run-log.sh state  <runid>        # the folded state, as key=value lines, plus one
-#                                         # follow-up=<n>:<child> waited=<deps> per follow-up
+#   bash run-log.sh state  <runid>        # the folded state, as key=value lines
 #   bash run-log.sh path   <runid>        # where the log lives
 #
-# Events — THE WHOLE VOCABULARY, deliberately: scope · admitted · merged · held · respawned ·
-# decision · planned · consulted · escalated · follow-up · integration-review · released. An unknown event
-# is an error, so the vocabulary cannot drift by accident. `admitted` / `merged` are what the
-# orchestration scripts (admit.sh, handle-report.sh) keep the in-flight set with across Bash
-# calls: a model holding that set in its head is the arithmetic this design keeps out of
-# prose. `state` folds them into `in_flight=` (admitted − merged − held) and `merged=`. `follow-up` (#117) records the one place the run
-# adds to its own scope: parent, child, re-blocked.
+# Events — THE WHOLE VOCABULARY, deliberately: scope · admitted · merged · held · released ·
+# escalated · integration-review. An unknown event is an error, so the vocabulary cannot drift
+# by accident. `admitted` / `merged` are what the orchestration scripts (admit.sh,
+# handle-report.sh) keep the in-flight set with across Bash calls: a model holding that set in
+# its head is the arithmetic this design keeps out of prose. `state` folds them into
+# `in_flight=` (admitted − merged − held) and `merged=`.
 #
 # The issue thread is the coordination medium (decision 12), which makes almost
 # everything a run log would traditionally store redundant — and a stored copy is
@@ -23,22 +21,14 @@
 #
 #   not stored          recovered from
 #   ----------          --------------
-#   spawned             session-status.sh / the run dir
+#   started             the run dir's pid and status files
 #   reviewed, cycles    the round lines of $RUNDIR/rounds — never a field
-#   escalated + fix     the issue comment the escalation protocol requires
 #
-# `respawned` is genuinely underivable: nothing in git or GitHub records that a
-# session was killed and restarted. `held` is stored because a user's hold (or a failed
-# `follow-up.sh`'s fallback hold) is an in-run judgment, not a fact on the issue. A
-# capped merge no longer holds anything. `released` is the human lifting a hold (`handle-report.sh
-# --retry`): it drops the issue from `held` AND from `admitted` — a retry is a fresh admission
-# — and forgets that issue's own `drain:` decision (another issue's drain still stops the run), so a hold is never a dead end for the run. `planned` / `consulted` / `escalated`
-# (#104) ARE on the issue thread as **Plan** / **Consult** / **Handoff** comments, but
-# they are stored here anyway, per issue with the attempt and the reason, because the
-# deviation rate is the DATA that later decides whether a cheaper model can take the
-# complex implementer slot — and that is a question across runs, not one thread. The
-# escalation reasons include failed, quota, deviation-cap, review-cap, occupancy, stall,
-# no-progress and backstop; the last two end the issue loop without posting a Handoff.
+# `held` is stored because a hold is an in-run judgment, not a fact on the issue. `released`
+# is the human lifting a hold (`handle-report.sh --retry`): it drops the issue from `held` AND
+# from `admitted` — a retry is a fresh admission — so a hold is never a dead end for the run.
+# `escalated` ({n, from, to, reason}) is on the thread as a **Handoff**, but stored here too
+# because the escalation rate per tier is a question across runs, not one thread.
 #
 # Append-only means no read-modify-write: no lost updates, and no format drift
 # after a compact. Each line gets a `ts` and the event name; the rest is yours.
@@ -84,9 +74,9 @@ case "$CMD" in
     append)
         EVENT="${3:-}"
         case "$EVENT" in
-            scope|admitted|merged|held|respawned|decision|planned|consulted|escalated|follow-up|integration-review|released) ;;
-            "") die "append needs an event: scope | admitted | merged | held | respawned | decision | planned | consulted | escalated | follow-up | integration-review | released" ;;
-            *)  die "unknown event '$EVENT' — the vocabulary is scope | admitted | merged | held | respawned | decision | planned | consulted | escalated | follow-up | integration-review | released" ;;
+            scope|admitted|merged|held|released|escalated|integration-review) ;;
+            "") die "append needs an event: scope | admitted | merged | held | released | escalated | integration-review" ;;
+            *)  die "unknown event '$EVENT' — the vocabulary is scope | admitted | merged | held | released | escalated | integration-review" ;;
         esac
         mkdir -p "$DIR/runs" || die "cannot create $DIR/runs"
         RUNLOG_EVENT="$EVENT" RUNLOG_PAYLOAD="${4:-}" RUNLOG_FILE="$LOG" python3 <<"PY" || exit 1
@@ -124,10 +114,7 @@ PY
         RUNLOG_FILE="$LOG" RUNLOG_RUNID="$RUNID" python3 <<"PY"
 import json, os, sys
 
-scope, held, respawns, decisions = [], [], {}, []
-admitted, merged = [], []
-planned, consulted, escalated = [], {}, {}
-followups, followup_rows = [], []
+scope, held, admitted, merged, escalated = [], [], [], [], {}
 bad = 0
 
 with open(os.environ["RUNLOG_FILE"]) as fh:
@@ -160,40 +147,17 @@ with open(os.environ["RUNLOG_FILE"]) as fh:
                 held.remove(n)
             if n in admitted:
                 admitted.remove(n)
-            decisions = [d for d in decisions if not d.startswith("drain: #%s " % n)]
-        elif event == "respawned":
+        elif event == "escalated":
             n = rec.get("n")
             if n is not None:
-                respawns[n] = respawns.get(n, 0) + 1
-        elif event == "decision":
-            decisions.append(str(rec.get("what") or "").replace("\n", " "))
-        elif event == "planned":
-            n = rec.get("n")
-            if n is not None and n not in planned:
-                planned.append(n)
-        elif event in ("consulted", "escalated"):
-            n = rec.get("n")
-            if n is not None:
-                d = consulted if event == "consulted" else escalated
-                d[n] = d.get(n, 0) + 1
-        elif event == "follow-up":
-            followups.append("%s:%s" % (rec.get("n"), rec.get("child")))
-            followup_rows.append((rec.get("n"), rec.get("child"), rec.get("reblocked") or []))
+                escalated[n] = escalated.get(n, 0) + 1
 
 out = ["runid=%s" % os.environ["RUNLOG_RUNID"]]
 out.append("scope=%s" % ",".join(str(n) for n in scope))
 out.append("held=%s" % ",".join(str(n) for n in sorted(held)))
 out.append("merged=%s" % ",".join(str(n) for n in sorted(merged)))
 out.append("in_flight=%s" % ",".join(str(n) for n in sorted(admitted) if n not in merged and n not in held))
-out.append("respawned=%s" % ",".join("%s:%d" % (n, c) for n, c in sorted(respawns.items())))
-out.append("planned=%s" % ",".join(str(n) for n in sorted(planned)))
-out.append("consulted=%s" % ",".join("%s:%d" % (n, c) for n, c in sorted(consulted.items())))
 out.append("escalated=%s" % ",".join("%s:%d" % (n, c) for n, c in sorted(escalated.items())))
-out.append("followups=%s" % ",".join(followups))
-for d in decisions:
-    out.append("decision=%s" % d)
-for n, child, reblocked in followup_rows:
-    out.append("follow-up=%s:%s waited=%s" % (n, child, ",".join(str(x) for x in reblocked)))
 if bad:
     out.append("unparseable_lines=%d" % bad)
 print("\n".join(out))
