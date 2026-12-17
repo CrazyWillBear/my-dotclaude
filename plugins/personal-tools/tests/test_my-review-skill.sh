@@ -14,7 +14,7 @@
 #   3. The reviewer model is picked forward-or-judge: --complexity wins, else a
 #      tier judged from a cheap diff peek; complex picks opus or fable
 #      itself, not-complex picks opus, and neither prompts. It stays
-#      dependency-free of the workflow plugin (no classify-task / resolve-tier.sh).
+#      dependency-free of the workflow plugin (no classify-task).
 #   4. The spawn uses subagent_type: personal-tools:my-review with a model
 #      override.
 #   5. $ARGUMENTS passes through to the agent as the target.

@@ -10,8 +10,8 @@
 #   2. Frontmatter contains required fields (name, description, argument-hint,
 #      allowed-tools incl. Agent and AskUserQuestion).
 #   3. Runs on the main thread (only it can spawn subagents).
-#   4. The tier→roster mapping is NOT embedded here — the skill points callers at
-#      the plugin's resolve-tier.sh, and the old verbatim tier table is gone.
+#   4. No tier→roster mapping here: the tier is a routing label and /orchestrate owns
+#      the models; resolve-tier.sh and model-tiers.json are gone.
 #   5. Issue resolution via `gh issue view <N> --json title,body,labels`.
 #   6. Grounding fan-out spawns Explore agents (model: "sonnet"), 1 vs 2–3 by
 #      scope; never the word "explorer".
@@ -63,8 +63,11 @@ echo "test: runs on the main thread"
 assert_contains "main thread statement" "$content" "main thread"
 
 # ---------------------------------------------------------------------------
-echo "test: tier→roster resolution delegated to resolve-tier.sh (no embedded table)"
-assert_contains "resolve-tier helper invoked" "$content" 'resolve-tier.sh'
+echo "test: the tier is a routing label; /orchestrate owns the models"
+assert_contains "routing label" "$content" "routing label"
+assert_not_contains "no resolve-tier" "$content" 'resolve-tier'
+assert_not_contains "no model-tiers.json" "$content" 'model-tiers.json'
+assert_not_contains "no resolved roster" "$content" 'resolved roster'
 # Assemble the old tier row from a fragment so this guard does not itself
 # reintroduce the literal the repo-wide drift-sweep forbids.
 BAR='|'
@@ -115,9 +118,7 @@ assert_not_contains "implementer= line gone" "$content" "implementer="
 assert_not_contains "reviewer= line gone" "$content" "reviewer="
 
 # ---------------------------------------------------------------------------
-echo "test: resolve-tier.sh and its table are reached by infra's stable path"
-assert_contains "helper called via ~/.claude/kit/infra" "$content" 'bash ~/.claude/kit/infra/scripts/resolve-tier.sh'
-assert_contains "table named at ~/.claude/kit/infra" "$content" '~/.claude/kit/infra/model-tiers.json'
+echo "test: no plugin-root path"
 assert_not_contains "no plugin-root path" "$content" '${CLAUDE_PLUGIN_ROOT}'
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

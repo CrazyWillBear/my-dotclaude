@@ -9,20 +9,23 @@ One unit of work, built while you watch: **What**, **Where** and **Done** are al
 (if one is missing, discuss — build nothing). It is a chain of subagents you spawn, and when it
 ends you still hold the context.
 
-**Claude only.** Every step spawns through the `Agent` tool, which takes only claude model names.
-Resolve each roster with `bash ~/.claude/kit/infra/scripts/resolve-tier.sh <tier>`. If the
-implementer cell says `backend=codex`, use the chain's **top cell** instead
-(`resolve-tier.sh <tier> $((implementer_chain-1))`, always claude); a codex or fable reviewer cell
-becomes `opus`.
+**The roster.** Every step spawns through the `Agent` tool, which takes a model name and no advisor
+— so standard builds on sonnet rather than `/orchestrate`'s haiku-with-advisor:
+
+| tier | planner | implementer | reviewer |
+|---|---|---|---|
+| trivial | — | haiku | sonnet |
+| standard | — | sonnet | sonnet |
+| complex | opus | opus | opus |
 
 1. **Classify** from the message alone, by the `/classify-task` rubric — no Explore fan-out:
    trivial, standard or complex. Never prompt to confirm it; say what you picked.
 2. **Worktree** — `EnterWorktree(name: "adhoc-<slug>")` unless you are already in a linked worktree.
-3. **Plan (complex only)** — spawn `workflow:planner` at the planner cell. Trivial and standard
+3. **Plan (complex only)** — spawn `workflow:planner` at the roster's planner model. Trivial and standard
    self-plan.
-4. **Build** — spawn `workflow:implementer` at the implementer cell, handing it the work order:
+4. **Build** — spawn `workflow:implementer` at the roster's implementer model, handing it the work order:
    the plan (or the task), the absolute worktree path, and the branch.
-5. **Review** — spawn `personal-tools:my-review` at the reviewer cell on the branch's commits.
+5. **Review** — spawn `personal-tools:my-review` at the roster's reviewer model on the branch's commits.
    Always a subagent you spawn: it never inherits this conversation, so the review is fresh.
 6. **Fix rounds** — a **fresh** `workflow:implementer` per round, handed the review's high and
    medium findings, then review again. Never the implementer that wrote the code. Stop when a
