@@ -659,6 +659,23 @@ assert_contains "drained" "$OUT" "merged #36"
 assert_equals "and folded exactly once (not re-acted in the same call)" "$(grep -c "^merged #36 " <<<"$OUT")" "1"
 assert_equals "and unpaused" "$(ls "$(rdir 36)" | grep -c '^paused$')" "0"
 
+echo "test: --hold N --merger-stopped holds a claimed issue, lifts its pause and drains the queue"
+mkbranch 40; mkbranch 41
+rl append r1 admitted '{"n":40,"tier":"x"}' >/dev/null; rl append r1 admitted '{"n":41,"tier":"x"}' >/dev/null
+reset; mkrun 40 ""; mkrun 41 done
+printf 'conflict\nconflict #40 x\n' >"$(rdir 40)/paused"
+printf 'fold-queued\nqueued #41 its fold waits for the merger on #40\n' >"$(rdir 41)/paused"
+run --merging 40
+assert_contains "the merger claimed #40" "$OUT" "merging #40 claimed"
+run --hold 40 --merger-stopped
+assert_equals "succeeds on a claimed issue" "$RC" "0"
+assert_contains "held, with the default reason" "$OUT" "held #40 held by the operator"
+assert_not_contains "the flag is not taken as the reason" "$(grep '^held #40' <<<"$OUT")" "merger-stopped"
+case ",$(state | sed -n 's/^held=//p')," in *,40,*) ok "the log records the hold" ;; *) no "40 not held in the log" ;; esac
+assert_equals "the pause and its claim are lifted" "$(ls "$(rdir 40)" | grep -c '^paused$')" "0"
+assert_contains "the queued fold drains" "$OUT" "merged #41"
+assert_equals "and its pause is gone" "$(ls "$(rdir 41)" | grep -c '^paused$')" "0"
+
 echo "test: --merged finds a reverted fold by structure, whatever the merge message"
 mkbranch 37; rl append r1 admitted '{"n":37,"tier":"x"}' >/dev/null
 git -C "$ORCH_WT" merge -q --no-ff -m "Land slice thirty-seven" issue-37
