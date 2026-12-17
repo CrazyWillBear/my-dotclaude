@@ -19,7 +19,9 @@ the repo itself. The global working rules in `~/.claude/CLAUDE.md` still apply o
   independent reviewer, `reap.sh`, `env-pairs.sh`, `worker-env.sh`, `common-git-dir.sh`) and
   `boxes/`, the per-role `CLAUDE.md` of the worker boxes. Its SessionStart hook runs `link-kit.sh`, which links
   `~/.claude/kit/infra` and `~/.claude/kit/personal-tools` and builds `~/.claude/kit/boxes/`;
-  other plugins call infra only through that path, never by relative path.
+  other plugins call infra only through that path, never by relative path — except `/orchestrate`'s
+  scripts, which take the sibling install first (link as fallback) and pin it in `run.env`, since
+  any session's SessionStart relinks the shared link mid-run.
 - `setup/` — install script (`setup-dev.sh`) + `setup/lib/` helpers.
 - `scripts/` — repo-maintenance utilities (`sync-version.sh`, `check-version-consistency.sh`, `run-tests.sh`) + `scripts/tests/`.
 - `.github/workflows/` — CI (`ci.yml`, gates PRs into `main`) and release (`release.yml`) automation.

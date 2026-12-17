@@ -6,8 +6,9 @@
 # Other plugins cannot know where infra is installed (a marketplace cache path, a
 # dev checkout), so they call its scripts through this one fixed address instead:
 #   bash ~/.claude/kit/infra/scripts/review-counts.sh <review-file>
-# Nothing calls across plugins except into infra, and only through this link
-# (docs/tier-modules.md).
+# Nothing calls across plugins except into infra, and only through this link — except
+# /orchestrate's run-env.sh, which prefers its own sibling infra install and pins it per run,
+# because this hook relinks the shared link on every SessionStart.
 #
 # personal-tools is linked too: the reviewer box needs `--plugin-dir` for my-review and the
 # implementer box's settings run worktree-guard.sh, and a marketplace install has no stable
