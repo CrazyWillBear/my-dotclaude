@@ -13,8 +13,9 @@
 #
 # --wait polls the in-flight issues (run-log.sh) that are not PAUSED on a human or a merger, every
 # HANDLE_WAIT_INTERVAL (10 s) for up to HANDLE_WAIT_TIMEOUT (240 s), and acts on the first module
-# that has EXITED: no live module_pid. Only then is its `status` read, and consumed (renamed to
-# status.acted) before it is acted on — the worker runs
+# that has EXITED: no live module_pid. Only then is its `status` read; a non-`done` status is
+# consumed (renamed to status.acted) before it is acted on, while `done` stays (its fold is
+# idempotent, so a crash mid-fold re-folds) — the worker runs
 # unsandboxed and can write its run dir, so a status beside a live module is never trusted. A
 # missing pid is exited too: start_module writes it under the run lock. One call at a time per run
 # (run_lock).

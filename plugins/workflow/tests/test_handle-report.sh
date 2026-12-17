@@ -463,7 +463,7 @@ rl append r1 admitted '{"n":25,"tier":"x"}' >/dev/null; reset; mkrun 25 done
 run --wait
 assert_contains "the leftover done re-folds" "$OUT" "merged #25"
 assert_not_contains "never held as exited without a status" "$OUT" "held #25"
-assert_contains "logged merged" "$(state)" "25"
+assert_contains "logged merged" "$(state)" "merged=11,16,19,20,21,23,24,25"
 assert_equals "done is never consumed, so a crash mid-fold re-folds instead of holding" "$(cat "$(rdir 25)/status" 2>/dev/null)" "done"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
