@@ -560,11 +560,12 @@ assert_equals "a release the run log cannot record fails" "$RC" "1"
 assert_contains "and #51 stays held" "$(state | grep '^held=')" "51"
 run --retry 51; assert_contains "a hold with no fold on the run branch is released" "$OUT" "released #51"
 rl append r1 held '{"n":51,"why":"merger stopped"}' >/dev/null
-git -C "$REPO" branch issue-51 orchestrate-r1
-git -C "$ORCH_WT" commit -q --allow-empty -m "Merge branch 'issue-51' into orchestrate-r1"
-run --retry 51; assert_equals "refused once its fold is on the run branch" "$RC" "1"
+mkbranch 51
+git -C "$ORCH_WT" merge -q --no-ff -m "Land slice fifty-one" issue-51   # a merger's own message, not git's default
+git -C "$ORCH_WT" revert -m 1 --no-edit HEAD >/dev/null
+run --retry 51; assert_equals "refused once its fold is on the run branch (found by structure, not message)" "$RC" "1"
 assert_contains "and says why" "$ERR" "folded into orchestrate-r1 and then reverted"
-git -C "$REPO" branch -q -D issue-51
+git -C "$REPO" worktree remove --force "$REPO/.worktrees/r1/issue-51"; git -C "$REPO" branch -q -D issue-51
 run --retry 51; assert_contains "deleting issue-51 (the remedy it names) lifts the refusal" "$OUT" "released #51"
 rl append r1 held '{"n":51,"why":"held again"}' >/dev/null; git -C "$REPO" branch issue-51 orchestrate-r1
 run --retry 51; assert_contains "a branch re-cut after the fold is not refused again" "$OUT" "released #51"
@@ -656,6 +657,16 @@ printf 'fold-queued\nqueued #36 its fold waits for the merger on #99\n' >"$(rdir
 run --wait
 assert_contains "drained" "$OUT" "merged #36"
 assert_equals "and unpaused" "$(ls "$(rdir 36)" | grep -c '^paused$')" "0"
+
+echo "test: --merged finds a reverted fold by structure, whatever the merge message"
+mkbranch 37; rl append r1 admitted '{"n":37,"tier":"x"}' >/dev/null
+git -C "$ORCH_WT" merge -q --no-ff -m "Land slice thirty-seven" issue-37
+git -C "$ORCH_WT" revert -m 1 --no-edit HEAD >/dev/null
+mkdir -p "$(rdir 37)"; printf 'conflict\nconflict #37 x\n' >"$(rdir 37)/paused"
+run --merged 37
+assert_equals "refused" "$RC" "1"
+assert_contains "pointing at --hold" "$ERR" "--hold 37"
+rm -rf "$(rdir 37)"
 
 echo "test: a pause that cannot be written fails loud, its status kept for the next call"
 rl append r1 admitted '{"n":28,"tier":"x"}' >/dev/null
