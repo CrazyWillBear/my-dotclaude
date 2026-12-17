@@ -42,24 +42,8 @@ if [ "$MODE" = --wait ]; then run_lock; else run_lock strict; fi
 TMP="$(mktemp -d)" || die "cannot create a temp dir"
 trap 'rm -rf "$TMP"' EXIT
 
-# module_pid <N> — the recorded pid, printed only while it is still #N's module: it leads its own
-# group AND runs run-issue.sh on #N's run dir. Anything else is a module long gone whose pid the
-# kernel may have handed to an unrelated process: never signalled, never waited on.
-module_pid() {
-    local d pid; d="$(issue_dir "$1")"
-    pid="$(head -1 "$d/pid" 2>/dev/null)"
-    case "$pid" in ''|*[!0-9]*) return 1 ;; esac
-    [ "$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$pid" ] || return 1
-    # Exact argv bytes from /proc (ps renders non-ASCII as '?' under a C locale).
-    # Captured, never `| grep -q`: under pipefail grep's early exit SIGPIPEs tr on a >64 KiB argv.
-    local args; args="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null)" || return 1
-    grep -q '/run-issue\.sh$' <<<"$args" && grep -qFx -- "$d" <<<"$args" || return 1
-    echo "$pid"
-}
 # clean — worker-writable text (status, run.log) as one capped line with no control characters.
 clean() { head -1 | cut -c1-300 | tr -d '[:cntrl:]'; }
-# exited <N> — the ONE liveness test: never the status file.
-exited() { ! module_pid "$1" >/dev/null; }
 
 # salvage <N> — keep a stopped module's work before a hold strands it: commit what it
 # left uncommitted and point prev/issue-N-<runid> at the branch. Prints the branch name, or
@@ -115,17 +99,6 @@ kill_worker() {
     group_kill "$1"; rc=$?
     bash "$INFRA/reap.sh" "$RUNID/$1" >/dev/null 2>&1
     return "$rc"
-}
-
-# group_kill <N> — group-kill the module (it leads its own group), bounded wait. No module_pid:
-# already gone (0).
-group_kill() {
-    local pid
-    pid="$(module_pid "$1")" || return 0
-    kill -- -"$pid" 2>/dev/null
-    for _ in $(seq 1 30); do exited "$1" && return 0; sleep 2; done
-    exited "$1" || kill -9 -- -"$pid" 2>/dev/null; sleep 1
-    exited "$1"
 }
 
 # merger_holds — the issue whose conflict a merger is resolving on the orchestration branch,

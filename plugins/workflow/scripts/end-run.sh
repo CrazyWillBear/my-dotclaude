@@ -16,7 +16,8 @@
 #      be closed by hand after the merge (the next launch skips them either way — launch.sh
 #      drops issues already merged into its branch). The run never closes an issue and never
 #      merges the PR.
-#   4. cleanup: leftover worker processes (reap.sh); the repo's .orchestrate/teardown.sh per
+#   4. cleanup: every in-flight issue's live module, group-killed (run-env.sh group_kill);
+#      leftover worker processes (reap.sh); the repo's .orchestrate/teardown.sh per
 #      issue, with that issue's provisioned env (the other half of admit.sh's provision.sh);
 #      every issue's provisioned env file; worker transcripts in the boxes (by the session ids
 #      in the run dir's per-role stream files); every worker
@@ -113,6 +114,12 @@ if [ -n "${MERGED// /}" ]; then
 fi
 
 # --- 4. cleanup ----------------------------------------------------------------------
+# Live modules first: reap.sh only finds ORCH_WORKER-tagged calls, and a module's own bash is
+# untagged — left alone it would go on escalating, posting and using its worktree after teardown.
+STOPPED=0; STUCK=""
+for n in $(run_state in_flight); do
+    if ! exited "$n"; then group_kill "$n" && STOPPED=$((STOPPED + 1)) || STUCK="$STUCK #$n"; fi
+done
 REAPED="$(bash "$INFRA/reap.sh" "$RUNID/" 2>&1 | tail -1)"
 # Test infra the repo's provision.sh stood up (containers, DBs): its teardown.sh, once per issue
 # that has a run dir, from the launch commit. Before the env files go — teardown may want them.
@@ -162,6 +169,6 @@ cat "$TMP/table.md"
 echo
 echo "$INTEG"
 echo "$PREVIEW"
-echo "cleanup: ${REAPED:-reap.sh gave no output}; env files removed; ${TEARDOWN}worktrees/branches: $TIDIED removed, $KEPT kept (unmerged work); $GONE worker transcript path(s) removed"
+echo "cleanup: $STOPPED module(s) stopped${STUCK:+, could NOT stop$STUCK}; ${REAPED:-reap.sh gave no output}; env files removed; ${TEARDOWN}worktrees/branches: $TIDIED removed, $KEPT kept (unmerged work); $GONE worker transcript path(s) removed"
 [ -z "$NOCLOSE" ] || echo "$NOCLOSE"
 echo "$PR"

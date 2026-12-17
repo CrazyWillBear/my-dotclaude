@@ -12,7 +12,8 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REAL_WF="$(cd "$SCRIPT_DIR/../scripts" && pwd)"
 WORK="$(mktemp -d)"
-trap 'rm -rf "${WORK:?}"' EXIT
+cleanup() { for p in ${LEADER:-} ${STRANGER:-}; do kill -- -"$p" 2>/dev/null; done; rm -rf "${WORK:?}"; }
+trap cleanup EXIT
 
 pass=0
 fail=0
@@ -175,15 +176,27 @@ ORCH3="$WORK/orch3"; git -C "$REPO3" worktree add -q -b orchestrate-r3 "$ORCH3" 
 printf 'b\n' >"$ORCH3/b"; git -C "$ORCH3" add b; git -C "$ORCH3" -c user.email=t@t.t -c user.name=t commit -qm m
 mkrunenv r3 "$ORCH3"; sed -i "s|^BASE_REPO=.*|BASE_REPO=$REPO3|; s|^BASE_SHA=.*|BASE_SHA=$(git -C "$REPO3" rev-parse dev)|" "$ORCH_RUN_ROOT/r3/run.env"
 (cd "$REPO3" && bash "$WF/run-log.sh" append r3 merged '{"n":11,"sha":"c"}' >/dev/null)
-mkdir -p "$ORCH_RUN_ROOT/r3/issue-11" "$ORCH_RUN_ROOT/r3/issue-12"; printf 'DATABASE_URL=pg-11\0' >"$ORCH_RUN_ROOT/r3/issue-11/env"
+mkdir -p "$ORCH_RUN_ROOT/r3/issue-11" "$ORCH_RUN_ROOT/r3/issue-12" "$ORCH_RUN_ROOT/r3/issue-13"; printf 'DATABASE_URL=pg-11\0' >"$ORCH_RUN_ROOT/r3/issue-11/env"
+# #12 is still in flight with a live module (as start_module starts it: own group, pid recorded);
+# #13 is in flight too, but its recorded pid now belongs to an unrelated group leader.
+for n in 12 13; do (cd "$REPO3" && bash "$WF/run-log.sh" append r3 admitted "{\"n\":$n,\"tier\":\"x\"}" >/dev/null); done
+printf '#!/usr/bin/env bash\nsleep 600\n' >"$WF/run-issue.sh"
+set -m; bash "$WF/run-issue.sh" standard 12 - "$ORCH_RUN_ROOT/r3/issue-12" & LEADER=$!; sleep 300 & STRANGER=$!; set +m
+printf '%s\n' "$LEADER" >"$ORCH_RUN_ROOT/r3/issue-12/pid"; printf '%s\n' "$STRANGER" >"$ORCH_RUN_ROOT/r3/issue-13/pid"
 OUT="$(bash "$WF/end-run.sh" r3 2>/dev/null)"
 assert_contains "names the gap" "$OUT" "pr: none — no origin remote"
 
 echo "test: the repo's teardown.sh runs once per issue with a run dir; a failure is reported"
 assert_equals "called with runid, issue and worktree, in order — with that issue's provisioned env" "$(cat "$STUB_LOG.teardown")" \
     "r3 11 $REPO3/.worktrees/r3/issue-11 pg-11
-r3 12 $REPO3/.worktrees/r3/issue-12 noenv"
-assert_contains "and the failure is counted" "$OUT" "teardown ran for 1 issue(s), 1 FAILED"
+r3 12 $REPO3/.worktrees/r3/issue-12 noenv
+r3 13 $REPO3/.worktrees/r3/issue-13 noenv"
+assert_contains "and the failure is counted" "$OUT" "teardown ran for 2 issue(s), 1 FAILED"
+
+echo "test: an in-flight module is group-killed before cleanup; an unrelated process is not"
+if kill -0 "$LEADER" 2>/dev/null && [ -n "$(tr -d '\0' <"/proc/$LEADER/cmdline" 2>/dev/null)" ]; then no "the live module survived end-run"; else ok "the live module was stopped"; fi
+if kill -0 "$STRANGER" 2>/dev/null; then ok "the unrelated process lives"; else no "a reused pid was killed"; fi
+assert_contains "and the stop is reported" "$OUT" "cleanup: 1 module(s) stopped; reaped"
 
 echo "test: bad usage fails loud"
 bash "$WF/end-run.sh" >/dev/null 2>&1; assert_equals "no runid" "$?" "1"
