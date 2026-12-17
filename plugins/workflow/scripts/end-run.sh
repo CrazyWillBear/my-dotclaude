@@ -85,6 +85,8 @@ for line in open(sys.argv[2]):
     elif e == "released": held.pop(n, None); admitted.discard(n)
     elif e == "escalated": esc.setdefault(n, []).append("%s→%s (%s)" % (r.get("from") or "?", r.get("to") or "?", cell(r.get("reason")) or "?"))
     elif e == "admitted": admitted.add(n)
+# a blocker that closed after launch (refresh-blockers.sh): its dependents wait for a relaunch
+late = {str(n) for n, s in (graph.get("blockerStates") or {}).items() if s == "closed-after-launch"}
 print("| # | title | tier | outcome | escalations |")
 print("|---|---|---|---|---|")
 for i in graph.get("issues") or []:
@@ -92,6 +94,9 @@ for i in graph.get("issues") or []:
     if n in merged: out = "merged %s" % merged[n]
     elif n in held: out = "held: %s" % held[n]
     elif n in admitted: out = "in flight at end"
+    elif any(str(b) in late for b in i.get("blockedBy") or []):
+        out = "waits for a relaunch (%s closed after launch)" % ", ".join(
+            "#%s" % b for b in i.get("blockedBy") or [] if str(b) in late)
     else: out = "not built"
     print("| #%s | %s | %s | %s | %s |" % (n, cell(i.get("title")), i.get("tier") or "-", out, ", ".join(esc.get(n, [])) or "-"))
 PY

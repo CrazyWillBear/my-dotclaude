@@ -74,7 +74,7 @@ git -C "$REPO" worktree add -q "$REPO/.worktrees/r1/issue-14" issue-14
 mkdir -p "$WORK/planted"; printf '%s\n' "$WORK/planted" >"$REPO/.git/worktrees/issue-14/commondir"   # a worker rewrote commondir
 
 GRAPH="$WORK/graph.json"
-printf '%s' '{"issues":[{"n":11,"title":"one","tier":"standard","labels":[]},{"n":12,"title":"two","tier":"trivial","labels":[]},{"n":13,"title":"three","tier":"complex","labels":[]},{"n":14,"title":"four","tier":"standard","labels":[]}],"blockerStates":{},"mockDebtOpen":[]}' >"$GRAPH"
+printf '%s' '{"issues":[{"n":11,"title":"one","tier":"standard","labels":[]},{"n":12,"title":"two","tier":"trivial","labels":[]},{"n":13,"title":"three","tier":"complex","labels":[]},{"n":14,"title":"four","tier":"standard","labels":[]},{"n":15,"title":"five","tier":"standard","labels":[],"blockedBy":[99,14]}],"blockerStates":{"99":"closed-after-launch","14":"open"},"mockDebtOpen":[]}' >"$GRAPH"
 mkrunenv() {
     mkdir -p "$ORCH_RUN_ROOT/$1"
     cat >"$ORCH_RUN_ROOT/$1/run.env" <<EOF2
@@ -144,6 +144,7 @@ assert_contains "the table names outcomes" "$B" "| #13 | three | complex | held:
 assert_contains "and escalations" "$B" "| #12 | two | trivial | merged bbbbbbb | trivial→standard (review-cap) |"
 assert_contains "a | in an escalation reason is escaped" "$B" "| #11 | one | standard | merged aaaaaaa | trivial→standard (a/b) |"
 assert_contains "an issue never admitted is not built" "$B" "| #14 | four | standard | not built | - |"
+assert_contains "one behind a blocker closed after launch waits for a relaunch" "$B" "| #15 | five | standard | waits for a relaunch (#99 closed after launch) | - |"
 assert_contains "the integration review" "$B" "integration review: integration: 0 high"
 assert_contains "the preview against the upstream" "$B" "preview vs origin/dev: clean"
 assert_contains "the exclude note" "$B" "info/exclude"
