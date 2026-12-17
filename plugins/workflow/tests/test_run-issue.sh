@@ -28,7 +28,7 @@ after() { printf '%s\n' "$2" | grep -xF -A1 -- "$1" | sed -n 2p; }   # after <fl
 
 export HOME="$WORK/home" ORCH_RUN_ROOT="$WORK/runs" CLAUDE_BOX_ROOT="$WORK/boxes" ORCH_STATS_FILE="$WORK/stats.jsonl"
 ORCH_INFRA="$(cd "$SCRIPT_DIR/../../infra/scripts" && pwd)"; export ORCH_INFRA
-unset CODEX_RUN_ROOT CLAUDE_PROJECT_DIR RUN_ISSUE_CALL_TIMEOUT ORCH_WORKER
+unset CLAUDE_PROJECT_DIR RUN_ISSUE_CALL_TIMEOUT ORCH_WORKER
 mkdir -p "$HOME"
 BOXES="$CLAUDE_BOX_ROOT"
 

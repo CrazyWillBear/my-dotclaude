@@ -2,41 +2,36 @@
 #
 # review-cmd.sh — print the INDEPENDENT reviewer's argv, one argument per line.
 #
-# WHY THIS IS ITS OWN SCRIPT. Two callers run the reviewer — spawn.sh after a build or
-# fix round, worker-resume.sh after an answered escalation — and they must run the SAME
-# command. This is the identical argument common-git-dir.sh makes for --roots: a second
-# copy is the half that silently rots, and here the rot is invisible, because a review at
-# the wrong model still produces a confident, well-formatted verdict.
+# WHY THIS IS ITS OWN SCRIPT. Two callers run the reviewer — run-issue.sh after each build
+# or fix turn, follow-up.sh for the end-of-run integration review — and they must run the
+# SAME command. A second copy is the half that silently rots, and here the rot is invisible,
+# because a review at the wrong model still produces a confident, well-formatted verdict.
 #
-# THE REVIEWER IS CLAUDE, ON THE REVIEWER CELL (#104). A codex-built branch used to be
-# reviewed by `codex exec review`, which cannot be pointed at a claude model — so the
-# roster's "reviewer: opus" was silently false for every codex worker, and the review ran
-# on codex's default model with a fixed prompt nobody could shape (#100; codex is dropped,
-# docs/tier-modules.md). This argv is `claude -p` IN THE REVIEWER BOX (a per-role
-# CLAUDE_CONFIG_DIR link-kit.sh builds: the user's credentials, a reviewer CLAUDE.md, no user
-# hooks or MCP servers, and of the plugins only personal-tools — whose own hooks therefore
-# load too; its suggest-docs Stop hook bows out inside a box, #83), running AS the `my-review` agent — `--plugin-dir
+# THE REVIEWER IS CLAUDE (#104, docs/tier-modules.md). This argv is
+# `claude -p` IN THE REVIEWER BOX (a per-role CLAUDE_CONFIG_DIR link-kit.sh builds: the user's
+# credentials, a reviewer CLAUDE.md, no user hooks or MCP servers, and of the plugins only
+# personal-tools — whose own hooks therefore load too; its suggest-docs Stop hook bows out
+# inside a box, #83), running AS the `my-review` agent — `--plugin-dir
 # ~/.claude/kit/personal-tools --agent my-review` — on the commit range: one session, not a
 # launcher that spawns a subagent. ~7k tokens to start instead of a full user config's ~44k.
 #
-# MODEL AND EFFORT are the reviewer cell's: `--model` and `--effort` on the command line beat
-# the agent frontmatter's `model: opus` / `effort: high` (verified 2026-10-17 with haiku:
-# `--effort low` thought 289 tokens, `--effort max` 18,261, on the same review).
+# MODEL AND EFFORT are the caller's: `--model` and `--effort` on the command line beat the
+# agent frontmatter's `model: opus` / `effort: high` (verified 2026-10-17 with haiku:
+# `--effort low` thought 289 tokens, `--effort max` 18,261, on the same review). The model
+# must be haiku|sonnet|opus — never fable.
 #
 # Usage:
-#   bash review-cmd.sh <tier> <base-sha> <issue> [--scoped <rundir>]
 #   bash review-cmd.sh issue <model> <effort> <base-sha> <issue> [--scoped <rundir>] [--context <file>] [--prompt-file <file>]
-#   bash review-cmd.sh integration <base-sha> <head-sha> <tier>
+#   bash review-cmd.sh integration <model> <effort> <base-sha> <head-sha>
 #
 #     <base-sha>  what the review diffs against. A SHA, NOT a branch name — see below.
 #     <issue>     the issue number, for my-review's central-mechanism audit.
 #
-# THE `issue` FORM is run-issue.sh's (docs/tier-modules.md): the caller names the model
-# (haiku|sonnet|opus, never fable) and effort, the output is stream-json, and --context
-# injects the module's PRD / thread / plan text into the prompt as data. --prompt-file writes
-# the prompt to <file> and leaves it out of the argv, for the caller to feed on stdin: one argv
-# string is capped at 128 KiB on Linux (MAX_ARG_STRLEN), and a long thread passes that. The
-# <tier> form stays until its callers are gone.
+# THE `issue` FORM is run-issue.sh's (docs/tier-modules.md): the output is stream-json, and
+# --context injects the module's PRD / thread / plan text into the prompt as data.
+# --prompt-file writes the prompt to <file> and leaves it out of the argv, for the caller to
+# feed on stdin: one argv string is capped at 128 KiB on Linux (MAX_ARG_STRLEN), and a long
+# thread passes that. The `integration` form prints plain text, which follow-up.sh parses.
 #
 # SCOPED RE-REVIEW (#115). Fix rounds pass --scoped; the prior findings are the last
 # round's non-fixed ledger entries, and the fix range is <reviewed-head>..HEAD. The output
@@ -62,30 +57,23 @@
 # pointed at a scratch dir beside it: my-review may run the project's done-check, and the
 # clone is deleted the moment the review exits. THIS IS NOT A SANDBOX — an ACCEPTED GAP,
 # beside the network and --disallowedTools gaps (docs/tier-modules.md).
-# `codex exec review` ran under a pinned codex sandbox; `claude -p --permission-mode
-# bypassPermissions` runs on the host, and its deny rules are PREFIX patterns: Edit/Write,
+# `claude -p --permission-mode bypassPermissions` runs on the host, and its deny rules are PREFIX patterns: Edit/Write,
 # `git commit|push|merge|worktree`, and every `gh` write verb are denied, but `git -C x
 # commit`, `sh -c '…'`, `curl` and reads of the home dir are not. What holds it is prompt
 # discipline (content-is-data, below), the disposable clone (bounds FILE damage), and the
 # denylist as a tripwire against the obvious commands — the same posture every claude
-# worker and consult.sh already run under. The `**Review round**` comment is posted by the
-# caller; the one GitHub write my-review keeps is `gh issue create` for mock-debt.
+# worker already runs under. The `**Review round**` comment is posted by the caller; the
+# one GitHub write my-review keeps is `gh issue create` for mock-debt.
 #
-# NEVER FABLE, and never a codex model: a reviewer cell naming either is reviewed on opus
-# at the cell's effort, with a WARN — a review that errors out on an unknown model is no
-# review at all, and that fails the whole run closed at worker-report.sh.
-#
-# A SHA, NOT A BRANCH NAME. The worker can write `refs/` (it is a granted writable root —
-# common-git-dir.sh --roots), so a worker that ran `git branch -f <base> HEAD` would empty
+# A SHA, NOT A BRANCH NAME. The worker can write `refs/`, so a worker that ran `git branch -f <base> HEAD` would empty
 # its own diff and an HONEST reviewer would return a clean verdict. Resolving the base to
 # a commit BEFORE the worker starts and reviewing against that SHA closes the door.
 
 set -uo pipefail
 
-INFRA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 die() { echo "error: $*" >&2; exit 1; }
 
-USAGE="usage: review-cmd.sh <tier> <base-sha> <issue> [--scoped <rundir>] | issue <model> <effort> <base-sha> <issue> [--scoped <rundir>] [--context <file>] [--prompt-file <file>] | integration <base-sha> <head-sha> <tier>"
+USAGE="usage: review-cmd.sh issue <model> <effort> <base-sha> <issue> [--scoped <rundir>] [--context <file>] [--prompt-file <file>] | integration <model> <effort> <base-sha> <head-sha>"
 need_sha() {
     local label="$1" value="$2"
     case "$value" in
@@ -94,60 +82,36 @@ need_sha() {
     [ "${#value}" -ge 7 ] || die "$label sha is too short to be unambiguous: '$value'"
 }
 
-MODE=full
+MODE="${1:-}"
 SCOPED_DIR=""
-HEAD_SHA=""
-MODEL=""
 CONTEXT=""
 PROMPT_FILE=""
-AUTOCOMPACT=256000
 OUTPUT=()
-if [ "${1:-}" = integration ]; then
-    MODE=integration
-    [ "$#" -eq 4 ] || die "$USAGE"
-    BASE_SHA="$2"; HEAD_SHA="$3"; TIER="$4"
-    need_sha base "$BASE_SHA"
-    need_sha head "$HEAD_SHA"
-else
-    if [ "${1:-}" = issue ]; then
+case "$MODE" in
+    integration)
+        [ "$#" -eq 5 ] || die "$USAGE"
+        MODEL="$2"; EFFORT="$3"; BASE_SHA="$4"; HEAD_SHA="$5"
+        need_sha head "$HEAD_SHA" ;;
+    issue)
         [ "$#" -ge 5 ] || die "$USAGE"
-        MODEL="$2"; EFFORT="$3"; shift 2   # <effort> now stands where <tier> does; unused once MODEL is set
-        case "$MODEL" in haiku|sonnet|opus) ;; *) die "reviewer model must be haiku, sonnet or opus, got '$MODEL'" ;; esac
-        [ -n "$EFFORT" ] || die "$USAGE"
-        AUTOCOMPACT=350000; OUTPUT=(--output-format stream-json --verbose)
-    fi
-    TIER="${1:-}"
-    BASE_SHA="${2:-}"
-    ISSUE="${3:-}"; ISSUE="${ISSUE#\#}"
-    [ -n "$TIER" ] && [ -n "$BASE_SHA" ] && [ -n "$ISSUE" ] \
-        || die "$USAGE"
-    shift 3
-    while [ "$#" -gt 0 ]; do
-        case "$1" in
-            --scoped)  [ -n "${2:-}" ] || die "$USAGE"; SCOPED_DIR="$2"; shift 2 ;;
-            --context) [ -f "${2:-}" ] || die "--context needs a readable file"; CONTEXT="$(cat "$2")"; shift 2 ;;
-            --prompt-file) [ -n "${2:-}" ] || die "$USAGE"; PROMPT_FILE="$2"; shift 2 ;;
-            *) die "$USAGE" ;;
-        esac
-    done
-    case "$ISSUE" in ''|*[!0-9]*) die "issue must be a number, got '$ISSUE'" ;; esac
-    # The callers resolve the base before starting the worker; a movable ref is a caller bug.
-    need_sha base "$BASE_SHA"
-fi
-
-# The <tier> form resolves the reviewer cell; the issue form named it.
-if [ -z "$MODEL" ]; then
-    [ -f "$INFRA/resolve-tier.sh" ] || die "missing infra sibling: $INFRA/resolve-tier.sh"
-    ROSTER="$(bash "$INFRA/resolve-tier.sh" "$TIER" 2>/dev/null)"
-    MODEL="$(printf '%s\n'   "$ROSTER" | sed -n 's/^reviewer_model=//p'   | head -1)"
-    EFFORT="$(printf '%s\n'  "$ROSTER" | sed -n 's/^reviewer_effort=//p'  | head -1)"
-    BACKEND="$(printf '%s\n' "$ROSTER" | sed -n 's/^reviewer_backend=//p' | head -1)"
-    [ -n "$MODEL" ] && [ -n "$EFFORT" ] || die "could not resolve a reviewer cell for tier '$TIER'"
-    if [ "$BACKEND" != claude ] || [ "$MODEL" = fable ]; then
-        echo "WARN: tier '$TIER' reviewer cell is $BACKEND/$MODEL — reviews run on claude and never on fable; using opus at effort $EFFORT" >&2
-        MODEL=opus
-    fi
-fi
+        MODEL="$2"; EFFORT="$3"; BASE_SHA="$4"; ISSUE="${5#\#}"
+        shift 5
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --scoped)  [ -n "${2:-}" ] || die "$USAGE"; SCOPED_DIR="$2"; shift 2 ;;
+                --context) [ -f "${2:-}" ] || die "--context needs a readable file"; CONTEXT="$(cat "$2")"; shift 2 ;;
+                --prompt-file) [ -n "${2:-}" ] || die "$USAGE"; PROMPT_FILE="$2"; shift 2 ;;
+                *) die "$USAGE" ;;
+            esac
+        done
+        case "$ISSUE" in ''|*[!0-9]*) die "issue must be a number, got '$ISSUE'" ;; esac
+        OUTPUT=(--output-format stream-json --verbose) ;;
+    *) die "$USAGE" ;;
+esac
+case "$MODEL" in haiku|sonnet|opus) ;; *) die "reviewer model must be haiku, sonnet or opus, got '$MODEL'" ;; esac
+[ -n "$EFFORT" ] || die "$USAGE"
+# The callers resolve the base before starting the worker; a movable ref is a caller bug.
+need_sha base "$BASE_SHA"
 
 PRIOR=""; FIX_SHA=""
 if [ -n "$SCOPED_DIR" ]; then
@@ -245,8 +209,7 @@ Never write \`[P\` or \`[fixed]\` anywhere except in those list items. This outp
 a review it cannot parse is refused and the run stops, so keep the shape exact."
 fi
 
-# `--` before the prompt: --disallowedTools is variadic and would eat it (worker-cmd.sh has
-# the full story). No --add-dir: the callers cd into the clone, which is the session's cwd.
+# `--` before the prompt: --disallowedTools is variadic and would eat it. No --add-dir: the callers cd into the clone, which is the session's cwd.
 TAIL=(-- "$PROMPT")
 if [ -n "$PROMPT_FILE" ]; then
     printf '%s\n' "$PROMPT" >"$PROMPT_FILE" || die "cannot write the prompt to $PROMPT_FILE"
@@ -255,7 +218,7 @@ fi
 KIT="${HOME:-/nonexistent}/.claude/kit"
 BOX="${CLAUDE_BOX_ROOT:-$KIT/boxes}/reviewer"
 set -- env "CLAUDE_CONFIG_DIR=$BOX" claude -p \
-    --model "$MODEL" --effort "$EFFORT" --autocompact "$AUTOCOMPACT" ${OUTPUT[@]+"${OUTPUT[@]}"} \
+    --model "$MODEL" --effort "$EFFORT" --autocompact 350000 ${OUTPUT[@]+"${OUTPUT[@]}"} \
     --permission-mode bypassPermissions \
     --plugin-dir "$KIT/personal-tools" --agent my-review \
     --mcp-config '{"mcpServers":{}}' --strict-mcp-config \

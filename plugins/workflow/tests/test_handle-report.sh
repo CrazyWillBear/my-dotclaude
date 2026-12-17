@@ -33,7 +33,7 @@ assert_contains() { case "$2" in *"$3"*) ok "$1" ;; *) no "$1 (missing '$3' in '
 assert_not_contains() { case "$2" in *"$3"*) no "$1 (unexpected '$3')" ;; *) ok "$1" ;; esac; }
 
 export HOME="$WORK/home" ORCH_RUN_ROOT="$WORK/runs" STUB_LOG HANDLE_WAIT_TIMEOUT=1 HANDLE_WAIT_INTERVAL=1
-unset CLAUDE_PROJECT_DIR CODEX_RUN_ROOT ORCH_LOCKED ORCH_DEADLINE
+unset CLAUDE_PROJECT_DIR ORCH_LOCKED ORCH_DEADLINE
 RUNS="$ORCH_RUN_ROOT"
 
 WF="$WORK/wf"; mkdir -p "$WF"

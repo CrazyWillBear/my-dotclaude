@@ -21,10 +21,9 @@
 #   * with roots narrowed to the set below, a commit still succeeds;
 #   * `.git/hooks/pre-commit` and a canary outside the project are BLOCKED.
 #
-# This is ONE script rather than a copy in each caller because spawn.sh and
-# worker-resume.sh must produce the IDENTICAL value: a resume that resolved it even
-# slightly differently would hand the worker a different writable root than the spawn did,
-# and the failure is silent until the worker cannot commit.
+# This is ONE script rather than a copy in each caller because every caller must produce
+# the IDENTICAL value: one that resolved it even slightly differently would hand the worker
+# a different writable root, and the failure is silent until the worker cannot commit.
 #
 # Usage:
 #   bash common-git-dir.sh <worktree>            # the canonical common git dir
@@ -43,9 +42,9 @@ die() { echo "error: $*" >&2; exit 1; }
 # Every git call here must answer for the worktree PATH we were handed. GIT_DIR,
 # GIT_COMMON_DIR and GIT_WORK_TREE all override what `-C <worktree>` would otherwise
 # resolve, and they steer this script with no filesystem write at all — verified
-# 2026-09-17: a bare GIT_DIR emitted another repository's roots at exit 0. spawn.sh and
-# worker-resume.sh inherit the orchestrator's environment, so a value leaking in from a
-# hook or an exporting shell is enough.
+# 2026-09-17: a bare GIT_DIR emitted another repository's roots at exit 0. Its callers
+# inherit the orchestrator's environment, so a value leaking in from a hook or an
+# exporting shell is enough.
 # git 2.55 knows six config-from-environment names. All six are cleared, but for two
 # DIFFERENT reasons, and an earlier version of this comment wrongly gave all six the first
 # one. Only these three can answer the `extensions.worktreeConfig` question below on behalf

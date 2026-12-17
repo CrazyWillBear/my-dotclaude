@@ -65,6 +65,7 @@ assert_contains "offered before anything else" "$BODY" "offer to close the PRD"
 assert_contains "missing-tier backfill" "$BODY" "/classify-task <N> --no-confirm"
 assert_contains "persisted as a label" "$BODY" "gh issue edit <N> --add-label tier:<t>"
 assert_contains "never prompts on a tier" "$BODY" "Never prompt to confirm a tier"
+assert_contains "an unroutable backfill is relayed, not labelled" "$BODY" "rationale starting \`not routable:\`"
 assert_contains "the launch line verbatim, with the session model" "$BODY" "**verbatim** into your announcement, adding the model you are running on"
 assert_contains "enters the orchestration worktree by path" "$BODY" 'EnterWorktree(path: "<path>")'
 

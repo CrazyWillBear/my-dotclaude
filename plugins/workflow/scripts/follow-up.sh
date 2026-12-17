@@ -87,8 +87,11 @@ print(max(tiers, key=rank.get))
 PY
 )" || die "cannot choose a reviewer tier from $GRAPH"
 
+    # The reviewer is run-issue.sh's for the highest tier: complex → opus, else sonnet.
+    local model=sonnet
+    [ "$TIER" = complex ] && model=opus
     while IFS= read -r -d '' a; do argv+=("$a"); done \
-        < <(bash "$INFRA/review-cmd.sh" integration "$BASE" "$HEAD" "$TIER" \
+        < <(bash "$INFRA/review-cmd.sh" integration "$model" medium "$BASE" "$HEAD" \
             2>"$TMP/review-cmd-stderr")
     [ "${#argv[@]}" -gt 0 ] || die "could not build integration review command: $(cat "$TMP/review-cmd-stderr")"
 

@@ -56,7 +56,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/launch.sh" <runid> --prd <N> [--max 6] [--al
 | launch.sh prints | you do |
 |---|---|
 | `prd #N: 0 open children` | **offer to close the PRD** before anything else; on yes, `gh issue close <N> --comment "All child slices are closed."` |
-| `missing-tier: 12 15` (exit 3) | for each: `/classify-task <N> --no-confirm`, then `gh label create tier:<t> 2>/dev/null; gh issue edit <N> --add-label tier:<t>`; rerun launch.sh. Never prompt to confirm a tier |
+| `missing-tier: 12 15` (exit 3) | for each: `/classify-task <N> --no-confirm`, then `gh label create tier:<t> 2>/dev/null; gh issue edit <N> --add-label tier:<t>`; rerun launch.sh. Never prompt to confirm a tier; a rationale starting `not routable:` is not labelled — stop and relay it |
 | `error: …` (exit 1) or exit 2 (base behind upstream) | stop and report it verbatim; exit 2 means pull first or rerun with `--allow-behind` |
 | `tip: autocompact is …` (stderr) | relay it to the user verbatim — only they can type `/autocompact`; keep going |
 | `launch: run … worktree=<path> …` | copy that line **verbatim** into your announcement, adding the model you are running on; then `EnterWorktree(path: "<path>")` |

@@ -15,7 +15,7 @@ die() { echo "error: $*" >&2; exit 1; }
 
 WF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INFRA="${ORCH_INFRA:-${HOME:-/nonexistent}/.claude/kit/infra/scripts}"
-RUNROOT="${ORCH_RUN_ROOT:-${CODEX_RUN_ROOT:-${HOME:-/nonexistent}/.claude/orchestrate-runs}}"
+RUNROOT="${ORCH_RUN_ROOT:-${HOME:-/nonexistent}/.claude/orchestrate-runs}"
 
 check_runid() {
     case "$1" in .|..|''|*[!A-Za-z0-9._-]*)

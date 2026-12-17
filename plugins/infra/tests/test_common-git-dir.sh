@@ -2,8 +2,8 @@
 #
 # Tests for scripts/common-git-dir.sh — the ONE resolution of a worktree's common git dir.
 #
-# This exists as a script rather than a copy in each caller because spawn.sh and
-# worker-resume.sh must produce the IDENTICAL value: it becomes
+# This exists as a script rather than a copy in each caller because every caller must
+# produce the IDENTICAL value: it becomes
 # `sandbox_workspace_write.writable_roots`, and a resume that resolves it differently than
 # its spawn hands the worker a different writable root. The failure is silent until the
 # worker has done the whole issue and cannot commit.
@@ -211,8 +211,8 @@ run --roots "$WORK/linked"
 assert_equals "and the honest worktree still passes once restored" "$RC" "0"
 
 echo "test: --roots ignores GIT_DIR in the environment, which steers git with no file write"
-# Needs no sandbox bypass and no write anywhere: spawn.sh and worker-resume.sh inherit the
-# orchestrator's environment, and worker-resume.sh re-runs --roots at resume time.
+# Needs no sandbox bypass and no write anywhere: the callers inherit the orchestrator's
+# environment.
 run_env "GIT_DIR=$VOWN" --roots "$WORK/linked"
 assert_equals "exit 0 — answers for the worktree, not for what GIT_DIR names" "$RC" "0"
 assert_contains "roots stay on the real repo" "$OUT" "$(cd "$REPO/.git" && pwd -P)/objects"
