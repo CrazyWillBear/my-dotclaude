@@ -211,9 +211,11 @@ echo "test: needs-human pauses for the human; --wait then skips it; --answer res
 reset; mkrun 21 "needs-human is the budget per request?"
 run --wait
 assert_contains "relayed verbatim" "$OUT" "needs-human #21 is the budget per request?"
-assert_equals "paused on the human" "$(cat "$(rdir 21)/paused")" "needs-human"
+assert_equals "paused on the human" "$(head -1 "$(rdir 21)/paused")" "needs-human"
 run --wait
-assert_not_contains "a paused issue is not acted on again" "$OUT" "#21"
+assert_contains "every later --wait re-prints the question verbatim (a call that died after the pause lost it)" \
+    "$OUT" "needs-human #21 is the budget per request?"
+assert_not_contains "but a paused issue is not acted on again" "$OUT" "held #21"
 run --answer 12 "x"; assert_equals "an issue not paused on a human is refused" "$RC" "1"
 run --answer 21 "per request"
 assert_contains "--answer resumes it" "$OUT" "resumed #21"
@@ -342,7 +344,7 @@ STUB_POSTFOLD_FAIL=1 run --wait
 assert_contains "handed to the merger with the check's message" "$OUT" "conflict #16 post-fold"
 assert_contains "naming the failure" "$OUT" "two alembic heads"
 assert_not_contains "and not logged merged" "$(state | grep '^merged=')" "16"
-assert_equals "and parks it as post-fold (admission and other folds wait)" "$(cat "$(rdir 16)/paused")" "post-fold"
+assert_equals "and parks it as post-fold (admission and other folds wait)" "$(head -1 "$(rdir 16)/paused")" "post-fold"
 run --merged 16
 assert_contains "--merged records it once the merger's fix is in" "$OUT" "merged #16"
 
@@ -370,6 +372,9 @@ assert_contains "20 conflicts, and the caller is told what to do" "$OUT" "confli
 mkrun 21 done
 run --wait
 assert_contains "21 is queued behind the merger on #20" "$OUT" "queued #21 its fold waits for the merger on #20"
+assert_contains "and the conflict line is re-printed, whole, until --merged" "$OUT" "conflict #20 f — spawn workflow:merger"
+OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
+assert_contains "admit.sh --next re-prints it too" "$OUT" "conflict #20 f — spawn workflow:merger"
 assert_not_contains "and is not merged" "$(state | grep "^merged=")" "21"
 run --merged 20
 assert_equals "--merged refuses an unmerged branch" "$RC" "1"

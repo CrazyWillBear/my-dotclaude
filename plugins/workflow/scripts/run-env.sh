@@ -59,6 +59,10 @@ run_state() {
     sed -n "s/^$1=//p" <<<"$out" | tr ',' ' '
 }
 
+# paused_lines — for every paused issue, the actionable line it was paused with (line 2 of its
+# `paused` file; line 1 is the state). Re-printed by every --wait and --next until resolved: a call
+# that died after pausing must not lose a conflict or a question.
+paused_lines() { awk 'FNR == 2' "$RUN_DIR"/issue-*/paused 2>/dev/null; }
 issue_dir() { printf '%s/issue-%s' "$RUN_DIR" "$1"; }
 worktree_of() { printf '%s/.worktrees/%s/issue-%s' "$BASE_REPO" "$RUNID" "$1"; }
 tier_of() { jq -r --argjson n "$1" '.issues[] | select(.n == $n) | .tier // empty' "$GRAPH"; }

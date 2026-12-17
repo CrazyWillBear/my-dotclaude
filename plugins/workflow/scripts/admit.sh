@@ -34,6 +34,7 @@ set -uo pipefail
 
 [ $# -eq 2 ] || die "usage: admit.sh <runid> <N> | admit.sh <runid> --next"
 load_run "$1"
+NESTED="${ORCH_LOCKED:-}"   # called by handle-report.sh, which already re-printed the paused lines
 run_lock
 TMP="$(mktemp -d)" || die "cannot create a temp dir"
 trap 'rm -rf "${TMP:?}"' EXIT
@@ -109,6 +110,8 @@ final_line() {
     [ -n "$f" ] || return 1
     echo "in-flight: ${f// /,}"
 }
+
+[ -n "$NESTED" ] || [ "$2" != --next ] || paused_lines
 
 # A fold whose post-fold check failed is committed on the run branch until the merger fixes it: no
 # new worktree or fast-forward may start from that tree meanwhile.

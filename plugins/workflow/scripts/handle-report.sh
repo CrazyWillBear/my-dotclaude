@@ -30,7 +30,8 @@
 #
 # Then admit.sh --next refills the freed slots. Every outcome is ONE line; the caller acts only
 # on: needs-human (relay to the human), conflict (spawn workflow:merger, then --merged), and
-# error:. Exit 0 except on bad usage.
+# error:. A paused issue's needs-human / conflict line is kept in its `paused` file and re-printed
+# by every --wait (and admit.sh --next) until resolved. Exit 0 except on bad usage or error:.
 
 set -uo pipefail
 # shellcheck source=run-env.sh
@@ -101,7 +102,8 @@ runlog_fail() {
     [ -z "${CONSUMED:-}" ] || mv -f "$CONSUMED" "${CONSUMED%.acted}"
     die "cannot $2 the run log — #$1 is left as it was; fix it, then call again"
 }
-pause() { printf '%s\n' "$2" >"$(issue_dir "$1")/paused"; }
+# pause <N> <state> <line> — park #N and print <line>, kept beside the state for paused_lines.
+pause() { printf '%s\n%s\n' "$2" "$3" >"$(issue_dir "$1")/paused"; printf '%s\n' "$3"; }
 unpause() { rm -f "$(issue_dir "$1")/paused"; }
 
 # kill_worker <N> — stop the module, then reap what it left running (a backgrounded build
@@ -145,8 +147,7 @@ fold() {
     local n="$1" out m
     m="$(merger_holds)"
     if [ -n "$m" ] && [ "$m" != "$n" ]; then
-        pause "$n" fold-queued
-        echo "queued #$n its fold waits for the merger on #$m; it lands after handle-report.sh $RUNID --merged $m"; return
+        pause "$n" fold-queued "queued #$n its fold waits for the merger on #$m; it lands after handle-report.sh $RUNID --merged $m"; return
     fi
     # A post-fold check that cannot finish in this call must not run after the merge and be read as a
     # failure: leave the issue as it is (still reported next call) and fold it then.
@@ -161,8 +162,7 @@ fold() {
             # claim the next number: different files, no conflict, two heads). The repo's own
             # post-fold.sh decides; a failure goes to the merger, with the merge already committed.
             if ! chk="$(post_fold "$n")"; then
-                pause "$n" post-fold
-                echo "conflict #$n post-fold — issue-$n is merged into $ORCH_BRANCH (merge commit ${sha:0:7}) but the repo's post-fold check failed ($chk): spawn workflow:merger to FIX it with a new commit in $ORCH_WT (no reset), then: handle-report.sh $RUNID --merged $n"
+                pause "$n" post-fold "conflict #$n post-fold — issue-$n is merged into $ORCH_BRANCH (merge commit ${sha:0:7}) but the repo's post-fold check failed ($chk): spawn workflow:merger to FIX it with a new commit in $ORCH_WT (no reset), then: handle-report.sh $RUNID --merged $n"
                 return
             fi
             # Unrecorded, the `done` status stays: the next call re-folds (idempotent) and records it.
@@ -171,8 +171,7 @@ fold() {
             unpause "$n"
             echo "merged #$n ${sha:0:7}" ;;
         conflict)
-            pause "$n" conflict
-            echo "conflict #$n $(printf '%s\n' "$out" | awk -v b="issue-$n" '$1 == "conflict" && $2 == b {print $3}') — spawn workflow:merger for issue-$n into $ORCH_BRANCH in $ORCH_WT, then: handle-report.sh $RUNID --merged $n" ;;
+            pause "$n" conflict "conflict #$n $(printf '%s\n' "$out" | awk -v b="issue-$n" '$1 == "conflict" && $2 == b {print $3}') — spawn workflow:merger for issue-$n into $ORCH_BRANCH in $ORCH_WT, then: handle-report.sh $RUNID --merged $n" ;;
         *)
             hold "$n" "fold failed: $(printf '%s' "$out" | tail -1)" ;;
     esac
@@ -195,8 +194,7 @@ act() {
             start_module "$n" "$to" || { hold "$n" "could not start the $to module"; return; }
             echo "escalated #$n $from→$to (${line#escalate })" ;;
         needs-human)
-            pause "$n" needs-human
-            echo "needs-human #$n ${line#needs-human }" ;;
+            pause "$n" needs-human "needs-human #$n ${line#needs-human }" ;;
         failed) hold "$n" "failed: ${line#failed }" ;;
         *) hold "$n" "unknown status: $line" ;;
     esac
@@ -212,6 +210,7 @@ case "$MODE" in
     [ $# -eq 0 ] || die "$USAGE"
     WAITSET=(); PAUSED=()
     INF="$(run_state in_flight)" || exit 1
+    paused_lines
     for n in $INF; do
         if [ -f "$(issue_dir "$n")/paused" ]; then PAUSED+=("#$n ($(head -1 "$(issue_dir "$n")/paused"))")
         else WAITSET+=("$n"); fi
