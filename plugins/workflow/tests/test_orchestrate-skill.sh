@@ -103,6 +103,7 @@ assert_contains "a recorded merger is never spawned again" "$BODY" "| \`merging 
 assert_contains "a blocker closed mid-run defers its dependents to a relaunch" "$BODY" "| \`note: blocker #B closed after launch …\` | nothing to do"
 assert_contains "a relaunch only after this run's PR is merged" "$BODY" "after this run's PR is merged and the base branch pulled"
 assert_contains "the base is never merged by hand" "$BODY" "Never merge the base into the orchestration branch by hand"
+assert_contains "a queued fold lands once the conflicted issue is merged or held" "$BODY" "when you run \`--merged N\` (or \`--hold N --merger-stopped\`) for the conflicted issue"
 assert_contains "error stops the loop" "$BODY" "| \`error: …\` | stop the loop"
 assert_contains "everything else is the scripts' doing" "$BODY" "nothing — the scripts acted"
 

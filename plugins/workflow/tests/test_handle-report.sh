@@ -619,7 +619,7 @@ git -C "$ORCH_WT" revert -m 1 --no-edit HEAD >/dev/null
 mkdir -p "$(rdir 33)"; printf 'conflict\nconflict #33 x\n' >"$(rdir 33)/paused"
 run --merged 33
 assert_equals "refused" "$RC" "1"
-assert_contains "pointing at --hold" "$ERR" "--hold 33"
+assert_contains "pointing at --hold with the merger-stopped flag (the merger claimed it)" "$ERR" "--hold 33 --merger-stopped"
 assert_not_contains "and not logged merged" "$(state | grep '^merged=')" "33"
 git -C "$ORCH_WT" revert --no-edit HEAD >/dev/null   # the revert itself reverted: the merge is back
 run --merged 33
