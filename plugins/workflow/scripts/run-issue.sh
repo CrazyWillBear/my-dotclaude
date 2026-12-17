@@ -248,7 +248,10 @@ review_pass() {
         rm -rf "$RD/review.txt" "$RD/review-checkout" "$RD/review-scratch"
         mkdir -p "$RD/review-scratch" || continue
         git clone --quiet --shared -- "$WT" "$RD/review-checkout" >/dev/null 2>>"$RD/stderr.log" || continue
-        run_claude "$RD/reviewer.jsonl" "$RD/review-checkout" "$RD/prompt.md" env "TMPDIR=$RD/review-scratch" "${cmd[@]}"
+        # Tagged so reap.sh finds what it leaves running; never the provisioned env pairs.
+        run_claude "$RD/reviewer.jsonl" "$RD/review-checkout" "$RD/prompt.md" \
+            env "TMPDIR=$RD/review-scratch" "ORCH_WORKER=$RUNID/$ISSUE" "${cmd[@]}"
+        bash "$INFRA/reap.sh" "$RUNID/$ISSUE" >/dev/null 2>&1
         printf '%s\n' "$(field .result)" >"$RD/review.txt"
         counts="$(bash "$INFRA/review-counts.sh" "$RD/review.txt" ${prior[@]+"${prior[@]}"} 2>>"$RD/stderr.log")" \
             && git -C "$RD/review-checkout" rev-parse HEAD >"$RD/reviewed-head" && break

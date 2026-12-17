@@ -313,6 +313,7 @@ assert_equals "needs-human status" "$(status)" "needs-human infra: postgres"
 assert_equals "no reviewer call" "$(calls)" "1"
 impl 2 built "done with sqlite"
 text 3 "$CLEAN"
+echo 'sleep 300 >/dev/null 2>&1 & echo $! >"$STUB_Q/bg.pid"' >"$STUB_Q/3.sh"   # the reviewer leaves a process behind
 run --resume "$RD" "use sqlite"
 assert_equals "resume exits 0" "$RC" "0"
 assert_equals "resumed to done" "$(status)" "done"
@@ -321,7 +322,9 @@ assert_equals "resumes session S" "$(after --resume "$A")" "S"
 assert_contains "with the answer" "$A" "use sqlite"
 assert_contains "provisioned pair reaches the implementer" "$(cat "$STUB_Q/env.2")" "PROVISIONED=yes"
 assert_not_contains "and never the reviewer" "$(cat "$STUB_Q/env.3")" "PROVISIONED"
-assert_not_contains "nor the reviewer's tag" "$(cat "$STUB_Q/env.3")" "ORCH_WORKER"
+assert_contains "the reviewer is tagged for reap" "$(cat "$STUB_Q/env.3")" "ORCH_WORKER=r1/12"
+if kill -0 "$(cat "$STUB_Q/bg.pid")" 2>/dev/null; then no "the reviewer's leftover is reaped"; kill "$(cat "$STUB_Q/bg.pid")"
+else ok "the reviewer's leftover is reaped"; fi
 
 # ---------------------------------------------------------------------------
 echo "test 8: failed, crash and stall escalate"
