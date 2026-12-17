@@ -66,7 +66,7 @@ WORKTREE="${1:-}"
 [ -d "$WORKTREE" ] || die "worktree does not exist: $WORKTREE"
 
 GITDIR="$(git_wt rev-parse --git-common-dir 2>/dev/null)" \
-    || die "not a git worktree, so a codex worker could never commit: $WORKTREE"
+    || die "not a git worktree, so a worker could never commit: $WORKTREE"
 # `--git-common-dir` answers relative to the worktree for a plain repo (".git") and
 # absolute for a linked one, so normalise before resolving.
 case "$GITDIR" in /*) ;; *) GITDIR="$WORKTREE/$GITDIR" ;; esac
@@ -95,7 +95,7 @@ if [ "$OWN" = "$GITDIR" ]; then
     # a limitation, it is the point — every real worker runs in a linked worktree, and
     # handing back a silently WIDE root for the user's own checkout would be the worst
     # case of all. Fail loud, like every other refusal here.
-    die "a codex worker must run in a LINKED worktree; refusing to grant the whole common git dir for: $WORKTREE
+    die "a worker must run in a LINKED worktree; refusing to grant the whole common git dir for: $WORKTREE
   remedy: create one with \`git worktree add <path>\` and point the worker at that path. A
   resume must be handed the SAME worktree its spawn used, or it runs with different roots."
 fi
