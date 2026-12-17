@@ -6,8 +6,8 @@
 #   bash launch.sh <runid> (--prd N | --issues N,N,...) [--max N] [--allow-behind] [--skip-unknown]
 #
 # Run from the checkout whose current branch the run builds on (the LAUNCH BRANCH). In order:
-#   1. dependency checks — the kit links, the three worker boxes, claude, gh, jq, git;
-#      codex only when a scoped tier's chain uses it. Any gap: `error: …`, exit 1.
+#   1. dependency checks — the kit links, the three worker boxes, claude, gh, jq, git.
+#      Any gap: `error: …`, exit 1.
 #   2. the allowlist — `--issues` literally, or `--prd N`'s open `ready-for-agent` children
 #      (not hitl/prd) via prd-children.sh. Never a repo-wide query (#77 defect A). A PRD whose
 #      children are all closed prints `prd #N: 0 open children` and `nothing-to-do: …`, exit 0:
@@ -31,7 +31,7 @@
 #
 # Output: `prd #N: k open children` (with --prd), then ONE line (and, on stderr, a tip to
 # run `/autocompact 150000` when ~/.claude/settings.json's autoCompactWindow is above that):
-#   launch: run <runid> base=<branch>@<sha7> worktree=<path> scope=… tiers=N:t,… source=… upstream=… max=N
+#   launch: run <runid> base=<branch>@<sha7> worktree=<path> scope=… tiers=N:t,… upstream=… max=N
 
 set -uo pipefail
 # shellcheck source=run-env.sh
@@ -69,7 +69,7 @@ KIT="${HOME:-/nonexistent}/.claude/kit"
 BOXES="${CLAUDE_BOX_ROOT:-$KIT/boxes}"
 GAPS=()
 for c in claude gh jq git python3 flock timeout nohup; do command -v "$c" >/dev/null 2>&1 || GAPS+=("$c not on PATH"); done
-[ -f "$INFRA/spawn.sh" ] || GAPS+=("infra scripts missing at $INFRA (start a session so link-kit.sh links ~/.claude/kit/infra)")
+[ -f "$INFRA/review-cmd.sh" ] || GAPS+=("infra scripts missing: no $INFRA/review-cmd.sh (start a session so link-kit.sh links ~/.claude/kit/infra)")
 [ -d "$KIT/personal-tools/agents" ] || GAPS+=("$KIT/personal-tools missing — the reviewer box loads my-review from it")
 for role in implementer planner reviewer; do
     [ -f "$BOXES/$role/CLAUDE.md" ] || GAPS+=("worker box missing: $BOXES/$role")
@@ -132,20 +132,6 @@ if [ -n "$MISSING" ]; then
     exit 3
 fi
 TIERS="$(jq -r '[.issues[] | select(.tier != null) | "\(.n):\(.tier)"] | join(",")' "$TMP/graph.json")"
-for t in $(jq -r '[.issues[].tier // empty] | unique | .[]' "$TMP/graph.json"); do
-    chain="$(bash "$INFRA/resolve-tier.sh" "$t" 0 2>/dev/null | sed -n 's/^implementer_chain=//p')"
-    a=0
-    while [ "$a" -lt "${chain:-1}" ]; do
-        # Captured, never `| grep -q`: under pipefail grep's early exit SIGPIPEs the producer
-        # and turns a match into a failure.
-        backend="$(bash "$INFRA/resolve-tier.sh" "$t" "$a" 2>/dev/null | sed -n 's/^implementer_backend=//p')"
-        if [ "$backend" = codex ] && ! command -v codex >/dev/null 2>&1; then
-            die "tier '$t' routes to codex but the codex CLI is not installed — write a claude-only table at \${CLAUDE_CONFIG_DIR:-~/.claude}/model-tiers.json"
-        fi
-        a=$((a + 1))
-    done
-done
-SOURCE="$(bash "$INFRA/resolve-tier.sh" standard 0 2>/dev/null | sed -n 's/^source=//p')"
 
 # --- 4. the launch fetch check -------------------------------------------------------
 FOLD="$(bash "$WF/merge-fold.sh" ${BEHIND:+"$BEHIND"} "$BASE_BRANCH" 2>&1)"; RC=$?
@@ -182,4 +168,4 @@ runlog append "$RUNID" scope "$(jq -c '{issues: [.issues[].n]}' "$GRAPH")" >/dev
 # ponytail: reads only the user settings file, not a project override or a live /autocompact.
 ACW="$(jq -r '.autoCompactWindow // empty' "${HOME:-/nonexistent}/.claude/settings.json" 2>/dev/null)"
 case "$ACW" in ''|*[!0-9]*) ;; *) [ "$ACW" -le 150000 ] || echo "tip: autocompact is $ACW — run \`/autocompact 150000\` so the orchestrator compacts early and keeps looping" >&2 ;; esac
-echo "launch: run $RUNID base=$BASE_BRANCH@${BASE_SHA:0:7} worktree=$ORCH_WT scope=$(printf '%s' "$SCOPE" | xargs | tr ' ' ',') tiers=$TIERS source=${SOURCE:-unknown} upstream=$UPSTREAM max=$MAX"
+echo "launch: run $RUNID base=$BASE_BRANCH@${BASE_SHA:0:7} worktree=$ORCH_WT scope=$(printf '%s' "$SCOPE" | xargs | tr ' ' ',') tiers=$TIERS upstream=$UPSTREAM max=$MAX"
