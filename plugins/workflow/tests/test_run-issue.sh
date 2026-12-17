@@ -283,10 +283,15 @@ reset
 impl 1 built "first"
 text 2 "$P1"
 impl 3 built "fixed"
+sed -i 's/"total_cost_usd":0.25/"total_cost_usd":0.4/' "$STUB_Q/3.out"   # --resume: cost is cumulative per session
 text 4 "- [fixed] Broken thing — work.txt:1"
+sed -i 's/"total_cost_usd":0.25/"total_cost_usd":0.1/' "$STUB_Q/4.out"   # a drop on one session_id is a fresh session
 run trivial 12 "$WT" "$RD"
 assert_equals "done" "$(status)" "done"
 assert_equals "two round lines" "$(grep -c '^[0-9]' "$RD/rounds")" "2"
+assert_equals "cost counts a resumed session's increase once" "$(stat '.cost_usd')" \
+    '{"planner":0,"implementer":0.4,"reviewer":0.35,"total":0.75}'
+assert_equals "tokens still sum per call" "$(stat '.tokens.implementer.input_tokens')" "200"
 
 # ---------------------------------------------------------------------------
 echo "test 6: complex plans and builds in one opus context"

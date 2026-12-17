@@ -58,13 +58,17 @@ def num(word):
     return int(m.group(1)) if m else 0
 cost, tokens, peak, advisor = {}, {}, {}, 0
 for role in ("planner", "implementer", "reviewer"):
-    cost[role], tokens[role], peak[role] = 0, {}, 0
+    cost[role], tokens[role], peak[role], last = 0, {}, 0, {}
     for line in read(role + ".jsonl").splitlines():
         try: e = json.loads(line)
         except ValueError: continue
         if not isinstance(e, dict): continue
         if e.get("type") == "result":
-            cost[role] += e.get("total_cost_usd") or 0
+            # total_cost_usd is cumulative per session across --resume: add only the increase,
+            # and a drop means a fresh session under the same id.
+            c, prev = e.get("total_cost_usd") or 0, last.get(e.get("session_id"), 0)
+            cost[role] += c - prev if c >= prev else c
+            last[e.get("session_id")] = c
             for k, v in (e.get("usage") or {}).items():
                 if type(v) in (int, float): tokens[role][k] = tokens[role].get(k, 0) + v
         elif e.get("type") == "assistant":
