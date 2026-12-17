@@ -56,12 +56,6 @@ Then **restart Claude Code** so it loads the plugins.
   coordinating over the issue thread. Also ships the manager's front half, `/to-prd` → `/to-issues`,
   which turns an aligned task into a PRD issue and slices it into the tiered issues `/orchestrate` builds.
   **Full reference:** [`plugins/workflow/README.md`](plugins/workflow/README.md).
-- **`swarm`** plugin (`plugins/swarm/`) — roster-driven multi-session teams: `/init-swarm` writes
-  a project's `.claude/swarm/roster.json`, charter, and one brief per chosen role (orchestrator,
-  swe-manager, performance-engineer), and `swarm.sh` runs the team — `up`, `down`,
-  `attach`, and `brief` (drop a brief into a role's inbox).
-  Replaces the third-party perf plugin with a performance-engineer role.
-  **Full reference:** [`plugins/swarm/README.md`](plugins/swarm/README.md).
 - **[ponytail](https://github.com/DietrichGebert/ponytail)** — third-party plugin for
   minimal, YAGNI-first code; installed alongside the above.
 - **[agent-sdk-dev](https://github.com/anthropics/claude-plugins-official)** — Anthropic's
@@ -178,12 +172,11 @@ isn't installed or logged in.
 
 ```
 my-dotclaude/
-├── .claude-plugin/marketplace.json  # lists personal-tools + infra + workflow + swarm
+├── .claude-plugin/marketplace.json  # lists personal-tools + infra + workflow
 ├── plugins/
 │   ├── personal-tools/    # slash commands + subagents — see plugins/personal-tools/README.md
 │   ├── infra/             # shared scripts at ~/.claude/kit/infra — see plugins/infra/README.md
-│   ├── workflow/          # /orchestrate dispatcher + /to-prd, /to-issues — see plugins/workflow/README.md
-│   └── swarm/             # /init-swarm roster, charter + briefs; swarm.sh up|down|attach|brief — see plugins/swarm/README.md
+│   └── workflow/          # /orchestrate dispatcher + /to-prd, /to-issues — see plugins/workflow/README.md
 ├── global/
 │   └── CLAUDE.md         # my global ~/.claude/CLAUDE.md
 ├── setup/                # setup-dev.sh + lib/ + tests/

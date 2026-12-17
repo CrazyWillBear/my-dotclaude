@@ -21,12 +21,11 @@ the repo itself. The global working rules in `~/.claude/CLAUDE.md` still apply o
   per-role `CLAUDE.md` of the worker boxes. Its SessionStart hook runs `link-kit.sh`, which links
   `~/.claude/kit/infra` and `~/.claude/kit/personal-tools` and builds `~/.claude/kit/boxes/`;
   other plugins call infra only through that path, never by relative path.
-- `plugins/swarm/` — roster-driven multi-session teams (`/init-swarm`, `swarm.sh up|down|attach|brief`, `roster.sh` + `memory.sh`, briefs, charter).
 - `setup/` — install script (`setup-dev.sh`) + `setup/lib/` helpers.
 - `scripts/` — repo-maintenance utilities (`sync-version.sh`, `check-version-consistency.sh`, `run-tests.sh`) + `scripts/tests/`.
 - `.github/workflows/` — CI (`ci.yml`, gates PRs into `main`) and release (`release.yml`) automation.
 - `.claude-plugin/` — plugin marketplace manifest.
-- `docs/` — cross-cutting design notes: `swarm-design.md` (the orchestrator → peers → workers kit and the plugin split) and `anti-mock-drift.md` (the mock-drift guard woven through the `/to-prd`→`/to-issues`→`/orchestrate` flow).
+- `docs/` — cross-cutting design notes: `tier-modules.md` (the per-issue tier-module design of `/orchestrate`) and `anti-mock-drift.md` (the mock-drift guard woven through the `/to-prd`→`/to-issues`→`/orchestrate` flow).
 
 ## Payload vs. governing — read this
 
