@@ -9,10 +9,9 @@
 #   2. Frontmatter pins model: opus and effort: high, read-only tools. The Agent
 #      tool has no effort parameter, so this pin GOVERNS every Agent-tool spawn:
 #      a caller can override the model per call but cannot touch effort.
-#   3. Its SCOPE is written down (#104): in the session lane standard AND complex
-#      get a plan, written by consult.sh on the tier's planner cell and POSTED TO
-#      THE ISSUE THREAD as the **Plan** comment before the build spawn; trivial
-#      self-plans; there is no fix-round mode; the orchestrator never reads it.
+#   3. Its SCOPE is written down: it is /adhoc's planner, for complex work only
+#      (/orchestrate's tier modules build their own planner prompt); there is no
+#      fix-round mode.
 #   4. The output contract: ordered steps with file paths, function signatures and
 #      the test to write first, a verbatim '## Acceptance criteria' heading, the
 #      project done-check, ASSUMPTIONS (the deviation rule reads them), risks.
@@ -63,16 +62,15 @@ assert_contains "read-only tool set" "$content" "tools: Read, Grep, Glob, Bash(g
 assert_not_contains "no Edit tool" "$content" "tools: Read, Edit"
 
 # ---------------------------------------------------------------------------
-echo "test: the scope decision is written down (#104)"
-assert_contains "standard and complex get a plan in the session lane" "$content" "standard and complex issues get a plan"
-assert_contains "trivial self-plans" "$content" "Trivial issues self-plan"
-assert_contains "the plan is posted to the thread by consult.sh" "$content" "consult.sh plan"
-assert_contains "as the Plan comment" "$content" "**Plan**"
-assert_contains "before the build worker is spawned" "$content" "before the build worker is spawned"
-assert_contains "on the tier's planner cell" "$content" "planner cell"
-assert_contains "the implementer is a cheaper model reading the thread" "$content" "reads the thread before"
+echo "test: the scope is written down — /adhoc only"
+assert_contains "the /adhoc planner" "$content" "/adhoc"
+assert_contains "complex only" "$content" "complex work only"
+assert_contains "the ad-hoc lane hands the plan to the agent that will build" "$content" "the agent that will build"
 assert_contains "reads the issue comments, not just the body" "$content" "comments"
 assert_contains "and the linked PRD" "$content" "Part of #M"
+for gone in consult.sh "session lane" "planner cell" swarm; do
+    assert_not_contains "no $gone" "$content" "$gone"
+done
 
 # ---------------------------------------------------------------------------
 echo "test: no fix-round mode — review findings are their own work order"
@@ -80,16 +78,6 @@ assert_contains "says so explicitly" "$content" "no fix-round mode"
 assert_not_contains "no replan mode" "$content" "**replan**"
 assert_not_contains "no triage mode" "$content" "**triage**"
 assert_not_contains "no fix-list" "$content" "ordered fix-list"
-
-# ---------------------------------------------------------------------------
-echo "test: the orchestrator never reads the plan"
-assert_contains "says so outright" "$content" "The orchestrator never reads the plan"
-assert_contains "explains the context cost" "$content" "orchestrator reads is prose in the orchestrator"
-assert_contains "the ad-hoc lane hands the plan to the agent that will build" "$content" "the agent that will build"
-
-echo "test: a false assumption is a deviation, answered by the consult role"
-assert_contains "names the Deviation comment" "$content" "**Deviation**"
-assert_contains "and the consult role" "$content" "consult.sh consult"
 
 # ---------------------------------------------------------------------------
 echo "test: output contract"
