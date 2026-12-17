@@ -429,5 +429,17 @@ for i in 1 2 3; do
     assert_not_contains "and not in its argv" "$(cat "$STUB_Q/argv.$i" 2>/dev/null)" "BIG-MARKER"
 done
 
+# ---------------------------------------------------------------------------
+echo "test 16: a worktree whose commondir was rewritten fails the containment check, not as 'nothing committed'"
+reset
+git init -q "$WORK/other"
+CD="$(git -C "$WT" rev-parse --absolute-git-dir)/commondir"; cp "$CD" "$WORK/commondir.saved"
+impl 1 built "x"
+printf 'printf "%%s\\n" "%s" >"%s"\n' "$WORK/other/.git" "$CD" >>"$STUB_Q/1.sh"
+run trivial 12 "$WT" "$RD"
+cp "$WORK/commondir.saved" "$CD"
+assert_equals "containment refusal" "$(status)" "failed containment check refused the worktree"
+assert_equals "no reviewer call" "$(calls)" "1"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

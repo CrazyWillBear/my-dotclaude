@@ -238,8 +238,6 @@ open_items() { awk '/^- \[/ { keep = /^- \[P[0-2]\]/ } keep' "$RD/review.txt" 2>
 # review_pass — the independent review, from a disposable clone; sets H M
 review_pass() {
     local scoped=() prior=() cmd=() a counts="" round
-    bash "$INFRA/common-git-dir.sh" --roots "$WT" >/dev/null 2>>"$RD/stderr.log" \
-        || finish "failed containment check refused the worktree"
     [ "$(cat "$RD/passes")" -eq 0 ] || { scoped=(--scoped "$RD"); prior=(--prior "$RD"); }
     ctx prd issue plan >"$RD/review-context.md"
     while IFS= read -r -d '' a; do cmd+=("$a"); done < <(bash "$INFRA/review-cmd.sh" issue "${REV[@]}" \
@@ -306,6 +304,9 @@ while :; do
         built)       ;;
         *)           escalate "failed: $NOTE" ;;
     esac
+    # Before any host git: a refusal here would otherwise read as "nothing committed" (safe_git prints nothing).
+    bash "$INFRA/common-git-dir.sh" --roots "$WT" >/dev/null 2>>"$RD/stderr.log" \
+        || finish "failed containment check refused the worktree"
     [ "$(safe_git "$WT" rev-list --count "$(base)..HEAD")" -gt 0 ] 2>/dev/null \
         || escalate "failed: reported built with nothing committed"
     review_pass
