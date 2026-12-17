@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Tests for scripts/reap.sh — kills what a worker left running (a backgrounded build that
-# outlived the worker). spawn.sh tags every worker's environment with ORCH_WORKER=<run>/<issue>;
+# outlived the worker). worker-env.sh tags every worker's environment with ORCH_WORKER=<run>/<issue>;
 # children inherit it even through setsid, so the tag finds them where the process group cannot.
 #
 # Run: bash plugins/infra/tests/test_reap.sh   (non-zero if any fail)

@@ -32,7 +32,7 @@ assert_contains() { case "$2" in *"$3"*) ok "$1" ;; *) no "$1 (missing '$3' in '
 assert_not_contains() { case "$2" in *"$3"*) no "$1 (unexpected '$3')" ;; *) ok "$1" ;; esac; }
 
 export HOME="$WORK/home" ORCH_RUN_ROOT="$WORK/runs"
-unset CLAUDE_PROJECT_DIR ORCH_LOCKED ORCH_DEADLINE CODEX_RUN_ROOT
+unset CLAUDE_PROJECT_DIR ORCH_LOCKED ORCH_DEADLINE
 INFRA="$WORK/infra"; mkdir -p "$INFRA"; export ORCH_INFRA="$INFRA"
 cp "$SCRIPT_DIR/../../infra/scripts/common-git-dir.sh" "$INFRA/"   # the containment tripwire safe_git runs
 cp "$SCRIPT_DIR/../../infra/scripts/env-pairs.sh" "$INFRA/"   # the real validator, as handle-report.sh uses it

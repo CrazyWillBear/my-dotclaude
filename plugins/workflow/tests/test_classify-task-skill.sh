@@ -11,7 +11,7 @@
 #      allowed-tools incl. Agent and AskUserQuestion).
 #   3. Runs on the main thread (only it can spawn subagents).
 #   4. No tier→roster mapping here: the tier is a routing label and /orchestrate owns
-#      the models; resolve-tier.sh and model-tiers.json are gone.
+#      the models; the old tier resolver and its table are gone.
 #   5. Issue resolution via `gh issue view <N> --json title,body,labels`.
 #   6. Grounding fan-out spawns Explore agents (model: "sonnet"), 1 vs 2–3 by
 #      scope; never the word "explorer".

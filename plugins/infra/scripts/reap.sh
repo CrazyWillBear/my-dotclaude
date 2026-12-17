@@ -7,12 +7,12 @@
 #   bash reap.sh <runid>/           # every worker process of the run
 #   bash reap.sh --list <tag>       # print the matching pids, one per line; kill nothing
 #
-# spawn.sh exports ORCH_WORKER=<runid>/<issue> into the worker's environment, and children
+# worker-env.sh exports ORCH_WORKER=<runid>/<issue> into the worker's environment, and children
 # inherit it — through setsid, nohup and a daemonizing double fork too. A backgrounded build
 # (`nix build &`) the worker never waited for outlives the worker's process group, so a group
 # kill cannot find it; the tag can. Matching processes get TERM, a few seconds, then KILL.
 #
-# Never kills itself or an ancestor: the spawn wrapper calls this and carries the tag too.
+# Never kills itself or an ancestor: a caller may carry the tag too.
 # Reads /proc/<pid>/environ, so it is Linux-only and a silent no-op elsewhere.
 #
 # Output: `reaped N process(es)`. Exit 0 whether or not anything matched.
@@ -48,7 +48,7 @@ shared() {
 }
 
 # One grep pass over every environ (-z: one NUL-separated variable per record), not a fork per
-# process: escalate.sh calls --list on every check of a running worker.
+# process.
 matches() {
     local env pid
     if [ "${TAG%/}" != "$TAG" ]; then

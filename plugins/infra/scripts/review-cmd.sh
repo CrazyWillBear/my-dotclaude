@@ -7,7 +7,7 @@
 # SAME command. A second copy is the half that silently rots, and here the rot is invisible,
 # because a review at the wrong model still produces a confident, well-formatted verdict.
 #
-# THE REVIEWER IS CLAUDE (#104; codex is dropped, docs/tier-modules.md). This argv is
+# THE REVIEWER IS CLAUDE (#104, docs/tier-modules.md). This argv is
 # `claude -p` IN THE REVIEWER BOX (a per-role CLAUDE_CONFIG_DIR link-kit.sh builds: the user's
 # credentials, a reviewer CLAUDE.md, no user hooks or MCP servers, and of the plugins only
 # personal-tools — whose own hooks therefore load too; its suggest-docs Stop hook bows out
