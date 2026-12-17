@@ -69,13 +69,15 @@ tier_of() { jq -r --argjson n "$1" '.issues[] | select(.n == $n) | .tier // empt
 has_label() { jq -e --argjson n "$1" --arg l "$2" '.issues[] | select(.n == $n) | .labels | index($l)' "$GRAPH" >/dev/null 2>&1; }
 # start_module <N> <tier> | start_module <N> --resume <answer> — detach run-issue.sh as its own
 # group leader (kill -- -<pid> stops it), pid recorded; any old status removed FIRST, synchronously,
-# so a --wait never reads the previous module's status as this one's. fd 9 closed (see run_lock).
+# so a --wait never reads the previous module's status as this one's. fd 9 closed (see run_lock), and
+# the lock's flags dropped: an entry point run inside a module (a worker running this repo's tests)
+# would otherwise skip the run lock.
 start_module() {
     local n="$1" d; shift
     d="$(issue_dir "$n")"; mkdir -p "$d" || return 1
     rm -f "$d/status"
     if [ "$1" = --resume ]; then set -- --resume "$d" "$2"; else set -- "$1" "$n" "$(worktree_of "$n")" "$d"; fi
-    ( set -m; nohup bash "$WF/run-issue.sh" "$@" >>"$d/run.log" 2>&1 </dev/null 9>&- & printf '%s\n' "$!" >"$d/pid" )
+    ( set -m; env -u ORCH_LOCKED -u ORCH_DEADLINE nohup bash "$WF/run-issue.sh" "$@" >>"$d/run.log" 2>&1 </dev/null 9>&- & printf '%s\n' "$!" >"$d/pid" )
 }
 # current_tier <N> — the tier of the issue's newest module: the last `escalated` .to since its last
 # admission, else its label. From the run log, never the run dir — the worker can write that.

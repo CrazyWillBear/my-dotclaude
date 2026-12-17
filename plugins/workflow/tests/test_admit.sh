@@ -31,6 +31,7 @@ STUB
 # The module stub: logs its args, then lives as long as told (a module is a long-lived process).
 cat >"$WF/run-issue.sh" <<'STUB'
 #!/usr/bin/env bash
+env | grep -E '^ORCH_(LOCKED|DEADLINE)=' >>"$STUB_LOG.env"
 printf '%s\n' "$*" >>"$STUB_LOG.run"
 sleep "${STUB_CHILD_SLEEP:-0}"
 STUB
@@ -108,6 +109,9 @@ assert_contains "admitted is logged BEFORE the module starts (a crash between re
     "$(cat "$STUB_LOG.order")" "admitted 11 pid=n"
 assert_equals "the worktree is a real branch off orchestrate-r1" \
     "$(git -C "$REPO/.worktrees/r1/issue-11" rev-parse --abbrev-ref HEAD)" "issue-11"
+
+assert_equals "the run lock's flags never reach a module (an entry point run inside it would skip the lock)" \
+    "$(cat "$STUB_LOG.env" 2>/dev/null)" ""
 
 echo "test: a full house admits nothing"
 sleep 0.3; : >"$STUB_LOG.run"
