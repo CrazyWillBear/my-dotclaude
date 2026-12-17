@@ -421,8 +421,11 @@ OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
 assert_contains "once recorded, the re-print says a merger is running" "$OUT" "merging #20 since "
 assert_contains "and what to run when it returns" "$OUT" " — run handle-report.sh r1 --merged 20 (or --hold 20) when the merger returns"
 assert_not_contains "and never asks for another one" "$OUT" "spawn workflow:merger"
-run --merging 19 --again
-assert_equals "--again refuses an issue with no merger recorded" "$RC" "1"
+mkdir -p "$(rdir 95)"; printf 'conflict\nconflict #95 x — run handle-report.sh r1 --merging 95\n' >"$(rdir 95)/paused"
+run --merging 95 --again
+assert_equals "--again refuses a conflict with no merger recorded" "$RC" "1"
+assert_contains "saying so" "$ERR" "no merger is recorded on #95"
+rm -rf "$(rdir 95)"
 (cd "$ORCH_WT" && git merge -q --no-edit issue-20 >/dev/null 2>&1)   # a merger mid-work: MERGE_HEAD, unmerged paths
 run --merging 20 --again
 assert_equals "--again refuses while a merge is in progress in the orchestration worktree" "$RC" "1"
