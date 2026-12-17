@@ -199,7 +199,7 @@ the `claude` CLI and uses `curl`. Ponytail needs Node ≥ 18. The issue loop (`/
 ### Notes & limits
 
 - `/orchestrate` runs subagents via the Agent tool on the main thread (subagents can't spawn
-  subagents); the opus merger attempts to resolve merge conflicts gated by the done-check,
+  subagents); the sonnet merger attempts to resolve merge conflicts gated by the done-check,
   but an **unresolvable conflict or a failed done-check stops and reports** rather than
   keeping an unverified resolution, leaving the worktree for inspection.
 

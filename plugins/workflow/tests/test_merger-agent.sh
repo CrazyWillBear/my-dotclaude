@@ -6,7 +6,7 @@
 # and the output contract orchestrate's MERGE_SCHEMA reads:
 #
 #   1. File exists at the expected discovery path.
-#   2. Frontmatter pins name: merger, model: opus, and effort: high.
+#   2. Frontmatter pins name: merger, model: sonnet, and effort: medium.
 #      orchestrate's merger spawn passes no explicit model or effort, so this
 #      pin governs outright. The merger is never tier-routed: it is the single
 #      serial resolver of the fold's conflicted REMAINDER (not the whole queue —
@@ -48,12 +48,12 @@ if [ -f "$AGENT_FILE" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-echo "test: frontmatter pins name: merger, model: opus, effort: high"
+echo "test: frontmatter pins name: merger, model: sonnet, effort: medium"
 assert_contains "name field present" "$content" "name: merger"
-assert_contains "model pinned to opus" "$content" "model: opus"
-assert_not_contains "cheap merger model is gone" "$content" "model: sonnet"
+assert_contains "model pinned to sonnet" "$content" "model: sonnet"
+assert_not_contains "no opus merger" "$content" "model: opus"
 assert_not_contains "model: inherit is gone" "$content" "model: inherit"
-assert_contains "effort pinned to high" "$content" "effort: high"
+assert_contains "effort pinned to medium" "$content" "effort: medium"
 
 # ---------------------------------------------------------------------------
 echo "test: the output contract asks for the merge commit sha (MERGE_SCHEMA needs it)"
@@ -61,7 +61,7 @@ assert_contains "merge commit sha requested per issue" "$content" "merge commit 
 assert_contains "the sha is read off the base branch" "$content" "rev-parse HEAD"
 
 # ---------------------------------------------------------------------------
-# The fold is what keeps the opus merger OFF the clean path: merge-fold.sh lands
+# The fold is what keeps the merger OFF the clean path: merge-fold.sh lands
 # every conflict-free branch with plain git, and the agent only resolves the
 # remainder. If this wiring rots, the expensive model silently goes back to doing
 # merges that never needed it — and nothing else would catch that.

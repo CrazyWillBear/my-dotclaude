@@ -20,7 +20,7 @@ plugins/workflow/
 │   └── to-issues/SKILL.md            # /to-issues <#> — slice a PRD into vertical-slice issues, tiered for /orchestrate
 ├── agents/
 │   ├── implementer.md                # /adhoc's builder — builds one work order in one worktree
-│   ├── merger.md                     # opus, high effort — resolves the fold's conflicted remainder
+│   ├── merger.md                     # sonnet, medium effort — resolves the fold's conflicted remainder
 │   └── planner.md                    # /adhoc's planner (complex only) — the plan contract
 ├── scripts/
 │   ├── launch.sh                     # start a session-lane run: checks, allowlist, graph, tiers, orchestration worktree, run.env
