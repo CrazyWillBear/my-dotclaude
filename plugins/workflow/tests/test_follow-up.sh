@@ -123,6 +123,16 @@ assert_contains "clean review logs zero counts" "$(cd "$INTEGRATION_REPO" && bas
 assert_contains "clean review logs null child" "$(cd "$INTEGRATION_REPO" && bash "$RUNLOG" replay int_clean)" '"child": null'
 assert_contains "clean review says nothing filed" "$OUT" "nothing filed"
 
+echo "test: a bare No findings. on a big range is flagged UNVERIFIED, not clean"
+reset
+export CLAUDE_REVIEW_OUT='No findings.'
+INTEGRATION_MIN_FILES=1 run_from "$INTEGRATION_REPO" --integration int_bare "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$INTEGRATION_GRAPH"
+assert_equals "still exits 0" "$RC" "0"
+assert_contains "flags the bare verdict" "$OUT" "UNVERIFIED"
+assert_contains "keeps the zero counts" "$OUT" "0 high, 0 medium, 0 low"
+run_from "$INTEGRATION_REPO" --integration int_bare2 "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$INTEGRATION_GRAPH"
+assert_not_contains "a small range stays unflagged" "$OUT" "UNVERIFIED"
+
 echo "test: a graph topping out below complex reviews on sonnet medium"
 reset
 : >"$CLAUDE_LOG"

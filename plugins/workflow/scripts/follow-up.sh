@@ -112,6 +112,23 @@ PY
         | keep_open 1 >"$TMP/findings" \
         || die "integration review findings could not be parsed"
 
+    # A bare "No findings." on a big range is no evidence the reviewer read it (a 13-byte verdict
+    # on ~90 files shipped as an all-clear). Not a failure — the format allows it — but it must not
+    # read as clean: the line says so, and the PR carries it.
+    UNVERIFIED=""
+    if [ "$h$m$l" = 000 ]; then
+        # A diff that fails is unverified too: fail closed, never read as an empty range.
+        if names="$(git -C "$TMP/checkout" diff --name-only "$BASE" "$HEAD")"; then
+            files="$(printf '%s\n' "$names" | grep -c .)"
+        else
+            files=unknown
+        fi
+        if { [ "$files" = unknown ] || [ "$files" -ge "${INTEGRATION_MIN_FILES:-10}" ]; } \
+            && [ "$(wc -c <"$review")" -lt 100 ]; then
+            UNVERIFIED=" — UNVERIFIED: the reviewer returned only a bare verdict for $files files; re-run it or review the PR by hand"
+        fi
+    fi
+
     CHILD=""
     if [ -s "$TMP/findings" ]; then
         # review-counts.sh has validated and classified the review; retain its original
@@ -141,9 +158,9 @@ PY
         || die "integration review finished, but the run-log append failed"
 
     if [ -n "$CHILD" ]; then
-        echo "integration-review: $h high, $m medium, $l low → #$CHILD"
+        echo "integration-review: $h high, $m medium, $l low → #$CHILD$UNVERIFIED"
     else
-        echo "integration-review: $h high, $m medium, $l low → nothing filed"
+        echo "integration-review: $h high, $m medium, $l low → nothing filed$UNVERIFIED"
     fi
 }
 
