@@ -180,6 +180,7 @@ git -C "$REPO" branch -f issue-14 oldbase
 git -C "$REPO" checkout -q dev
 run r7 14
 assert_contains "held, naming the stale branch" "$OUT" "held #14 a stale issue-14 branch"
+assert_contains "and the command that clears it" "$OUT" "git branch -m issue-14 prev/issue-14-old), then run handle-report.sh"
 : >"$STUB_LOG.run"
 run r7 14
 assert_equals "a held issue is refused by the single-issue path" "$RC" "1"

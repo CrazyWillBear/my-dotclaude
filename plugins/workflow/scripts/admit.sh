@@ -53,7 +53,7 @@ prepare() {
     if [ "$(safe_git "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null)" = "issue-$n" ]; then return 0; fi
     if git -C "$BASE_REPO" show-ref --verify --quiet "refs/heads/issue-$n"; then
         git -C "$BASE_REPO" merge-base --is-ancestor "$BASE_SHA" "issue-$n" 2>/dev/null \
-            || { hold "$n" "a stale issue-$n branch from an earlier run exists — delete or rename it"; return 1; }
+            || { hold "$n" "a stale issue-$n branch from an earlier run exists — move it aside (git branch -m issue-$n prev/issue-$n-old), then run handle-report.sh $RUNID --retry $n"; return 1; }
         git -C "$BASE_REPO" worktree add -q "$wt" "issue-$n" >/dev/null 2>"$TMP/wt-$n.err" 9>&-
     else
         git -C "$BASE_REPO" worktree add -q -b "issue-$n" "$wt" "$ORCH_BRANCH" >/dev/null 2>"$TMP/wt-$n.err" 9>&-

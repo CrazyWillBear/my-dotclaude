@@ -75,6 +75,7 @@ assert_contains "handle-report.sh --wait" "$BODY" 'bash "${CLAUDE_PLUGIN_ROOT}/s
 assert_contains "the Bash timeout covers every call" "$BODY" "**Every call here gets a 10-minute Bash timeout (\`timeout: 600000\`)**"
 assert_contains "until nothing-to-do" "$BODY" "until it prints \`nothing-to-do:\`"
 assert_matches "never polls" "$BODY" "never poll"
+assert_contains "--wait runs in the foreground" "$BODY" "Run it in the **foreground** — never \`run_in_background\`"
 
 echo "test: the report table — the human-only relays and the merger"
 assert_contains "a question is relayed" "$BODY" "| \`needs-human #N <question>\` |"
