@@ -81,7 +81,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/handle-report.sh" <runid> --wait
 until it prints `nothing-to-do:` with no `in-flight:` line. Each issue runs as one tier module
 (`run-issue.sh`: plan, build, review, at its tier) that ends in one status; `--wait` acts on it —
 fold, the next tier up, a question for you, or a hold. It blocks on the modules itself and
-returns `waiting: …` before Bash's cap, so you call it again; never poll, never sleep.
+returns `waiting: …` before Bash's cap, so you call it again; never poll, never sleep. Run it in the **foreground** — never `run_in_background`: it already returns on its own, and a backgrounded call's output is empty until it ends, so you cannot tell finished from still running.
 
 | a printed line | you do |
 |---|---|
