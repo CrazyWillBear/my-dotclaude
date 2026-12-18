@@ -14,17 +14,12 @@
     {
       "name": "infra",
       "source": "./plugins/infra",
-      "description": "Scripts-only shared layer: one-shot worker spawning (codex, or claude -p in a per-role config box), worker state, escalation and tier resolution. A SessionStart hook links ~/.claude/kit/infra to this plugin and builds the worker boxes, so other plugins call its scripts by one fixed path."
+      "description": "Scripts-only shared layer: the per-role worker boxes (claude -p config dirs) and the independent reviewer's plumbing. A SessionStart hook links ~/.claude/kit/infra to this plugin and builds the boxes, so other plugins call its scripts by one fixed path."
     },
     {
       "name": "workflow",
       "source": "./plugins/workflow",
-      "description": "An autonomous dev loop: /orchestrate is a standing dispatcher that routes work by shape — one explicit unit runs as a subagent chain, an issue graph or PRD runs one boxed one-shot worker per issue in its own git worktree, coordinating over the issue thread — with an independent reviewer on every built slice, a deterministic merge fold, and one PR at the end. It also holds /classify-task and the manager's front half, /to-prd and /to-issues."
-    },
-    {
-      "name": "swarm",
-      "source": "./plugins/swarm",
-      "description": "Roster-driven multi-session teams: /init-swarm writes a project's .claude/swarm/roster.json, charter, and one brief per chosen role (orchestrator, swe-manager, performance-engineer), roster.sh validates the roster and answers the get/list queries other swarm tooling routes on, and swarm.sh runs the team: up, down, attach and brief."
+      "description": "An autonomous dev loop: /orchestrate is a standing dispatcher that routes work by shape — one explicit unit runs as a subagent chain, an issue graph or PRD runs one tier module per issue in its own git worktree, coordinating over the issue thread — with an independent reviewer on every built slice, a deterministic merge fold, and one PR at the end. It also holds /classify-task and the manager's front half, /to-prd and /to-issues."
     }
   ]
 }

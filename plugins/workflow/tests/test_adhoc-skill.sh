@@ -29,10 +29,13 @@ echo "test: explicit or nothing"
 for w in "**What**" "**Where**" "**Done**"; do assert_contains "names $w" "$BODY" "$w"; done
 assert_contains "ambiguity builds nothing" "$BODY" "build nothing"
 
-echo "test: claude only — a codex cell takes the chain's top cell"
-assert_contains "the resolver" "$BODY" "bash ~/.claude/kit/infra/scripts/resolve-tier.sh <tier>"
-assert_contains "the top-cell rule" "$BODY" 'resolve-tier.sh <tier> $((implementer_chain-1))'
-assert_contains "codex/fable reviewer becomes opus" "$BODY" "becomes \`opus\`"
+echo "test: the inline roster — no resolver, no advisor"
+assert_contains "trivial roster"  "$BODY" "| trivial | — | haiku | sonnet |"
+assert_contains "standard roster" "$BODY" "| standard | — | sonnet | sonnet |"
+assert_contains "complex roster"  "$BODY" "| complex | opus | opus | opus |"
+assert_contains "subagents take no advisor" "$BODY" "no advisor"
+assert_not_contains "no resolve-tier" "$BODY" "resolve-tier"
+assert_not_contains "no codex" "$BODY" "codex"
 
 echo "test: the chain"
 assert_contains "classify from the message, no Explore fan-out" "$BODY" "no Explore fan-out"

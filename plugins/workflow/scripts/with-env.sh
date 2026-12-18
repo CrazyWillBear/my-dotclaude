@@ -6,7 +6,7 @@
 #   bash with-env.sh <runid> <N>[,<N>...] -- <command> [args...]
 #
 # The pairs a human gave a worker (`handle-report.sh --resource N --env K=V`) live NUL-
-# delimited in <run dir>/issue-N/env. The workers get them from spawn.sh; the merger's
+# delimited in <run dir>/issue-N/env. The workers get them from run-issue.sh; the merger's
 # done-check gets them from here — without it a merge gate skips every DB test and e2e the
 # workers ran, and a bad conflict resolution lands green. Pairs of several issues are
 # merged, a later issue winning a repeated name; an issue with none contributes nothing.

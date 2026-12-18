@@ -5,9 +5,10 @@
 #
 # Other plugins cannot know where infra is installed (a marketplace cache path, a
 # dev checkout), so they call its scripts through this one fixed address instead:
-#   bash ~/.claude/kit/infra/scripts/session-status.sh --self
-# See docs/swarm-design.md § Plugin split — nothing calls across plugins except
-# into infra, and only through this link.
+#   bash ~/.claude/kit/infra/scripts/review-counts.sh <review-file>
+# Nothing calls across plugins except into infra, and only through this link — except
+# /orchestrate's run-env.sh, which prefers its own sibling infra install and pins it per run,
+# because this hook relinks the shared link on every SessionStart.
 #
 # personal-tools is linked too: the reviewer box needs `--plugin-dir` for my-review and the
 # implementer box's settings run worktree-guard.sh, and a marketplace install has no stable
@@ -15,9 +16,9 @@
 # installed_plugins.json.
 #
 # A BOX is a per-role CLAUDE_CONFIG_DIR for /orchestrate's one-shot `claude -p` workers: the
-# user's credentials (symlinked), the role's own CLAUDE.md, and a settings.json with only the
-# hooks the role needs — none of the user's MCP servers, plugins, skills, memory or global
-# CLAUDE.md, which cost every launch ~16k tokens before it read a word of its task.
+# user's credentials (symlinked), the role's own CLAUDE.md, and a settings.json with auto-memory
+# off and only the hooks the role needs — none of the user's MCP servers, plugins, skills,
+# memory or global CLAUDE.md, which cost every launch ~16k tokens before it read a word of its task.
 #
 # Idempotent; repoints a stale or dangling link. Refuses (exit 1) if a real file or
 # directory sits at the infra path — a hook never deletes user files. Silent on success:
@@ -102,10 +103,10 @@ for role in implementer planner reviewer; do
     if [ "$role" = implementer ]; then
         # The primary-checkout guard every interactive session has, so a boxed worker that
         # wanders out of its worktree is stopped the same way.
-        printf '{"hooks":{"PreToolUse":[{"matcher":"Edit|Write|NotebookEdit","hooks":[{"type":"command","command":"bash \\"%s\\""}]}]}}\n' \
+        printf '{"autoMemoryEnabled":false,"hooks":{"PreToolUse":[{"matcher":"Edit|Write|NotebookEdit","hooks":[{"type":"command","command":"bash \\"%s\\""}]}]}}\n' \
             "$PT_LINK/scripts/worktree-guard.sh" >"$box/settings.json"
     else
-        printf '{}\n' >"$box/settings.json"
+        printf '{"autoMemoryEnabled":false}\n' >"$box/settings.json"
     fi
     # Box transcripts are scratch: a run deletes its own at the end; this catches the rest.
     [ -d "$box/projects" ] && find "$box/projects" -type f -mtime +7 -delete 2>/dev/null
