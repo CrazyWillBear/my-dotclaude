@@ -117,8 +117,14 @@ PY
     # read as clean: the line says so, and the PR carries it.
     UNVERIFIED=""
     if [ "$h$m$l" = 000 ]; then
-        files="$(git -C "$TMP/checkout" diff --name-only "$BASE" "$HEAD" | wc -l)"
-        if [ "$files" -ge "${INTEGRATION_MIN_FILES:-10}" ] && [ "$(wc -c <"$review")" -lt 100 ]; then
+        # A diff that fails is unverified too: fail closed, never read as an empty range.
+        if names="$(git -C "$TMP/checkout" diff --name-only "$BASE" "$HEAD")"; then
+            files="$(printf '%s\n' "$names" | grep -c .)"
+        else
+            files=unknown
+        fi
+        if { [ "$files" = unknown ] || [ "$files" -ge "${INTEGRATION_MIN_FILES:-10}" ]; } \
+            && [ "$(wc -c <"$review")" -lt 100 ]; then
             UNVERIFIED=" — UNVERIFIED: the reviewer returned only a bare verdict for $files files; re-run it or review the PR by hand"
         fi
     fi
