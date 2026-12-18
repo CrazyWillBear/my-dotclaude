@@ -11,7 +11,11 @@
 #   3. The agent-loop labels exist and every slice carries `ready-for-agent`.
 #   4. (tier labels) Every slice is ALSO born with a complexity tier —
 #      `tier:trivial|standard|complex` — assigned here, at slice time, by
-#      classify-task's rubric, and persisted as a LABEL on `gh issue create`.
+#      classify-task's rubric (referenced, never copied — one source), and persisted
+#      as a LABEL on `gh issue create`.
+#   5. The slicing side of routing: writing the issue to lower its tier, split or
+#      keep whole (incl. the migration shapes), and no unroutable slice filed
+#      ready-for-agent.
 #
 #      Why here: /orchestrate routes each issue's planner/implementer/reviewer
 #      models by its tier. That tier used to be guessed at launch by a cheap haiku
@@ -74,13 +78,31 @@ assert_contains "every slice is ready-for-agent" "$content" "--label ready-for-a
 echo "test: each slice is assigned a complexity tier at slice time"
 assert_contains "tier step named"            "$content" "Give each slice a complexity tier"
 assert_contains "classify-task rubric cited" "$content" "classify-task"
-# Size is not the signal: a seam move or new infrastructure is complex, mechanical
-# no-decision edits are trivial. Slice size correlates with neither.
-assert_contains "the rubric's load-bearing rule is quoted" "$content" "Size is not the signal"
-assert_contains "seam moves / new infrastructure are complex" "$content" "**new infrastructure**, **seams move**"
-assert_contains "mechanical no-decision edits are trivial"    "$content" "mechanical, no design decisions"
+assert_contains "the rubric is referenced, not copied" "$content" "rubric](../classify-task/SKILL.md) (its Step 3"
+assert_contains "when unsure → standard" "$content" "When unsure → standard"
+assert_not_contains "the old rubric copy is gone" "$content" "Size is not the signal"
+assert_not_contains "under-tiering is no longer the expensive mistake" "$content" "under-tiering is the expensive"
 assert_contains "the tier is grounded in the exploration already done" \
-    "$content" "ground it in the exploration you have **already** done"
+    "$content" "exploration you have **already** done"
+
+echo "test: how the issue is written can lower its tier"
+assert_contains "writing lowers the tier" "$content" "can lower its tier"
+assert_contains "pin the decision" "$content" "pin the decision"
+assert_contains "check in acceptance criteria" "$content" "check into the acceptance criteria"
+assert_contains "make a miss loud" "$content" "make a miss loud"
+assert_contains "list the call sites" "$content" "list the call sites"
+
+echo "test: split or keep whole, and the migration shapes"
+assert_contains "split-or-keep-whole rule" "$content" "Split or keep whole"
+assert_contains "≤ ~3 coupled slices → one complex issue" "$content" "≤ ~3 tightly coupled slices"
+assert_contains "complex core + cheap edges" "$content" "complex core"
+assert_contains "pioneer then fan-out" "$content" "Pioneer then fan-out"
+assert_contains "fan-out blocked by the pioneer" "$content" "\`Blocked by\` the pioneer"
+assert_contains "no-pioneer shape" "$content" "no pioneer"
+
+echo "test: unroutable slices are not filed ready-for-agent"
+assert_contains "routability gate applied" "$content" "Routable?"
+assert_contains "unroutable not filed ready" "$content" "never file it \`ready-for-agent\`"
 
 echo "test: the three tier labels are ensured before the slices are filed"
 assert_contains "tier:trivial label created"  "$content" "gh label create tier:trivial"

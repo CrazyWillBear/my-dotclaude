@@ -15,11 +15,9 @@
 # When the scoped prompt falls back to a full review (no usable head or prior round),
 # this check also falls back to ordinary counting.
 #
-# WHY THIS IS ITS OWN SCRIPT. Three callers need the same counts — worker-report.sh (the
-# verdict the orchestrator acts on), and spawn.sh's wrapper and worker-resume.sh (the
-# heading of the "Review round" comment). If those disagreed, the issue thread would say
-# one thing and the merge queue would act on another. It lived inline in all three for
-# about an hour and was already three copies, one of them subtly different.
+# WHY THIS IS ITS OWN SCRIPT. run-issue.sh (the per-issue verdict and the "Review round"
+# heading) and follow-up.sh (the integration review) need the same counts. When it lived
+# inline in three callers it was three copies within an hour, one of them subtly different.
 #
 # THE FORMAT IS THE CONTRACT. The reviewer (`claude -p` spawning my-review, built by
 # review-cmd.sh — #104) is told to emit exactly this and nothing else, and the shape was

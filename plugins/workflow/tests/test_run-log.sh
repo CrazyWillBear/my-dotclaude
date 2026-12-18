@@ -2,8 +2,8 @@
 #
 # Tests for scripts/run-log.sh — the orchestrator's append-only run log.
 #
-# The log stores seven things and no more: scope, held, respawned, decision, and
-# (#104) planned, consulted, escalated. The vocabulary is small BY DESIGN — the issue
+# The log stores seven things and no more: scope, admitted, merged, held, released,
+# escalated and integration-review. The vocabulary is small BY DESIGN — the issue
 # thread carries everything else, and a second copy of a fact that lives on the issue
 # can only disagree with it. So the tests pin the vocabulary shut as hard as they pin
 # the folding.
@@ -12,7 +12,7 @@
 #   * append -> replay round trip, in order, with a ts on every record
 #   * append is APPEND-ONLY: a second writer never clobbers the first
 #   * an unknown event, junk JSON, a non-object payload and a junk runid all fail
-#   * state folds scope, held (deduped), respawn COUNTS and decisions
+#   * state folds scope, held (deduped), merged, in_flight and escalation COUNTS
 #   * a torn line is counted, never silently dropped
 #   * replay/state on a run that was never logged fails loud
 #   * the log is keyed per repo, beside the handoffs — two repos never collide
@@ -76,61 +76,32 @@ assert_contains "payload survives" "$out" "capped merge"
 assert_contains "every record is timestamped" "$out" '"ts":'
 
 echo "test: an event with no payload is fine"
-r append run1 decision
+r append run1 merged
 assert_equals "three lines" "$(r replay run1 | wc -l)" "3"
 
 echo "test: appending never clobbers — the log is append-only"
 before=$(r replay run1 | wc -l)
-r append run1 respawned '{"n":12}'
+r append run1 admitted '{"n":12}'
 assert_equals "one more line, nothing lost" "$(r replay run1 | wc -l)" "$((before + 1))"
 
 # ---------------------------------------------------------------------------
-echo "test: state folds scope, held, respawn COUNTS and decisions"
+echo "test: state folds scope, held and escalation counts"
 r append run2 scope '{"issues":[12,13]}'
 r append run2 scope '{"issues":[13,14]}'
 r append run2 held '{"n":15}'
 r append run2 held '{"n":15}'
-r append run2 respawned '{"n":12}'
-r append run2 respawned '{"n":12}'
-r append run2 respawned '{"n":13}'
-r append run2 decision '{"what":"merged #12 despite low findings — filed as follow-up"}'
+r append run2 escalated '{"n":12,"from":"trivial","to":"standard","reason":"review-cap"}'
+r append run2 escalated '{"n":12,"from":"standard","to":"complex","reason":"stall"}'
+r append run2 escalated '{"n":13,"from":"trivial","to":"standard","reason":"failed"}'
 out=$(r state run2)
 assert_contains "runid" "$out" "runid=run2"
 assert_contains "scope is the union, in order" "$out" "scope=12,13,14"
 assert_contains "held is deduped" "$out" "held=15"
-assert_contains "respawn counts, not events" "$out" "respawned=12:2,13:1"
-assert_contains "decisions carry their text" "$out" "decision=merged #12 despite low findings"
-
-echo "test: respawn counts are what 'respawn once, escalate on the second' reads"
-assert_equals "12 respawned twice" "$(printf '%s\n' "$out" | sed -n 's/^respawned=//p')" "12:2,13:1"
-
-echo "test: planned / consulted / escalated fold per issue, like respawned (#104)"
-# Deviation rate is DATA: after a handful of issues these counts answer whether terra
-# can take the complex implementer slot. Consults and escalations are COUNTS per issue;
-# planned is a set (one plan per issue).
-r append run5 planned '{"n":12}'
-r append run5 planned '{"n":13}'
-r append run5 planned '{"n":12}'
-r append run5 consulted '{"n":12}'
-r append run5 consulted '{"n":12}'
-r append run5 escalated '{"n":12,"reason":"failed","attempt":0}'
-r append run5 escalated '{"n":13,"reason":"stall","attempt":1}'
-r append run5 escalated '{"n":13,"reason":"deviation-cap","attempt":0}'
-r append run5 escalated '{"n":14,"reason":"no-progress","attempt":0}'
-out=$(r state run5)
-assert_contains "planned is a deduped set" "$out" "planned=12,13"
-assert_contains "consult counts per issue" "$out" "consulted=12:2"
-assert_contains "escalation counts per issue" "$out" "escalated=12:1,13:2,14:1"
-assert_contains "the escalation reasons survive replay for the pilot's numbers" "$(r replay run5)" '"reason": "deviation-cap"'
-assert_contains "terminal reasons survive replay" "$(r replay run5)" '"reason": "no-progress"'
-
-echo "test: follow-up folds parent:child (#117)"
-r append run6 follow-up '{"n":84,"child":131,"reblocked":[85,95]}'
-assert_contains "followups fold" "$(r state run6)" "followups=84:131"
-assert_contains "follow-up lists its waiting dependents" "$(r state run6)" "follow-up=84:131 waited=85,95"
-r append run6 follow-up '{"n":90,"child":132,"reblocked":[]}'
-assert_contains "a follow-up with no dependents" "$(r state run6)" "follow-up=90:132 waited="
-assert_contains "followups summary keeps both" "$(r state run6)" "followups=84:131,90:132"
+assert_contains "escalation counts per issue" "$out" "escalated=12:2,13:1"
+assert_contains "the escalation reason survives replay" "$(r replay run2)" '"reason": "review-cap"'
+for gone in respawned= planned= consulted= followups= decision= follow-up=; do
+    assert_not_contains "state has no $gone line" "$out" "$gone"
+done
 
 echo "test: integration-review is an accepted event (#121)"
 r append run7 integration-review '{"high":1,"medium":0,"low":2,"child":900}'
@@ -149,46 +120,23 @@ assert_contains "in_flight is what is neither merged nor held" "$out" "in_flight
 r append run8 admitted '{"n":13,"tier":"trivial"}'
 assert_contains "a repeated admission is not double-counted" "$(r state run8)" "in_flight=13"
 
-echo "test: released lifts a hold, forgets the admission, and lifts a drain"
+echo "test: released lifts a hold and forgets the admission"
 r append run9 admitted '{"n":20,"tier":"standard"}'
-r append run9 held '{"n":20,"why":"drained: quota"}'
-r append run9 decision '{"what":"drain: #20 quota at the top of its chain"}'
-r append run9 decision '{"what":"kept: unrelated"}'
+r append run9 held '{"n":20,"why":"failed: x"}'
 r append run9 held '{"n":21,"why":"stale branch"}'
 r append run9 released '{"n":20}'
 out=$(r state run9)
 assert_contains "only the other hold stays" "$out" "held=21"
 assert_not_contains "20 is no longer in flight (it must be admitted afresh)" "$out" "in_flight=20"
-assert_not_contains "the drain decision is gone" "$out" "decision=drain:"
-assert_contains "other decisions stay" "$out" "decision=kept: unrelated"
 r append run9 admitted '{"n":20,"tier":"standard"}'
 assert_contains "a fresh admission after the release counts" "$(r state run9)" "in_flight=20"
 
-echo "test: releasing one issue does not lift another issue's drain"
-r append run10 admitted '{"n":20,"tier":"standard"}'
-r append run10 held '{"n":20,"why":"drained: quota"}'
-r append run10 decision '{"what":"drain: #20 quota at the top of its chain"}'
-r append run10 held '{"n":21,"why":"stale branch"}'
-r append run10 released '{"n":21}'
-out=$(r state run10)
-assert_contains "#20's drain still stops the run" "$out" "decision=drain: #20"
-r append run10 released '{"n":20}'
-assert_not_contains "releasing #20 itself lifts it" "$(r state run10)" "decision=drain:"
-echo "test: #2 does not match #20 (the drain is matched by whole issue number)"
-r append run11 held '{"n":20,"why":"drained: quota"}'
-r append run11 decision '{"what":"drain: #20 quota"}'
-r append run11 released '{"n":2}'
-assert_contains "#20's drain survives releasing #2" "$(r state run11)" "decision=drain: #20"
-
 echo "test: an empty log folds to empty fields, not a crash"
-r append run3 decision '{"what":"nothing yet"}'
+r append run3 merged
 out=$(r state run3)
 assert_contains "empty scope" "$out" "scope="
 assert_contains "empty held" "$out" "held="
-assert_contains "empty planned" "$out" "planned="
-assert_contains "empty consulted" "$out" "consulted="
 assert_contains "empty escalated" "$out" "escalated="
-assert_contains "empty followups" "$out" "followups="
 assert_contains "empty merged" "$out" "merged="
 assert_contains "empty in_flight" "$out" "in_flight="
 
@@ -197,10 +145,19 @@ printf 'not json\n' >>"$(r path run2)"
 assert_contains "reports the unparseable line" "$(r state run2)" "unparseable_lines=1"
 assert_contains "and still folds the good ones" "$(r state run2)" "scope=12,13,14"
 
+echo "test: an append after a torn (newline-less) last line is still recorded"
+printf '{"torn' >>"$(r path run2)"
+r append run2 held '{"n":77}' >/dev/null
+assert_contains "the record after the torn line folds" "$(r state run2)" "held=15,77"
+assert_equals "it is a line of its own" "$(tail -1 "$(r path run2)" | jq -r .n)" "77"
+
 # ---------------------------------------------------------------------------
 echo "test: the vocabulary is closed"
 r append run1 spawned '{"n":12}' >/dev/null; assert_equals "unknown event exits 1" "$?" "1"
-assert_contains "names the vocabulary" "$(err)" "scope | admitted | merged | held | respawned | decision | planned | consulted | escalated | follow-up | integration-review"
+assert_contains "names the vocabulary" "$(err)" "scope | admitted | merged | held | released | escalated | integration-review"
+for gone in planned consulted respawned decision follow-up; do
+    r append run1 "$gone" '{"n":12}' >/dev/null; assert_equals "removed event $gone is refused" "$?" "1"
+done
 assert_not_contains "and did not write it" "$(r replay run1)" '"event": "spawned"' 
 r append run1 >/dev/null; assert_equals "no event exits 1" "$?" "1"
 

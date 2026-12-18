@@ -115,27 +115,16 @@ assert_contains "never merge, PR, close or edit" "$content" "Never merge, never 
 assert_not_contains "push is not forbidden" "$content" "Do **not** push"
 assert_contains "stop and report on blockers" "$content" "stop and report"
 
-echo "test: the issue thread is read BEFORE anything is planned"
-assert_contains "reads the comments first" "$content" "gh issue view <N> --comments"
-assert_contains "says why: rulings live in comments" "$content" "not** in the body"
-assert_contains "posts the tackled line" "$content" "Tackled #<N> on branch issue-<N>"
-assert_contains "brevity framed as correctness" "$content" "correctness property"
+echo "test: the subagent reads the issue thread first (the box no longer says so; run-issue injects it)"
+assert_contains "the agent reads the comments first" "$agent" "gh issue view <N> --comments"
+assert_contains "says why: rulings live in comments" "$agent" "not** in the body"
 
-echo "test: follow the Plan; stop on deviation, never improvise (#104)"
-assert_contains "the Plan comment is followed" "$content" "**Plan**"
-assert_contains "follows it step by step" "$content" "Follow it
-step by step"
-assert_contains "a false assumption is a stop" "$content" "do not improvise"
-assert_contains "the Deviation comment" "$content" "**Deviation**"
-assert_contains "names which step" "$content" "which step"
-assert_contains "what was found" "$content" "what you found"
-assert_contains "what was tried" "$content" "what you tried"
-assert_contains "a worker pauses with the escalate status" "$content" '"status": "escalate"'
-assert_contains "and the same prefix in note" "$content" '"note": "deviation: <the same three lines>"'
-assert_contains "the prefix is named as the dispatch key" "$content" "prefix is load-bearing"
-assert_contains "the Consult answers it" "$content" "**Consult N**"
-assert_contains "and the decision is followed" "$content" "Follow it.**"
-assert_contains "the consult cap is stated" "$content" "capped"
+echo "test: the box carries no plan/deviation/consult machinery — the module's prompt does"
+assert_not_contains "no consult" "$content" "Consult"
+assert_not_contains "no deviation" "$content" "Deviation"
+assert_not_contains "no Report heading in the box" "$(cat "$BOX_FILE" 2>/dev/null)" "## Report"
+assert_contains "the prompt carries the issue, context and report shape" "$content" "Your prompt carries the issue"
+assert_contains "the advisor is the one to ask" "$content" "Ask your advisor if you have one"
 
 echo "test: the context map is gone"
 assert_not_contains "no CONTEXT-MAP.md" "$content" "CONTEXT-MAP"
@@ -145,13 +134,10 @@ assert_contains "commits after every green sub-step" "$content" "Commit after ev
 assert_contains "names it the recovery mechanism" "$content" "recovery mechanism"
 assert_contains "explains the resume-from-last-commit property" "$content" "resumes from your **last commit**"
 
-echo "test: a worker's final message is the JSON report; a subagent reports in its own shape"
-assert_contains "nobody reads the transcript" "$content" "Nobody reads your transcript"
-assert_contains "final message is the report" "$content" "Your final message is the report"
-assert_contains "status vocabulary" "$content" '`built`, `fixed`, `failed`, `escalate`'
-assert_contains "blocked infra note" "$content" "infra: <what is missing>"
+echo "test: a subagent reports in its final text"
 assert_not_contains "no SendMessage" "$content" "SendMessage"
-assert_contains "and a subagent reports in its final text instead" "$agent" "running as a subagent"
+assert_contains "a subagent reports in its final text" "$agent" "running as a subagent"
+assert_contains "the agent reports as in its own Output" "$agent" "Report as in Output below"
 
 # ---------------------------------------------------------------------------
 echo "test: done-check obligation intact"

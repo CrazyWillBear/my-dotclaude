@@ -55,7 +55,7 @@ plugins/personal-tools/
   spawners (e.g. `/orchestrate`) route on; never edits, posts, or comments. For a PR it checks the tree
   is clean, checks out, reviews, then restores your original branch. The skill stays
   **dependency-free of the `workflow` plugin** — the tier judgment is its own, never a
-  `classify-task` / `resolve-tier.sh` call. (The `/my-review` command is always report-only; the
+  `classify-task` call. (The `/my-review` command is always report-only; the
   agent gains a single narrow write — filing a `mock-debt` follow-up — only on the central-mechanism
   audit path it runs when `/orchestrate` points it at an `issue-<N>` branch.)
 - **`/check-updates`** — report whether a newer kit release is available. Runs
@@ -73,7 +73,7 @@ plugins/personal-tools/
   non-blocking notice naming the version and telling you to run `/update-kit`.
 - **`/update-kit`** — apply the latest kit release on this machine. Runs
   `claude plugin marketplace update my-dotclaude`, then updates every plugin listed in its
-  manifest via `claude plugin update` (uninstalling the retired `context` plugin), then refreshes the status line (`global/statusline.py`
+  manifest via `claude plugin update` (uninstalling the retired `context` and `swarm` plugins), then refreshes the status line (`global/statusline.py`
   plus its `settings.json` wiring — not plugin payload, so the plugin updates don't carry it;
   a refresh failure is non-fatal), then prints a reminder to restart Claude Code.
   No arguments needed.

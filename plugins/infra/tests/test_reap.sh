@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Tests for scripts/reap.sh — kills what a worker left running (a backgrounded build that
-# outlived the worker). spawn.sh tags every worker's environment with ORCH_WORKER=<run>/<issue>;
+# outlived the worker). worker-env.sh tags every worker's environment with ORCH_WORKER=<run>/<issue>;
 # children inherit it even through setsid, so the tag finds them where the process group cannot.
 #
 # Run: bash plugins/infra/tests/test_reap.sh   (non-zero if any fail)
@@ -69,6 +69,17 @@ PIDS+=("$!"); T="$!"
 sleep 0.3
 bash "$REAP" r3/1 >/dev/null 2>&1
 alive "$T" && no "TERM-proof process survived" || ok "TERM-proof process reaped"
+
+echo "test: a process that forks a fresh tagged child as it dies is reaped with that child"
+ORCH_WORKER=r3/2 setsid bash -c 'trap "sleep 300 >/dev/null 2>&1 & echo \$! >\"\$0\"; exit" TERM; while :; do sleep 0.1; done' "$WORK/spawned" >/dev/null 2>&1 &
+PIDS+=("$!"); F="$!"
+sleep 0.3
+bash "$REAP" r3/2 >/dev/null 2>&1
+alive "$F" && no "the forking process survived" || ok "the forking process reaped"
+SPAWNED="$(cat "$WORK/spawned" 2>/dev/null)"; PIDS+=(${SPAWNED:-})
+if [ -z "$SPAWNED" ]; then no "the TERM trap never forked"
+elif alive "$SPAWNED"; then no "the child forked after the scan survived (one snapshot only)"
+else ok "a later scan found the child forked after the first"; fi
 
 echo "test: it never kills itself or its caller"
 ORCH_WORKER=r4/1 bash -c 'bash "$1" r4/1; echo "survived rc=$?"' _ "$REAP" >"$WORK/self" 2>&1
