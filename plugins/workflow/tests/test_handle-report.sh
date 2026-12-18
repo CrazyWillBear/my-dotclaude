@@ -430,8 +430,9 @@ assert_contains "and tells it to stop" "$OUT" "claim taken"
 if sed -n 3p "$(rdir 20)/paused" | grep -qE '^merging [0-9]+$'; then ok "the record carries its time"; else no "no time on the merging record"; fi
 OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
 assert_contains "once claimed, the re-print says a merger is running" "$OUT" "merging #20 since "
-assert_contains "and what to run when it returns" "$OUT" "a merger claimed it: wait for it, then handle-report.sh r1 --merged 20 (or --hold 20 --merger-stopped) when it returns"
-assert_not_contains "and never asks for another one" "$OUT" "spawn workflow:merger"
+assert_contains "and what to run, with no merger running" "$OUT" "no merger is running if you are reading this: if yours landed, run handle-report.sh r1 --merged 20; if it returned a conflict-stop, handle-report.sh r1 --hold 20 --merger-stopped; otherwise handle-report.sh r1 --merging 20 --again, then spawn workflow:merger"
+assert_not_contains "never says to wait for a merger" "$OUT" "wait for it"
+assert_not_contains "and the conflict line is not re-printed with it" "$OUT" "spawn workflow:merger for issue-20"
 mkdir -p "$(rdir 95)"; printf 'conflict\nconflict #95 x — run handle-report.sh r1 --merging 95\n' >"$(rdir 95)/paused"
 run --merging 95 --again
 assert_equals "--again refuses a conflict with no merger recorded" "$RC" "1"
