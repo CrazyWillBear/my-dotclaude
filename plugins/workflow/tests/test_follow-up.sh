@@ -175,7 +175,7 @@ INTEGRATION_WRAPUP=0 run_from "$INTEGRATION_REPO" --integration int_late "$INTEG
 assert_equals "a late one succeeds too" "$RC" "0"
 assert_equals "told once, not per tool call" "$(jq -r '.hookSpecificOutput.hookEventName' "$CLAUDE_LOG.hook")" "PostToolUse"
 assert_contains "and its result is marked as cut short" "$OUT" "CUT SHORT"
-assert_contains "to wrap up" "$(cat "$CLAUDE_LOG.hook")" "Wrap up now"
+assert_contains "to wrap up" "$(cat "$CLAUDE_LOG.hook")" "Wrap up soon: this review is stopped, and lost, in about 14 minutes"
 export STUB_SLEEP=20
 INTEGRATION_TIMEOUT=1 run_from "$INTEGRATION_REPO" --integration int_hard "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$INTEGRATION_GRAPH"
 unset STUB_SLEEP

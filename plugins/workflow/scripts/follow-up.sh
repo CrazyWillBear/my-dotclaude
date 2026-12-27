@@ -8,7 +8,7 @@
 #
 # Output: `integration-review: H high, M medium, L low → #<child> | nothing filed` on stdout.
 #
-# The reviewer is told to wrap up after 8 minutes (wrap-up.sh) and stopped after 10.
+# The reviewer is told to wrap up after 8 minutes (wrap-up.sh) and stopped after 14.
 #
 # Seams (env): INTEGRATION_WRAPUP and INTEGRATION_TIMEOUT (those limits, in seconds), as run-env.sh
 # (ORCH_INFRA, ORCH_RUN_ROOT), HOME / CLAUDE_PROJECT_DIR (run-log
@@ -105,8 +105,8 @@ PY
     git -C "$TMP/checkout" checkout --quiet --detach "$HEAD" \
         || die "could not detach the integration review checkout at $HEAD"
 
-    local limit="${INTEGRATION_TIMEOUT:-600}" hook settings rc
-    printf -v hook 'bash %q %q %q' "$WF/wrap-up.sh" "$(($(date +%s) + ${INTEGRATION_WRAPUP:-480}))" "$TMP/told"
+    local soft="${INTEGRATION_WRAPUP:-480}" limit="${INTEGRATION_TIMEOUT:-840}" hook settings rc
+    printf -v hook 'bash %q %q %q %q' "$WF/wrap-up.sh" "$(($(date +%s) + soft))" "$TMP/told" "$(((limit - soft) / 60))"
     settings="$(jq -nc --arg c "$hook" '{hooks: {PostToolUse: [{hooks: [{type: "command", command: $c}]}]}}')" \
         || die "could not build the integration reviewer's settings"
     # After `env CLAUDE_CONFIG_DIR=… claude -p`: a flag past the prompt's `--` would be read as text.

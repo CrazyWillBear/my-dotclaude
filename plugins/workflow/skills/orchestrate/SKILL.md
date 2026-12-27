@@ -117,8 +117,8 @@ When the user asks about an issue, spawn a haiku agent to read its comments and 
 
 # End of run
 
-Run this one with `run_in_background: true` — its review alone may take 10 minutes, the longest a
-foreground call can last — and do nothing else until its completion notice arrives:
+Run this one with `run_in_background: true` — its review alone may take 14 minutes, and a
+foreground call is cut off at 10 — and do nothing else until its completion notice arrives:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/end-run.sh" <runid>
