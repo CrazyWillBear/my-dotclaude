@@ -251,13 +251,13 @@ set_aside() {
     if [ -n "$dirty" ] || [ "$(git -C "$ORCH_WT" rev-parse "$rev")" != "$(git -C "$ORCH_WT" rev-parse HEAD)" ]; then
         snap="$(snapshot "$ORCH_WT" "WIP: set aside from #$n by run $RUNID")" || return 1
         [ -z "$dirty" ] || [ "$snap" != "$(git -C "$ORCH_WT" rev-parse HEAD)" ] \
-            || { echo "cannot keep these changes in $ORCH_WT:" $dirty >&2; return 1; }
+            || { echo "cannot keep these changes in $ORCH_WT: ${dirty//$'\n'/; }" >&2; return 1; }
         br="prev/unchecked-$n-$RUNID"
         while git -C "$ORCH_WT" show-ref --verify --quiet "refs/heads/$br"; do k=$((k + 1)); br="prev/unchecked-$n-$RUNID-$k"; done
         git -C "$ORCH_WT" branch "$br" "$snap" >/dev/null 2>&1 || return 1
         echo "set aside from #$n: kept on $br"
     fi
-    git -C "$ORCH_WT" reset -q --hard "$rev" && git -C "$ORCH_WT" clean -fdq
+    git -C "$ORCH_WT" reset -q --hard --no-recurse-submodules "$rev" && git -C "$ORCH_WT" clean -fdq
 }
 # drop_check <N> — #N is being given up while its merge has not passed (held, or the run ends): stop
 # the check and take the merge, and whatever was committed on it, off the run branch. Nothing else

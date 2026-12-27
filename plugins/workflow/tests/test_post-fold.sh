@@ -321,12 +321,16 @@ newrun sm 1
 : >"$CTL/sm/hold"
 POSTFOLD_TIMEOUT=1 short --wait
 ended 1; run --wait
-git init -q "$WORK/sublib"; git -C "$WORK/sublib" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m lib
+git init -q "$WORK/sublib"; echo lib >"$WORK/sublib/lib.txt"; git -C "$WORK/sublib" add lib.txt
+git -C "$WORK/sublib" -c user.email=t@t.t -c user.name=t commit -qm lib
 git -C "$(orch)" -c protocol.file.allow=always submodule --quiet add "$WORK/sublib" sub
 git -C "$(orch)" commit -qm submodule
-: >"$(orch)/sub/leftover"
+: >"$(orch)/sub/leftover"; echo edited >"$(orch)/sub/lib.txt"
+git -C "$REPO" config submodule.recurse true   # reset must not reach into it even so
 rm "$CTL/sm/hold"
 run --recheck 1
+git -C "$REPO" config --unset submodule.recurse
+assert_equals "nor an edit inside it" "$(cat "$(orch)/sub/lib.txt")" "edited"
 assert_contains "settles" "$OUT" "merged #1"
 assert_equals "the submodule's own files are left alone" "$(ls "$(orch)/sub/leftover")" "$(orch)/sub/leftover"
 
