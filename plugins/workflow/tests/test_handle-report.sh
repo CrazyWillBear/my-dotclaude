@@ -674,6 +674,7 @@ mkbranch 40; mkbranch 41
 rl append r1 admitted '{"n":40,"tier":"x"}' >/dev/null; rl append r1 admitted '{"n":41,"tier":"x"}' >/dev/null
 reset; mkrun 40 ""; mkrun 41 done
 printf 'conflict\nconflict #40 x\n' >"$(rdir 40)/paused"
+git -C "$ORCH_WT" rev-parse HEAD >"$(rdir 40)/check.base"   # as fold() leaves it
 printf 'fold-queued\nqueued #41 its fold waits for the merger on #40\n' >"$(rdir 41)/paused"
 run --merging 40
 assert_contains "the merger claimed #40" "$OUT" "merging #40 claimed"

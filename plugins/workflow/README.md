@@ -77,7 +77,7 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    admitted. Non-zero hands the already-committed merge to the merger. No verdict (still running after
    `POSTFOLD_TIMEOUT`, default 1800 s, killed, or died twice) is `unchecked`: the human's call,
    `--recheck` or `--hold`. Giving an issue up while its merge has not passed (`--hold`, `end-run.sh`)
-   takes the merge off the run branch, kept on `prev/unchecked-N-<runid>`. `provision.sh`'s stdout is reserved for
+   takes the merge off the run branch. Whatever that or a restart would discard (commits, uncommitted files) is kept on `prev/unchecked-N-<runid>`. `provision.sh`'s stdout is reserved for
    `NAME=VALUE` lines.
 3. **`run-issue.sh`** — the tier module. It plans (standard: a sonnet planner; complex: opus plans
    itself), builds, has an independent reviewer check the branch, and runs fix rounds, then writes

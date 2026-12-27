@@ -63,7 +63,7 @@ clean() { head -1 | cut -c1-300 | tr -d '[:cntrl:]'; }
 # nothing when there was nothing to keep (no worker, still running, or a worktree that fails the
 # containment check — the same tripwire run-issue.sh runs before its review).
 salvage() {
-    local n="$1" wt idx head tree snap
+    local n="$1" wt snap
     wt="$(worktree_of "$n")"
     [ -d "$wt" ] && exited "$n" || return 0
     bash "$INFRA/common-git-dir.sh" --roots "$wt" >/dev/null 2>&1 || return 0
@@ -80,20 +80,8 @@ salvage() {
     tree_list="$("${g[@]}" ls-tree -r HEAD 2>/dev/null)" || return 0
     ! grep -q '^160000 ' <<<"$tree_list" || return 0
     [ "$("${g[@]}" symbolic-ref --short HEAD 2>/dev/null)" = "issue-$n" ] || return 0
-    head="$("${g[@]}" rev-parse HEAD 2>/dev/null)" || return 0
-    # Snapshot through a throwaway index: issue-N and the worktree's own index never move, so
-    # a --retry that reuses the branch does not inherit a WIP commit.
-    idx="$TMP/salvage-index-$n"; rm -f "$idx"
-    snap="$head"
-    if GIT_INDEX_FILE="$idx" "${g[@]}" read-tree HEAD >/dev/null 2>&1 \
-        && GIT_INDEX_FILE="$idx" "${g[@]}" add -A >/dev/null 2>&1; then
-        tree="$(GIT_INDEX_FILE="$idx" "${g[@]}" write-tree 2>/dev/null)"
-        if [ -n "$tree" ] && [ "$tree" != "$("${g[@]}" rev-parse "HEAD^{tree}" 2>/dev/null)" ]; then
-            snap="$("${g[@]}" -c user.name=orchestrate -c user.email=orchestrate@localhost \
-                commit-tree "$tree" -p "$head" -m "WIP: salvaged from #$n by run $RUNID" 2>/dev/null 9>&-)" || snap="$head"
-        fi
-    fi
-    rm -f "$idx"
+    # A snapshot, so a --retry that reuses issue-N does not inherit a WIP commit.
+    snap="$(snapshot "$wt" "WIP: salvaged from #$n by run $RUNID")" || return 0
     "${g[@]}" branch -f "prev/issue-$n-$RUNID" "$snap" >/dev/null 2>&1 && echo "prev/issue-$n-$RUNID"
 }
 # kept_note <N> — " (work kept on <branch>)" when a salvage saved something, else nothing.
@@ -167,7 +155,7 @@ check_tail() {
 }
 # unchecked <N> <what happened> — no verdict: neither merged nor handed to a merger, the tree held.
 unchecked() {
-    pause "$1" unchecked "unchecked #$1 its post-fold check $2: neither a pass nor a failure, so no other fold or new work goes onto this tree. Ask the user, then: handle-report.sh $RUNID --recheck $1 (POSTFOLD_TIMEOUT=<seconds> in front for longer) or --hold $1 (takes its merge back off). Output: $(issue_dir "$1")/check.log — $(check_tail "$(issue_dir "$1")/check.log")"
+    pause "$1" unchecked "unchecked #$1 its post-fold check $2: neither a pass nor a failure, so no other fold or new work goes onto this tree. Ask the user, then: handle-report.sh $RUNID --recheck $1 (POSTFOLD_TIMEOUT=<seconds> in front for longer; commit any fix in $ORCH_WT first, uncommitted files are set aside) or --hold $1 (takes its merge back off). Output: $(issue_dir "$1")/check.log — $(check_tail "$(issue_dir "$1")/check.log")"
 }
 checking() {
     pause "$1" checking "checking #$1 its post-fold check is running (output: $(issue_dir "$1")/check.log); --wait picks up the result" >/dev/null
@@ -178,21 +166,21 @@ run_check() {
     checking "$1"
     start_check "$1" || unchecked "$1" "could not be started"
 }
-# restart_check <N> — again, on the same merge, without what the last one left running or lying about.
+# restart_check <N> — again, on the same commits, without what the last one left running or lying about.
 restart_check() {
     stop_check "$1"
-    clean_tree || die "cannot clean $ORCH_WT for #$1's post-fold check"
+    set_aside "$1" HEAD || die "cannot clean $ORCH_WT for #$1's post-fold check"
     run_check "$1"
 }
 # settle_check <N> — act on #N's check once it has ended (fails while it runs). A check that died
 # without a result is started again, once. One that was killed or ran out of time judged nothing.
 settle_check() {
-    local n="$1" d rc secs limit base sha; d="$(issue_dir "$n")"
+    local n="$1" d rc secs limit sha; d="$(issue_dir "$n")"
     ! check_pid "$n" >/dev/null || return 1
     [ "$(pause_state "$n")" = checking ] || return 0
+    sha="$(check_merge "$n")" || { unchecked "$n" "cannot be tied to its merge ($d/check.base is not on $ORCH_BRANCH)"; return 0; }
     # Nothing above check.base: the call died before it merged. The kept `done` status folds again.
-    base="$(check_base "$n")" && sha="$(git -C "$ORCH_WT" rev-list --first-parent --reverse "$base..HEAD" | head -1)" \
-        && [ -n "$sha" ] || { unpause "$n"; return 0; }
+    [ -n "$sha" ] || { unpause "$n"; return 0; }
     if ! read -r rc secs limit 2>/dev/null <"$d/check.rc"; then
         if [ -e "$d/check.retried" ]; then unchecked "$n" "died twice without a result"
         else
@@ -224,20 +212,19 @@ await_check() {
 # next number: different files, no conflict, two heads). The repo's own post-fold.sh decides: it is
 # recorded merged only once that passes; a failure goes to the merger, the merge already committed.
 fold() {
-    local n="$1" d out m base hooked=""
+    local n="$1" d out m base prior hooked=""
     m="$(tree_holder)"
     if [ -n "$m" ] && [ "$m" != "$n" ]; then
         pause "$n" fold-queued "queued #$n its fold waits for the merge of #$m to be done and checked; it lands after that"; return
     fi
     d="$(issue_dir "$n")"
     base="$(git -C "$ORCH_WT" rev-parse HEAD)"
+    # A fold already on the branch (a call that lost its pause) has passed nothing from before it.
+    prior="$(fold_sha "$n")" && base="$(git -C "$ORCH_WT" rev-parse "$prior^1")"
+    mkdir -p "$d" && rm -f "$d/check.rc" "$d/check.retried" && printf '%s\n' "$base" >"$d/check.base" \
+        || restore_die "cannot record #$n's fold in $d — fix it, then call again"
     # Marked before the merge exists: a call that dies after it cannot leave one that looks checked.
-    if repo_hook post-fold "$TMP/post-fold.sh"; then
-        hooked=1
-        mkdir -p "$d" && rm -f "$d/check.rc" "$d/check.retried" && printf '%s\n' "$base" >"$d/check.base" \
-            || restore_die "cannot record #$n's check in $d — fix it, then call again"
-        checking "$n"
-    fi
+    if repo_hook post-fold "$TMP/post-fold.sh"; then hooked=1; checking "$n"; fi
     out="$(cd "$ORCH_WT" && bash "$WF/merge-fold.sh" --allow-behind "$ORCH_BRANCH" "issue-$n" 2>&1 9>&-)"
     case "$(printf '%s\n' "$out" | awk -v b="issue-$n" '$2 == b {print $1; exit}')" in
         merged)
@@ -377,7 +364,9 @@ case "$MODE" in
     [ $# -eq 1 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     case "$(pause_state "$N")" in checking|unchecked) die "#$N's post-fold check has not passed — it is recorded merged when it does" ;; esac
-    git -C "$ORCH_WT" merge-base --is-ancestor "issue-$N" HEAD 2>/dev/null \
+    # A merger fixing a failed check works on a merge already made: issue-N may have moved on since.
+    { [ "$(pause_state "$N")" = post-fold ] && [ -n "$(check_merge "$N")" ]; } \
+        || git -C "$ORCH_WT" merge-base --is-ancestor "issue-$N" HEAD 2>/dev/null \
         || die "issue-$N is not merged into $ORCH_BRANCH yet"
     ! fold_reverted "$N" || die "issue-$N's fold into $ORCH_BRANCH was reverted — it has not landed; run --hold $N --merger-stopped"
     log_merged "$N" "$(git -C "$ORCH_WT" rev-parse HEAD)"

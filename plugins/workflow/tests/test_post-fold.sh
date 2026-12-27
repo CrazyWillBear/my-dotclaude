@@ -209,6 +209,7 @@ assert_not_contains "never held with the merge left on the branch" "$OUT" "held 
 run --hold 1
 assert_equals "--hold takes the failed merge off" "$(tip)" "$(dev)"
 assert_equals "and keeps it on a branch" "$(git -C "$REPO" show prev/unchecked-1-c:c-1)" "1"
+assert_contains "which it names" "$OUT" "kept on prev/unchecked-1-c"
 
 echo "test: a failed merge a merger already reverted is left as history"
 newrun rv 1
@@ -263,6 +264,62 @@ POSTFOLD_TIMEOUT=45m run --wait
 assert_equals "exit 1" "$RC" "1"
 assert_contains "says so" "$OUT" "POSTFOLD_TIMEOUT must be a whole number of seconds"
 assert_equals "nothing merged" "$(tip)" "$(dev)"
+
+echo "test: a merge that cannot be located is never read as none"
+newrun nl 1
+: >"$CTL/nl/hold"
+short --wait
+started
+echo 0000000000000000000000000000000000000000 >"$(rdir 1)/check.base"
+rm "$CTL/nl/hold"; ended 1
+run --wait
+assert_contains "no verdict" "$OUT" "unchecked #1 its post-fold check cannot be tied to its merge"
+assert_equals "not recorded merged" "$(merged)" ""
+run --hold 1
+assert_equals "--hold fails closed" "$RC" "1"
+assert_contains "and says what to do" "$OUT" "take it off orchestrate-nl by hand"
+git -C "$(orch)" reset -q --hard dev; tip >"$(rdir 1)/check.base"
+run --hold 1
+assert_contains "which then works" "$OUT" "held #1"
+
+echo "test: a fold found already on the branch is checked, not taken on trust"
+newrun af 1
+: >"$CTL/af/fail"
+git -C "$(orch)" merge -q --no-ff --no-edit issue-1
+run --wait
+assert_contains "checked, and it fails" "$OUT" "conflict #1 post-fold"
+assert_equals "not recorded merged" "$(merged)" ""
+
+echo "test: uncommitted work in the orchestration worktree is kept, not wiped"
+newrun w 1
+: >"$CTL/w/hold"
+POSTFOLD_TIMEOUT=1 short --wait
+ended 1; run --wait
+printf 'a fix\n' >"$(orch)/f"; printf 'new\n' >"$(orch)/added"
+rm "$CTL/w/hold"
+run --recheck 1
+assert_contains "named" "$OUT" "set aside from #1: kept on prev/unchecked-1-w"
+assert_equals "the edit is there" "$(git -C "$REPO" show prev/unchecked-1-w:f)" "a fix"
+assert_equals "and the new file" "$(git -C "$REPO" show prev/unchecked-1-w:added)" "new"
+assert_contains "and the check still settles" "$OUT" "merged #1"
+
+echo "test: a merger's unchecked merge is taken off too"
+newrun mg 1
+git -C "$(orch)" rev-parse HEAD >"$(rdir 1)/check.base"; echo conflict >"$(rdir 1)/paused"
+git -C "$(orch)" merge -q --no-ff --no-edit issue-1
+git -C "$REPO" branch prev/unchecked-1-mg dev   # an earlier one, from before a retry
+run --hold 1
+assert_equals "gone from the run branch" "$(tip)" "$(dev)"
+assert_contains "without overwriting an earlier keep" "$OUT" "kept on prev/unchecked-1-mg-2"
+
+echo "test: --merged takes a fixed post-fold merge even when the issue branch has moved on"
+newrun pm 1
+: >"$CTL/pm/fail"
+run --wait
+commit_on 1
+git -C "$(orch)" commit -q --allow-empty -m fix
+run --merged 1
+assert_contains "recorded" "$OUT" "merged #1"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
