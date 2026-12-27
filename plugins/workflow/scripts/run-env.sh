@@ -192,9 +192,13 @@ fold_sha() {
 # reverted in turn: issue-N is an ancestor of the branch but its work is not on it, so it has NOT
 # landed. The revert is read from the `This reverts commit <sha>` line git revert writes.
 fold_reverted() {
-    local m r
-    m="$(fold_sha "$@")" || return 1
-    r="$(git -C "$BASE_REPO" log -1 --format=%H --grep="This reverts commit $m" "$m..$ORCH_BRANCH" 2>/dev/null)"
+    local m
+    m="$(fold_sha "$@")" && reverted "$m"
+}
+# reverted <merge sha> — the same, for a merge already located.
+reverted() {
+    local r
+    r="$(git -C "$BASE_REPO" log -1 --format=%H --grep="This reverts commit $1" "$1..$ORCH_BRANCH" 2>/dev/null)"
     [ -n "$r" ] || return 1
     [ -z "$(git -C "$BASE_REPO" log -1 --format=%H --grep="This reverts commit $r" "$r..$ORCH_BRANCH" 2>/dev/null)" ]
 }
@@ -241,10 +245,13 @@ snapshot() {
 # first, and is named. Fails, touching nothing, when it cannot be kept.
 set_aside() {
     local n="$1" rev="$2" dirty snap br k=1
-    dirty="$(git -C "$ORCH_WT" status --porcelain)" || return 1
+    # Said outright: a user's showUntrackedFiles=no would hide files `clean` then deletes. Changes
+    # inside a submodule are neither snapshotted nor touched by reset and clean, so they do not count.
+    dirty="$(git -C "$ORCH_WT" status --porcelain --untracked-files=normal --ignore-submodules=dirty)" || return 1
     if [ -n "$dirty" ] || [ "$(git -C "$ORCH_WT" rev-parse "$rev")" != "$(git -C "$ORCH_WT" rev-parse HEAD)" ]; then
         snap="$(snapshot "$ORCH_WT" "WIP: set aside from #$n by run $RUNID")" || return 1
-        [ -z "$dirty" ] || [ "$snap" != "$(git -C "$ORCH_WT" rev-parse HEAD)" ] || return 1
+        [ -z "$dirty" ] || [ "$snap" != "$(git -C "$ORCH_WT" rev-parse HEAD)" ] \
+            || { echo "cannot keep these changes in $ORCH_WT:" $dirty >&2; return 1; }
         br="prev/unchecked-$n-$RUNID"
         while git -C "$ORCH_WT" show-ref --verify --quiet "refs/heads/$br"; do k=$((k + 1)); br="prev/unchecked-$n-$RUNID-$k"; done
         git -C "$ORCH_WT" branch "$br" "$snap" >/dev/null 2>&1 || return 1

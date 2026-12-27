@@ -181,6 +181,7 @@ settle_check() {
     sha="$(check_merge "$n")" || { unchecked "$n" "cannot be tied to its merge ($d/check.base is not on $ORCH_BRANCH)"; return 0; }
     # Nothing above check.base: the call died before it merged. The kept `done` status folds again.
     [ -n "$sha" ] || { unpause "$n"; return 0; }
+    ! reverted "$sha" || { unchecked "$n" "does not count: its merge was reverted on $ORCH_BRANCH, so --hold it"; return 0; }
     if ! read -r rc secs limit 2>/dev/null <"$d/check.rc"; then
         if [ -e "$d/check.retried" ]; then unchecked "$n" "died twice without a result"
         else
@@ -365,10 +366,10 @@ case "$MODE" in
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     case "$(pause_state "$N")" in checking|unchecked) die "#$N's post-fold check has not passed — it is recorded merged when it does" ;; esac
     # A merger fixing a failed check works on a merge already made: issue-N may have moved on since.
-    { [ "$(pause_state "$N")" = post-fold ] && [ -n "$(check_merge "$N")" ]; } \
-        || git -C "$ORCH_WT" merge-base --is-ancestor "issue-$N" HEAD 2>/dev/null \
+    MADE=""; [ "$(pause_state "$N")" != post-fold ] || MADE="$(check_merge "$N")"
+    [ -n "$MADE" ] || git -C "$ORCH_WT" merge-base --is-ancestor "issue-$N" HEAD 2>/dev/null \
         || die "issue-$N is not merged into $ORCH_BRANCH yet"
-    ! fold_reverted "$N" || die "issue-$N's fold into $ORCH_BRANCH was reverted — it has not landed; run --hold $N --merger-stopped"
+    ! { if [ -n "$MADE" ]; then reverted "$MADE"; else fold_reverted "$N"; fi; } || die "issue-$N's fold into $ORCH_BRANCH was reverted — it has not landed; run --hold $N --merger-stopped"
     log_merged "$N" "$(git -C "$ORCH_WT" rev-parse HEAD)"
     drain_folds
     next ;;

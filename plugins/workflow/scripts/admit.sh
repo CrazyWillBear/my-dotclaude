@@ -117,9 +117,19 @@ final_line() {
 # A fold whose post-fold check has not passed (running, failed, or no verdict) is committed on the run
 # branch all the same: no new worktree or fast-forward may start from that tree meanwhile.
 PF="$(held_by 'post-fold|checking|unchecked')"
+# A merger commits before it runs its done-check: a conflict with commits above check.base is as
+# unpassed as the rest. (An uncommitted conflict leaves the tip alone and admission goes on.)
+C="$(held_by conflict)"
+if [ -z "$PF" ] && [ -n "$C" ]; then
+    { B="$(check_base "$C")" && [ "$(git -C "$ORCH_WT" rev-parse HEAD)" = "$B" ]; } || PF="$C"
+fi
 
 if [ -n "$PF" ]; then
-    case "$(pause_state "$PF")" in post-fold) WHAT="fix is pending" ;; *) WHAT="check has not passed" ;; esac
+    case "$(pause_state "$PF")" in
+        post-fold) WHAT="fix is pending" ;;
+        conflict) WHAT="merge is committed and has not passed" ;;
+        *) WHAT="check has not passed" ;;
+    esac
     echo "paused: no new work while #$PF's post-fold $WHAT (see its line above)"
     final_line || echo "waiting: the post-fold $WHAT on #$PF"
     exit 0

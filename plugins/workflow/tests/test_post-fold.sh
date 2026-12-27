@@ -164,7 +164,8 @@ run --wait
 assert_contains "says it timed out, and after how long" "$OUT" "unchecked #1 its post-fold check timed out after 1 s"
 assert_not_contains "no merger" "$OUT" "workflow:merger"
 assert_equals "not merged" "$(merged)" ""
-run --wait
+run --wait   # #2's fold queues behind it, if the first of these calls has not queued it already
+run --wait   # nothing left to wait on
 assert_equals "nothing else lands" "$(landed 2)" "no"
 assert_contains "the line is repeated" "$OUT" "unchecked #1"
 assert_contains "and waits on a person" "$OUT" "paused: #1 (unchecked)"
@@ -302,6 +303,52 @@ assert_contains "named" "$OUT" "set aside from #1: kept on prev/unchecked-1-w"
 assert_equals "the edit is there" "$(git -C "$REPO" show prev/unchecked-1-w:f)" "a fix"
 assert_equals "and the new file" "$(git -C "$REPO" show prev/unchecked-1-w:added)" "new"
 assert_contains "and the check still settles" "$OUT" "merged #1"
+
+echo "test: a setting that hides untracked files does not hide them from the snapshot"
+newrun uf 1
+: >"$CTL/uf/hold"
+POSTFOLD_TIMEOUT=1 short --wait
+ended 1; run --wait
+printf 'new\n' >"$(orch)/added"
+git -C "$REPO" config status.showUntrackedFiles no
+rm "$CTL/uf/hold"
+run --recheck 1
+git -C "$REPO" config --unset status.showUntrackedFiles
+assert_equals "the only-untracked file is kept" "$(git -C "$REPO" show prev/unchecked-1-uf:added 2>&1)" "new"
+
+echo "test: a dirty submodule does not leave the run without a way on"
+newrun sm 1
+: >"$CTL/sm/hold"
+POSTFOLD_TIMEOUT=1 short --wait
+ended 1; run --wait
+git init -q "$WORK/sublib"; git -C "$WORK/sublib" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m lib
+git -C "$(orch)" -c protocol.file.allow=always submodule --quiet add "$WORK/sublib" sub
+git -C "$(orch)" commit -qm submodule
+: >"$(orch)/sub/leftover"
+rm "$CTL/sm/hold"
+run --recheck 1
+assert_contains "settles" "$OUT" "merged #1"
+assert_equals "the submodule's own files are left alone" "$(ls "$(orch)/sub/leftover")" "$(orch)/sub/leftover"
+
+echo "test: a reverted merge is never recorded merged"
+newrun rr 1
+: >"$CTL/rr/hold"
+POSTFOLD_TIMEOUT=1 short --wait
+ended 1; run --wait
+git -C "$(orch)" revert -m 1 --no-edit HEAD >/dev/null
+git -C "$REPO/.worktrees/rr/issue-1" commit -q --amend --allow-empty -m rewritten
+rm "$CTL/rr/hold"
+run --recheck 1
+assert_contains "a passing check on a reverted merge does not count" "$OUT" "does not count: its merge was reverted"
+assert_equals "not recorded merged" "$(merged)" ""
+newrun rm 1
+: >"$CTL/rm/fail"
+run --wait
+git -C "$(orch)" revert -m 1 --no-edit HEAD >/dev/null
+git -C "$REPO/.worktrees/rm/issue-1" commit -q --amend --allow-empty -m rewritten
+run --merged 1
+assert_contains "--merged refuses it" "$OUT" "was reverted"
+assert_equals "not recorded merged either" "$(merged)" ""
 
 echo "test: a merger's unchecked merge is taken off too"
 newrun mg 1

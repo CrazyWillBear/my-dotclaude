@@ -340,6 +340,25 @@ assert_equals "and starts nothing" "$(cat "$STUB_LOG.run")" ""
 rm -f "$ORCH_RUN_ROOT/r13/issue-99/paused"
 run r13 --next
 assert_contains "it admits once the fix landed (so the guard was what stopped it)" "$OUT" "admitted #40"
+
+echo "test: a merger's committed, unpassed merge pauses admission too; a bare conflict does not"
+GRAPH="$WORK/graph-cm.json"
+cat >"$GRAPH" <<'JSON'
+{"issues":[
+ {"n":43,"title":"m","state":"open","labels":["ready-for-agent"],"tier":"trivial","body":"","comments":"","blockedBy":[]}
+],"blockerStates":{},"mockDebtOpen":[]}
+JSON
+git -C "$REPO" worktree add -q -b orchestrate-r15 "$WORK/orch15" HEAD
+mkenv r15 3; sed -i "s|^ORCH_WT=.*|ORCH_WT=$WORK/orch15|; s|^ORCH_BRANCH=.*|ORCH_BRANCH=orchestrate-r15|" "$ORCH_RUN_ROOT/r15/run.env"
+mkdir -p "$ORCH_RUN_ROOT/r15/issue-99"; echo conflict >"$ORCH_RUN_ROOT/r15/issue-99/paused"
+git -C "$WORK/orch15" rev-parse HEAD >"$ORCH_RUN_ROOT/r15/issue-99/check.base"
+git -C "$WORK/orch15" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m "merger's merge"
+run r15 --next
+assert_contains "says why it waits" "$OUT" "while #99's post-fold merge is committed and has not passed"
+assert_not_contains "admits nothing" "$OUT" "admitted #"
+git -C "$WORK/orch15" rev-parse HEAD >"$ORCH_RUN_ROOT/r15/issue-99/check.base"   # nothing above it
+run r15 --next
+assert_contains "an uncommitted conflict keeps admitting" "$OUT" "admitted #43"
 REPO="$REPO_MAIN"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
