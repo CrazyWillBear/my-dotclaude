@@ -78,6 +78,17 @@ repo has no such docs, hold this **correctness floor**:
 - Race conditions and concurrency hazards.
 - Tests that don't actually assert what they claim to.
 
+**Code quality is a finding, not an observation**, with or without repo docs. Each of these
+is a **medium**:
+
+- Duplicated logic: the change copies something the repo already has, or repeats itself.
+- Unneeded code: abstractions, options or scope nothing asked for.
+- Hard-to-follow code, including code squeezed short by being clever.
+
+File one only when you can name the existing code to reuse or the simpler version to write
+instead. Without that it is taste, so leave it out. Removing error handling, security checks or
+tests is never the simpler version.
+
 ## Cross-cutting facts — check the project's own docs
 
 Some bugs aren't local to the diff: they violate a fact about a named concept (a field,

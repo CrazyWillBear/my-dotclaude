@@ -38,14 +38,15 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 | tier | flow | review |
 |---|---|---|
 | **trivial** | haiku `xhigh` implements, with `--advisor sonnet` | sonnet `medium` |
-| **standard** | sonnet `medium` planner explores and writes the plan, then exits → haiku `xhigh` implements with `--advisor sonnet` | sonnet `medium` |
+| **standard** | sonnet `high` planner explores and writes the plan, then exits → haiku `xhigh` implements with `--advisor sonnet` | sonnet `medium` |
 | **complex** | opus `medium` gets the whole issue, plans first, then builds in one context | opus `medium` |
 
 - **Advisor** = Claude Code's built-in advisor (`claude -p --model haiku --advisor sonnet`,
   verified headless). It sees the implementer's whole conversation and cannot run tools, so
   the planner writes everything it learned into the plan's **Context notes** (files, who
   consumes what, pitfalls). The planner explores freely, posts the plan, and is closed — it is
-  not kept alive. Complex has no advisor.
+  not kept alive. After a review with findings, the implementer reads the code involved
+  and the advisor writes the fix plan, or names what else to read first. Complex has no advisor.
 - Fable never runs in a module.
 
 ## Review loop and escalation
@@ -89,8 +90,9 @@ Telemetry's `peak_context` tells us whether these are ever hit; tune from data.
 
 ## Per-agent configuration: minimal
 
-Each box carries only what its role needs: a short role `CLAUDE.md`, no MCP servers, no
-plugins/skills it does not use, no auto-memory, and a tool allowlist per role (planner and
+Each box carries only what its role needs: a short role `CLAUDE.md` followed by the user's global
+one (minus `## Worktrees`), no MCP servers, no plugins/skills it does not use (planner and
+implementer load ponytail), no auto-memory, and a tool allowlist per role (planner and
 reviewer read-only plus `gh`; implementer full edit in its worktree). Prompts are built by the
 module, not by skill prose.
 

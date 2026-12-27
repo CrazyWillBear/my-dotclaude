@@ -60,7 +60,8 @@ marker="${TMPDIR:-/tmp}/verify-plan-oversize-$key"
 ```
 
 The distiller keeps **every** non-blank user/assistant text block, in order, labelled by
-role, and drops everything else. `thinking` is dropped deliberately even though it is the
+role, plus AskUserQuestion's questions and answers (`USER DECISION`) and messages typed
+mid-turn, and drops everything else. `thinking` is dropped deliberately even though it is the
 largest single category — it is reasoning the user never saw, containing positions worked
 through and discarded before speaking, so feeding it to a decisions-verifier invites
 mismatches against things that were never decided.

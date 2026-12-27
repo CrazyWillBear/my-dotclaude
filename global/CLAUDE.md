@@ -2,6 +2,15 @@
 
 Universal working rules; a project's own `CLAUDE.md` / `STYLEGUIDE.md` wins on any conflict.
 
+## Code Quality (INCREDIBLY IMPORTANT, READ CAREFULLY!!!)
+
+- Write the least code that solves the problem clearly. Nothing speculative.
+- Never duplicate code: search the repo (Grep, or an Explore subagent) first, and reuse or
+  extend what's there. If you're about to copy logic, move it to one shared place instead.
+- No shortcuts: fix the root cause, and never drop error handling or tests to finish faster
+  or look smaller.
+- Short is good, clever is not. If a shorter version is harder to read, write the clearer one.
+
 ## Definition of done
 
 When a change touches code: test-driven by default — write or update a failing test
@@ -21,8 +30,6 @@ or work outside your scope.
 **Always**
 - Follow the project's `STYLEGUIDE.md` (or a guide by another name in its docs);
   otherwise match the conventions already in the file and repo.
-- Never duplicate code: search the repo (Grep, or an Explore subagent) first, and reuse or
-  extend what's there.
 - After a code change, commit before ending the turn. Push only when asked.
 
 **Ask first**

@@ -157,6 +157,8 @@ untrusted_out() {   # untrusted_out <label> — no outsider comment and no forge
 # ---------------------------------------------------------------------------
 echo "test 1: trivial happy path"
 reset
+PONY="$HOME/.claude/kit/ponytail"; mkdir -p "$PONY"
+printf '#!/bin/sh\n' >"$BIN/node"; chmod +x "$BIN/node"
 impl 1 built "BUILT-NOTE added work.txt"
 jq -cn '{type:"assistant",message:{content:[{type:"server_tool_use",name:"advisor"}],
          usage:{input_tokens:1000,cache_read_input_tokens:2000,cache_creation_input_tokens:300}}}' >>"$STUB_Q/1.out"
@@ -188,6 +190,8 @@ assert_not_contains "and is not labeled data" "$A" "Issue #12 and its thread —
 R="$(argv 2)"
 assert_equals "reviewer sonnet" "$(after --model "$R")" "sonnet"
 assert_equals "reviewer medium" "$(after --effort "$R")" "medium"
+assert_equals "implementer loads ponytail" "$(after --plugin-dir "$A")" "$PONY"
+assert_not_contains "the reviewer does not" "$R" "$PONY"
 assert_contains "reviewer box" "$(cat "$STUB_Q/env.2")" "CLAUDE_CONFIG_DIR=$BOXES/reviewer"
 assert_equals "reviewer runs from the disposable clone" "$(cat "$STUB_Q/cwd.2")" "$RD/review-checkout"
 assert_contains "reviewer prompt has the PRD" "$R" "PRD-BODY-MARKER"
@@ -224,14 +228,20 @@ run standard 12 "$WT" "$RD"
 assert_equals "done" "$(status)" "done"
 A="$(argv 1)"
 assert_equals "planner sonnet" "$(after --model "$A")" "sonnet"
-assert_equals "planner medium" "$(after --effort "$A")" "medium"
+assert_equals "planner high" "$(after --effort "$A")" "high"
 assert_equals "planner autocompact 350000" "$(after --autocompact "$A")" "350000"
 assert_equals "read-only tools" "$(after --tools "$A")" "Read,Grep,Glob,Bash"
 assert_not_contains "no schema" "$A" "--json-schema"
 assert_arg "no edits" "$A" "Edit"
 assert_contains "planner box" "$(cat "$STUB_Q/env.1")" "CLAUDE_CONFIG_DIR=$BOXES/planner"
+assert_equals "planner loads ponytail" "$(after --plugin-dir "$A")" "$PONY"
 assert_contains "planner sees the siblings" "$A" "SIBLING-TITLE export endpoint — open"
 assert_contains "and asks for Context notes" "$A" "## Context notes"
+assert_contains "planner verifies instead of assuming" "$A" "Never assume what the code can tell you"
+assert_contains "planner traces requirements to the end" "$A" "Trace every acceptance criterion to its end"
+assert_contains "planner searches before adding" "$A" "Search before you add"
+assert_contains "planner aims for maintainable, readable code" "$A" "easiest to read and maintain"
+assert_not_contains "no macOS rule: the kit is Linux-only" "$A" "macOS"
 assert_contains "Plan posted" "$(comments)" "**Plan**"
 assert_contains "plan.md saved" "$(cat "$RD/plan.md" 2>/dev/null)" "PLAN-MARKER"
 A="$(argv 2)"
@@ -243,6 +253,19 @@ assert_not_contains "not the siblings" "$A" "SIBLING-TITLE"
 assert_contains "reviewer prompt has the plan" "$(argv 3)" "PLAN-MARKER"
 assert_contains "planner has the blocker's Built" "$(argv 1)" "BLOCKER-BUILT-MARKER"
 untrusted_out standard
+
+# ---------------------------------------------------------------------------
+echo "test: without ponytail the worker still runs, and the log says so"
+reset
+rmdir "$PONY"
+impl 1 built "done"
+text 2 "$CLEAN"
+run trivial 12 "$WT" "$RD"
+assert_equals "done without ponytail" "$(status)" "done"
+assert_not_contains "no plugin-dir" "$(cat "$STUB_Q/argv.1")" "--plugin-dir"
+assert_contains "warned" "$(cat "$WORK/err")" "without ponytail"
+# a crash note quotes stderr.log's last line as the cause
+assert_not_contains "not in stderr.log" "$(cat "$RD/stderr.log" 2>/dev/null)" "ponytail"
 
 # ---------------------------------------------------------------------------
 echo "test 3: standard with a plan lacking Context notes fails before any build"
@@ -269,6 +292,8 @@ assert_equals "escalate review-cap" "$(status)" "escalate review-cap"
 A="$(argv 3)"
 assert_equals "fix resumes the session" "$(after --resume "$A")" "S"
 assert_contains "fix prompt carries the finding" "$A" "Broken thing"
+assert_contains "the advisor plans the fix" "$A" "ask your advisor to write the fix plan"
+assert_contains "or says what else to read" "$A" "name what else you must read"
 assert_arg "fix keeps the schema" "$A" "--json-schema"
 assert_contains "pass 2 is scoped" "$(argv 4)" "RE-REVIEW"
 C="$(comments)"
@@ -324,6 +349,7 @@ impl 4 built "f"
 text 5 "$P1"
 run complex 12 "$WT" "$RD"
 assert_equals "complex review-cap fails" "$(status)" "failed review-cap"
+assert_not_contains "a tier with no advisor is not told to ask one" "$(argv 4)" "ask your advisor"
 assert_equals "and is ledgered" "$(cat "$RD/escalations")" '{"from":"complex","reason":"review-cap"}'
 assert_equals "a final failure writes telemetry" "$(stat '[.status, .tier_final, .escalations, .review_rounds]')" \
     '["failed","complex",[{"from":"complex","reason":"review-cap"}],2]'
@@ -399,6 +425,7 @@ reset
 echo 3 >"$STUB_Q/1.rc"; echo "boom" >"$STUB_Q/1.out"
 run trivial 12 "$WT" "$RD"
 assert_contains "crash escalates" "$(status)" "escalate failed: "
+assert_not_contains "crash is not blamed on ponytail" "$(status)" "ponytail"
 reset
 echo 'sleep 5' >"$STUB_Q/1.sh"
 RUN_ISSUE_CALL_TIMEOUT=1 run trivial 12 "$WT" "$RD"

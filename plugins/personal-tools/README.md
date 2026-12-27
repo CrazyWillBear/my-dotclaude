@@ -39,7 +39,7 @@ plugins/personal-tools/
   decisions win). Reports drift — contradictions and omissions — read-only. A `UserPromptSubmit`
   hook (`stash-session.sh`) stashes the transcript path on every prompt; the skill reads it back
   since skill bodies never receive the session path directly. The log is **distilled to its
-  spoken turns first** (`scripts/distill-transcript.sh`) — a transcript is mostly thinking, tool
+  spoken turns first** (`scripts/distill-transcript.sh`, which keeps AskUserQuestion answers too) — a transcript is mostly thinking, tool
   results and tool-call parameters, so measuring the raw file tripped the size cap on exactly the
   long, reversal-heavy sessions this check is worth running on. Pairs with `/grill-me` →
   `/to-prd` → `/to-issues`.
@@ -112,4 +112,4 @@ plugins/personal-tools/
   **`UserPromptSubmit`** hook (`stash-session.sh`). All are fail-open — a hook error never wedges a
   session.
 
-Adding a tool is just dropping a file in and **restarting Claude Code** so it registers.
+Adding a tool is just dropping a file in and running **`/reload-plugins`** so it registers.

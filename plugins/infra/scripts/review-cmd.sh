@@ -44,8 +44,7 @@
 # failure. Exit 0 = a command was printed. Exit 1 = it could not be built, loud on stderr.
 # NUL, not newline: the prompt is one multi-line argument, and a newline-split reader
 # handed claude 28 arguments of which the CLI keeps only the first line (review round 2).
-# Callers read it with `while IFS= read -r -d '' a` (never `mapfile`: bash 4+, and the kit
-# promises macOS bash 3.2).
+# Callers read it with `while IFS= read -r -d '' a`.
 #
 # THE VERDICT GOES TO STDOUT. `claude -p` prints its final text; the CALLERS redirect it
 # into the run dir's review.txt, and review-counts.sh parses that. The prompt below pins
@@ -147,7 +146,7 @@ $CONTEXT
 SELF="You ARE the my-review agent. Spawn no subagents. Your ENTIRE output is the findings list below."
 
 if [ "$MODE" = integration ]; then
-    FULL_INTRO="You are the INTEGRATION REVIEWER for an /orchestrate run. $SELF Per-issue reviews already happened on every slice; do NOT re-review single-issue problems. Review the commit range $BASE_SHA..$HEAD_SHA as ONE unit, and report ONLY cross-issue problems: one slice breaking another's assumption, two slices changing the same contract, seams between issues no single review saw. Nothing on GitHub."
+    FULL_INTRO="You are the INTEGRATION REVIEWER for an /orchestrate run. $SELF Per-issue reviews already happened on every slice; do NOT re-review single-issue problems. Review the commit range $BASE_SHA..$HEAD_SHA as ONE unit, and report ONLY cross-issue problems: one slice breaking another's assumption, two slices changing the same contract, the same logic added twice by different slices, seams between issues no single review saw. Nothing on GitHub."
 else
     FULL_INTRO="You are the INDEPENDENT REVIEWER for issue #$ISSUE. $SELF This checkout is a
 disposable clone of the worker's branch; you did not write this code and you change nothing here.

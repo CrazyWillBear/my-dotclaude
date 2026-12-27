@@ -198,10 +198,11 @@ the `claude` CLI and uses `curl`. Ponytail needs Node ≥ 18. The issue loop (`/
 
 ### Notes & limits
 
-- `/orchestrate` runs subagents via the Agent tool on the main thread (subagents can't spawn
-  subagents); the sonnet merger attempts to resolve merge conflicts gated by the done-check,
-  but an **unresolvable conflict or a failed done-check stops and reports** rather than
-  keeping an unverified resolution, leaving the worktree for inspection.
+- `/orchestrate`'s workers are `claude -p` processes that run on your machine with permissions
+  bypassed. They are **not sandboxed**; see [Accepted gaps](docs/tier-modules.md#accepted-gaps).
+- The sonnet merger resolves merge conflicts gated by the done-check. An **unresolvable conflict
+  or a failed done-check holds that issue and reports it** rather than keeping an unverified
+  resolution. The run goes on, and the issue's worktree stays for inspection.
 
 ## License
 

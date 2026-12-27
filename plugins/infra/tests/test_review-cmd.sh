@@ -49,7 +49,7 @@ assert_arg() {
 run() {
     local errf="$WORK/err"
     ARGS=()
-    # read -d '' like the callers (mapfile is bash 4+; the callers stay bash-3.2-clean)
+    # read -d '' like the callers
     while IFS= read -r -d '' _a; do ARGS+=("$_a"); done \
         < <(bash "$SCRIPT" "$@" 2>"$errf"; echo -n "$?" >"$WORK/rc")
     RC="$(cat "$WORK/rc")"
@@ -77,6 +77,7 @@ assert_not_contains "prompt omits mock-debt" "$OUT" "mock-debt"
 assert_equals "--model opus --effort medium" \
     "$(printf '%s\n' "$OUT" | grep -xF -A3 -- --model | tr '\n' ' ')" "--model opus --effort medium "
 assert_not_contains "integration output stays plain text for review-counts" "$OUT" "stream-json"
+assert_contains "integration looks for logic two slices each added" "$OUT" "same logic added twice"
 
 echo "test: integration mode rejects a branch name as its head"
 run integration opus medium "$SHA" main

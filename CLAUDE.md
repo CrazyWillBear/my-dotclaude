@@ -9,6 +9,8 @@ the repo itself. The global working rules in `~/.claude/CLAUDE.md` still apply o
 ## Layout
 
 - `global/CLAUDE.md` — developer machine-wide rules; `setup-dev.sh` installs to `~/.claude/CLAUDE.md`.
+  `/orchestrate`'s workers get the installed copy minus `## Worktrees` (`link-kit.sh`): put
+  anything only an interactive session can do under that heading, and keep its name.
 - `plugins/personal-tools/` — my slash commands (`/my-review`, `/grill-me`, `/verify-plan`, update commands), the `my-review` subagent, and hooks (worktree guard, update notice, `suggest-docs.sh` docs nudge).
 - `plugins/workflow/` — the `/orchestrate` dispatcher and its session-lane runbook, `/adhoc` (the one-unit subagent chain), `/classify-task`, and the manager's front half `/to-prd` + `/to-issues`.
 - `plugins/workflow/scripts/` — the deterministic half of `/orchestrate` (`launch.sh`,
