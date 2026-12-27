@@ -1,8 +1,8 @@
 ---
 name: planner
-description: Plans ONE task before any code exists — reads the repo and writes an ordered plan: file paths, function signatures, tests to write first, testable acceptance criteria, the done-check, and its assumptions. Spawned by /adhoc for complex work. Read-only.
+description: Plans ONE task before any code exists — reads the repo and writes an ordered plan: file paths, function signatures, tests to write first, testable acceptance criteria, the done-check, and its assumptions. Spawned by /adhoc for standard work. Read-only.
 tools: Read, Grep, Glob, Bash(git:*)
-model: opus
+model: sonnet
 effort: high
 ---
 
@@ -13,7 +13,7 @@ inspection.
 
 ## Where the plan goes
 
-`/adhoc` spawns you for **complex work only** (trivial and standard self-plan) and hands your
+`/adhoc` spawns you for **standard work only** (trivial and complex self-plan) and hands your
 final text to the agent that will build. `/orchestrate`'s tier modules build their own planner
 prompt; they do not use this file.
 

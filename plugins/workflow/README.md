@@ -21,7 +21,7 @@ plugins/workflow/
 ├── agents/
 │   ├── implementer.md                # /adhoc's builder — builds one work order in one worktree
 │   ├── merger.md                     # sonnet, medium effort — resolves the fold's conflicted remainder
-│   └── planner.md                    # /adhoc's planner (complex only) — the plan contract
+│   └── planner.md                    # /adhoc's planner (standard only) — the plan contract
 ├── scripts/
 │   ├── launch.sh                     # start a session-lane run: checks, allowlist, graph, tiers, orchestration worktree, run.env
 │   ├── admit.sh                      # admit an issue (worktree, provision, start its module) or fill free slots from ready.sh
