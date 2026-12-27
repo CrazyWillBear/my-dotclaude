@@ -75,8 +75,9 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    take longer than any Bash call: one that ends inside the fold's call reports at once, a slower one
    is `checking` until a `--wait` picks up its verdict. Until it passes, nothing else is folded or
    admitted. Non-zero hands the already-committed merge to the merger. No verdict (still running after
-   `POSTFOLD_TIMEOUT`, default 1800 s, or died twice) is `unchecked`: the human's call, `--recheck`
-   or `--hold` (which takes the unchecked merge back off). `provision.sh`'s stdout is reserved for
+   `POSTFOLD_TIMEOUT`, default 1800 s, killed, or died twice) is `unchecked`: the human's call,
+   `--recheck` or `--hold`. Giving an issue up while its merge has not passed (`--hold`, `end-run.sh`)
+   takes the merge off the run branch, kept on `prev/unchecked-N-<runid>`. `provision.sh`'s stdout is reserved for
    `NAME=VALUE` lines.
 3. **`run-issue.sh`** — the tier module. It plans (standard: a sonnet planner; complex: opus plans
    itself), builds, has an independent reviewer check the branch, and runs fix rounds, then writes

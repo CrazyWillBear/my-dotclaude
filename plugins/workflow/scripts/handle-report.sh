@@ -48,6 +48,8 @@ set -uo pipefail
 USAGE="usage: handle-report.sh <runid> --wait | --merging N [--again] | --merged N | --answer N <text> | --resource N --env K=V... | --hold N [--merger-stopped] [why] | --retry N | --recheck N | --max N | --detach"
 [ $# -ge 2 ] || die "$USAGE"
 load_run "$1"; shift
+# Read before anything changes: `timeout` takes `45m` too, and the verdict could not be compared.
+case "${POSTFOLD_TIMEOUT:-1800}" in *[!0-9]*|0*) die "POSTFOLD_TIMEOUT must be a whole number of seconds, got '$POSTFOLD_TIMEOUT'" ;; esac
 MODE="$1"; shift
 if [ "$MODE" = --wait ]; then run_lock; else run_lock strict; fi
 TMP="$(mktemp -d)" || die "cannot create a temp dir"
@@ -167,34 +169,44 @@ check_tail() {
 unchecked() {
     pause "$1" unchecked "unchecked #$1 its post-fold check $2: neither a pass nor a failure, so no other fold or new work goes onto this tree. Ask the user, then: handle-report.sh $RUNID --recheck $1 (POSTFOLD_TIMEOUT=<seconds> in front for longer) or --hold $1 (takes its merge back off). Output: $(issue_dir "$1")/check.log — $(check_tail "$(issue_dir "$1")/check.log")"
 }
-# run_check <N> — start #N's check and park it. `checking` is recorded first: a call that dies in
-# between leaves a check with no process, which --wait starts.
+checking() {
+    pause "$1" checking "checking #$1 its post-fold check is running (output: $(issue_dir "$1")/check.log); --wait picks up the result" >/dev/null
+}
+# run_check <N> — start #N's check. `checking` is recorded first: a call that dies in between leaves
+# a check with no process, which --wait starts.
 run_check() {
-    local d; d="$(issue_dir "$1")"
-    pause "$1" checking "checking #$1 its post-fold check is running (output: $d/check.log); --wait picks up the result" >/dev/null
+    checking "$1"
     start_check "$1" || unchecked "$1" "could not be started"
 }
+# restart_check <N> — again, on the same merge, without what the last one left running or lying about.
+restart_check() {
+    stop_check "$1"
+    clean_tree || die "cannot clean $ORCH_WT for #$1's post-fold check"
+    run_check "$1"
+}
 # settle_check <N> — act on #N's check once it has ended (fails while it runs). A check that died
-# without a result is started again, once.
+# without a result is started again, once. One that was killed or ran out of time judged nothing.
 settle_check() {
-    local n="$1" d rc secs limit sha; d="$(issue_dir "$n")"
+    local n="$1" d rc secs limit base sha; d="$(issue_dir "$n")"
     ! check_pid "$n" >/dev/null || return 1
     [ "$(pause_state "$n")" = checking ] || return 0
-    git -C "$ORCH_WT" merge-base --is-ancestor "issue-$n" HEAD 2>/dev/null \
-        || { hold "$n" "its merge left $ORCH_BRANCH during the post-fold check"; return; }
-    sha="$(fold_sha "$n")" || sha="$(git -C "$ORCH_WT" rev-parse HEAD)"
-    if ! read -r rc secs limit <"$d/check.rc" 2>/dev/null; then
+    # Nothing above check.base: the call died before it merged. The kept `done` status folds again.
+    base="$(check_base "$n")" && sha="$(git -C "$ORCH_WT" rev-list --first-parent --reverse "$base..HEAD" | head -1)" \
+        && [ -n "$sha" ] || { unpause "$n"; return 0; }
+    if ! read -r rc secs limit 2>/dev/null <"$d/check.rc"; then
         if [ -e "$d/check.retried" ]; then unchecked "$n" "died twice without a result"
         else
             : >"$d/check.retried"
             echo "checking #$n its post-fold check died without a result; starting it again"
-            run_check "$n"
+            restart_check "$n"
         fi
     elif [ "$rc" = 0 ]; then log_merged "$n" "$sha"
-    elif { [ "$rc" = 124 ] || [ "$rc" = 137 ]; } && [ "$secs" -ge "$limit" ]; then
-        unchecked "$n" "timed out after $limit s"
+    elif [ "$rc" = 124 ] && [ "$secs" -ge "$limit" ]; then unchecked "$n" "timed out after $limit s"
+    elif [ "$rc" = 137 ] || [ "$rc" = 143 ]; then
+        if [ "$secs" -ge "$limit" ]; then unchecked "$n" "timed out after $limit s"
+        else unchecked "$n" "was killed after $secs s (exit $rc)"; fi
     else
-        pause "$n" post-fold "conflict #$n post-fold — issue-$n is merged into $ORCH_BRANCH (merge commit ${sha:0:7}) but the repo's post-fold check failed ($(check_tail "$d/check.log")): spawn workflow:merger to FIX it with a new commit in $ORCH_WT (no reset; run $RUNID — it claims #$n itself with handle-report.sh $RUNID --merging $n), then: handle-report.sh $RUNID --merged $n"
+        pause "$n" post-fold "conflict #$n post-fold — issue-$n is merged into $ORCH_BRANCH (merge commit ${sha:0:7}) but the repo's post-fold check failed: spawn workflow:merger to FIX it with a new commit in $ORCH_WT (no reset; run $RUNID — it claims #$n itself with handle-report.sh $RUNID --merging $n), then: handle-report.sh $RUNID --merged $n. Output: $d/check.log — $(check_tail "$d/check.log")"
     fi
 }
 # await_check <N> — a check that ends while this call still has budget is settled here and now.
@@ -206,23 +218,31 @@ await_check() {
     done
     paused_line "$1"
 }
-# check_fold <N> — run the check on #N's merge from scratch.
-check_fold() { rm -f "$(issue_dir "$1")/check.retried"; run_check "$1"; await_check "$1"; }
 
 # fold <N> — land issue-<N> on the orchestration branch with plain git, or hand it to the merger.
 # A clean git merge can still break what two branches share (two migrations that both claim the
 # next number: different files, no conflict, two heads). The repo's own post-fold.sh decides: it is
 # recorded merged only once that passes; a failure goes to the merger, the merge already committed.
 fold() {
-    local n="$1" out m
+    local n="$1" d out m base hooked=""
     m="$(tree_holder)"
     if [ -n "$m" ] && [ "$m" != "$n" ]; then
         pause "$n" fold-queued "queued #$n its fold waits for the merge of #$m to be done and checked; it lands after that"; return
     fi
+    d="$(issue_dir "$n")"
+    base="$(git -C "$ORCH_WT" rev-parse HEAD)"
+    # Marked before the merge exists: a call that dies after it cannot leave one that looks checked.
+    if repo_hook post-fold "$TMP/post-fold.sh"; then
+        hooked=1
+        mkdir -p "$d" && rm -f "$d/check.rc" "$d/check.retried" && printf '%s\n' "$base" >"$d/check.base" \
+            || restore_die "cannot record #$n's check in $d — fix it, then call again"
+        checking "$n"
+    fi
     out="$(cd "$ORCH_WT" && bash "$WF/merge-fold.sh" --allow-behind "$ORCH_BRANCH" "issue-$n" 2>&1 9>&-)"
     case "$(printf '%s\n' "$out" | awk -v b="issue-$n" '$2 == b {print $1; exit}')" in
         merged)
-            if repo_hook post-fold "$TMP/post-fold.sh"; then check_fold "$n"
+            # Nothing new on the tree (already merged): nothing new to check.
+            if [ -n "$hooked" ] && [ "$(git -C "$ORCH_WT" rev-parse HEAD)" != "$base" ]; then run_check "$n"; await_check "$n"
             else log_merged "$n" "$(printf '%s\n' "$out" | awk -v b="issue-$n" '$1 == "merged" && $2 == b {print $3}')"; fi ;;
         conflict)
             pause "$n" conflict "conflict #$n $(printf '%s\n' "$out" | awk -v b="issue-$n" '$1 == "conflict" && $2 == b {print $3}') — spawn workflow:merger for issue-$n into $ORCH_BRANCH in $ORCH_WT (run $RUNID — it claims #$n itself with handle-report.sh $RUNID --merging $n), then: handle-report.sh $RUNID --merged $n" ;;
@@ -276,6 +296,10 @@ case "$MODE" in
     [ $# -eq 0 ] || die "$USAGE"
     WAITSET=(); PAUSED=()
     claim_run
+    # A call that died after logging `merged` or `held`, before lifting the pause, would hold the
+    # tree for good.
+    MERGED="$(run_state merged)" && HELD="$(run_state held)" || exit 1
+    for n in $MERGED $HELD; do unpause "$n"; done
     # --merged / --hold lift the merger's pause before they drain: a call that died between left
     # queued folds no one would ever land. drain_folds does nothing while a merger holds. In-flight
     # is read AFTER it, so a fold it just landed is not acted on again in this call.
@@ -442,7 +466,8 @@ case "$MODE" in
     [ $# -eq 1 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     [ "$(pause_state "$N")" = unchecked ] || die "#$N has no post-fold check waiting to be rerun"
-    check_fold "$N"
+    rm -f "$(issue_dir "$N")/check.retried"
+    restart_check "$N"; await_check "$N"
     drain_folds
     next ;;
 --max)

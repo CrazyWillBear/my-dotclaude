@@ -199,17 +199,32 @@ fold_reverted() {
     [ -z "$(git -C "$BASE_REPO" log -1 --format=%H --grep="This reverts commit $r" "$r..$ORCH_BRANCH" 2>/dev/null)" ]
 }
 
-# drop_check <N> — #N is being given up while its merge is still unchecked (held, or the run ends):
-# stop the check and take that merge back off the run branch. Nothing else lands while the check is
-# unpassed, so the merge is the branch's tip; anything a check left in the tree goes with it.
-drop_check() {
-    case "$(pause_state "$1")" in checking|unchecked) ;; *) return 0 ;; esac
+# A fold's check is bracketed by `check.base`, the run branch's tip before the merge, written before
+# the merge is made: everything above it is unchecked, whatever happens to issue-N afterwards.
+check_base() {
+    local b; b="$(head -1 "$(issue_dir "$1")/check.base" 2>/dev/null)"
+    case "$b" in ''|*[!0-9a-f]*) return 1 ;; esac
+    git -C "$ORCH_WT" merge-base --is-ancestor "$b" HEAD 2>/dev/null && echo "$b"
+}
+# stop_check <N> — every process of #N's check, the hook under a dead post-check.sh included.
+stop_check() {
     bash "$INFRA/reap.sh" "$RUNID/$1.check" >/dev/null 2>&1
     ! check_pid "$1" >/dev/null || die "could not stop #$1's post-fold check"
-    local m; m="$(fold_sha "$1")" || return 0
-    [ "$(git -C "$ORCH_WT" rev-parse HEAD)" = "$m" ] \
-        || die "#$1's unchecked merge ${m:0:7} is not the tip of $ORCH_BRANCH — take it off by hand"
-    git -C "$ORCH_WT" reset -q --hard "$m^1" || die "could not take #$1's unchecked merge off $ORCH_BRANCH"
+}
+# clean_tree [<rev>] — the orchestration worktree as <rev> (default HEAD) has it, nothing a stopped
+# check left behind.
+clean_tree() { git -C "$ORCH_WT" reset -q --hard "${1:-HEAD}" && git -C "$ORCH_WT" clean -fdq; }
+# drop_check <N> — #N is being given up while its merge has not passed (held, or the run ends): stop
+# the check and take the merge, and whatever was committed on it, off the run branch. Nothing else
+# lands meanwhile, so all of it is #N's; prev/unchecked-<N>-<runid> keeps it. A merge a merger
+# already reverted is left as it is.
+drop_check() {
+    case "$(pause_state "$1")" in checking|unchecked|post-fold) ;; *) return 0 ;; esac
+    stop_check "$1"
+    local base; base="$(check_base "$1")" || return 0
+    ! git -C "$ORCH_WT" diff --quiet "$base" HEAD || return 0
+    git -C "$ORCH_WT" branch -f "prev/unchecked-$1-$RUNID" HEAD >/dev/null 2>&1 && clean_tree "$base" \
+        || die "could not take #$1's unchecked merge off $ORCH_BRANCH"
 }
 
 # safe_git <worktree> <git args…> — host git inside a WORKER's worktree. The worker can write that

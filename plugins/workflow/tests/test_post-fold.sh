@@ -40,6 +40,8 @@ cat >"$REPO/.orchestrate/post-fold.sh" <<'HOOK'
 c="$CTL/$1"
 echo "$2" >>"$c/ran"
 echo "......"
+[ ! -e "$c/litter" ] || : >litter
+[ ! -e "$c/killed" ] || kill -TERM $$
 while [ -e "$c/hold" ]; do sleep 0.2; done
 [ -e "$c/fail" ] || exit 0
 printf '%s\n' "tests/test_x.py ....F..      [100%]" "FAILED tests/test_x.py::test_y - boom" "1 failed, 6 passed in 352s" "..."
@@ -135,6 +137,7 @@ newrun d 1
 short --wait
 kill_check 1; : >"$CTL/d/ran"
 short --wait
+assert_not_contains "without a stray shell error" "$OUT" "No such file"
 assert_contains "says so" "$OUT" "checking #1 its post-fold check died without a result; starting it again"
 assert_equals "not merged on no verdict" "$(merged)" ""
 rm "$CTL/d/hold"; ended 1
@@ -186,6 +189,80 @@ assert_equals "its unchecked merge is gone" "$(landed 1)" "no"
 assert_equals "its branch keeps the work" "$(git -C "$REPO" show issue-1:h-1)" "1"
 assert_equals "the queued fold then lands on the clean tree and is checked" "$(landed 2)" "yes"
 rm "$CTL/h/hold"
+
+# commit_on <N> — a new commit on issue-N after its fold, as a person fixing something would
+commit_on() { git -C "$REPO/.worktrees/$R/issue-$1" commit -q --allow-empty -m later; }
+started() { for _ in $(seq 1 100); do [ -s "$CTL/$R/ran" ] && return 0; sleep 0.1; done; no "the hook never ran"; }
+tip() { git -C "$(orch)" rev-parse HEAD; }
+dev() { git -C "$REPO" rev-parse dev; }
+
+echo "test: a commit on the issue branch after its fold does not release its unchecked merge"
+newrun c 1
+: >"$CTL/c/hold"
+POSTFOLD_TIMEOUT=1 short --wait
+ended 1; run --wait
+commit_on 1
+: >"$CTL/c/fail"; rm "$CTL/c/hold"
+run --recheck 1
+assert_contains "the verdict is still about that merge" "$OUT" "conflict #1 post-fold"
+assert_not_contains "never held with the merge left on the branch" "$OUT" "held #1"
+run --hold 1
+assert_equals "--hold takes the failed merge off" "$(tip)" "$(dev)"
+assert_equals "and keeps it on a branch" "$(git -C "$REPO" show prev/unchecked-1-c:c-1)" "1"
+
+echo "test: a failed merge a merger already reverted is left as history"
+newrun rv 1
+: >"$CTL/rv/fail"
+run --wait
+git -C "$(orch)" revert -m 1 --no-edit HEAD >/dev/null; REVERTED="$(tip)"
+run --hold 1
+assert_contains "held" "$OUT" "held #1"
+assert_equals "nothing rewritten" "$(tip)" "$REVERTED"
+
+echo "test: a pause left behind by a call that died after logging merged is lifted"
+newrun st 1 2
+rl append st merged '{"n":1,"sha":"x"}'
+echo checking >"$(rdir 1)/paused"
+run --wait
+assert_equals "lifted" "$(state_of 1)" ""
+assert_contains "and the next fold is not queued behind it" "$OUT" "merged #2"
+
+echo "test: a call that died before it merged folds again"
+newrun bm 1
+git -C "$(orch)" rev-parse HEAD >"$(rdir 1)/check.base"; echo checking >"$(rdir 1)/paused"
+run --wait
+assert_equals "not recorded merged on nothing" "$(merged)" ""
+run --wait
+assert_contains "folded and checked" "$OUT" "merged #1"
+assert_equals "the check ran" "$(cat "$CTL/bm/ran")" "1"
+
+echo "test: a restart first stops what the dead check left running"
+newrun sv 1
+: >"$CTL/sv/hold"; : >"$CTL/sv/litter"
+short --wait
+started
+OLD="$(bash "$REAP" --list sv/1.check | sort)"
+kill -9 "$(cat "$(rdir 1)/check.pid")"
+rm "$CTL/sv/litter"
+short --wait
+assert_contains "restarted" "$OUT" "starting it again"
+assert_equals "none of the old processes is left" "$(comm -12 <(printf '%s\n' "$OLD") <(bash "$REAP" --list sv/1.check | sort))" ""
+assert_equals "nor what it left in the tree" "$(ls "$(orch)/litter" 2>/dev/null)" ""
+rm "$CTL/sv/hold"
+
+echo "test: a check killed before its limit gave no verdict"
+newrun k 1
+: >"$CTL/k/killed"
+run --wait
+assert_contains "unchecked, not failed" "$OUT" "unchecked #1 its post-fold check was killed after"
+assert_not_contains "no merger" "$OUT" "workflow:merger"
+
+echo "test: a timeout that is not a whole number stops the call before anything changes"
+newrun bad 1
+POSTFOLD_TIMEOUT=45m run --wait
+assert_equals "exit 1" "$RC" "1"
+assert_contains "says so" "$OUT" "POSTFOLD_TIMEOUT must be a whole number of seconds"
+assert_equals "nothing merged" "$(tip)" "$(dev)"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
