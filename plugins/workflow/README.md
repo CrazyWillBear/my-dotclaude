@@ -149,5 +149,5 @@ on purpose.
   iff every blocker is **closed**. A `#N` in prose is **not** a blocker — only a bare ref on its
   own line inside that section counts (`scripts/scope-graph.sh` owns the parse).
 
-Adding a script or agent is just dropping a file in, then **restarting Claude Code** so it
+Adding a script or agent is just dropping a file in, then running **`/reload-plugins`** so it
 registers.

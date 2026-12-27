@@ -112,4 +112,4 @@ plugins/personal-tools/
   **`UserPromptSubmit`** hook (`stash-session.sh`). All are fail-open — a hook error never wedges a
   session.
 
-Adding a tool is just dropping a file in and **restarting Claude Code** so it registers.
+Adding a tool is just dropping a file in and running **`/reload-plugins`** so it registers.

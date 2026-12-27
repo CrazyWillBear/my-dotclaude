@@ -236,6 +236,7 @@ assert_contains "planner verifies instead of assuming" "$A" "Never assume what t
 assert_contains "planner traces requirements to the end" "$A" "Trace every acceptance criterion to its end"
 assert_contains "planner searches before adding" "$A" "Search before you add"
 assert_contains "planner aims for maintainable, readable code" "$A" "easiest to read and maintain"
+assert_not_contains "no macOS rule: the kit is Linux-only" "$A" "macOS"
 assert_contains "Plan posted" "$(comments)" "**Plan**"
 assert_contains "plan.md saved" "$(cat "$RD/plan.md" 2>/dev/null)" "PLAN-MARKER"
 A="$(argv 2)"

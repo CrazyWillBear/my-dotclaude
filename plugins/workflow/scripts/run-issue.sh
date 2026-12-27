@@ -230,7 +230,7 @@ PLAN_SECTIONS="OUTPUT ONLY THE PLAN, as markdown, with exactly these sections:
 - **## Acceptance criteria** — testable, checkable, this heading verbatim.
 - **## Context notes** — this heading verbatim: everything you learned that the builder needs — the
   files involved, who consumes what (a format another file reads), and pitfalls. Check and note:
-  bash portability (macOS bash 3.2), formats another file parses, anything that silently overwrites.
+  bash portability, formats another file parses, anything that silently overwrites.
 - **Done-check** — the project's check command (CLAUDE.md / STYLEGUIDE.md / CI), quoted; or say it has none.
 - **Assumptions** — every fact the plan rests on that you could not verify.
 - **Risks / unknowns**.
