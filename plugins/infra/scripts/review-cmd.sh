@@ -22,13 +22,14 @@
 #
 # Usage:
 #   bash review-cmd.sh issue <model> <effort> <base-sha> <issue> [--scoped <rundir>] [--context <file>] [--prompt-file <file>]
-#   bash review-cmd.sh integration <model> <effort> <base-sha> <head-sha>
+#   bash review-cmd.sh integration <model> <effort> <base-sha> <head-sha> [--context <file>] [--prompt-file <file>]
 #
 #     <base-sha>  what the review diffs against. A SHA, NOT a branch name — see below.
 #     <issue>     the issue number, for my-review's central-mechanism audit.
 #
-# THE `issue` FORM is run-issue.sh's (docs/tier-modules.md): the output is stream-json, and
-# --context injects the module's PRD / thread / plan text into the prompt as data.
+# THE `issue` FORM is run-issue.sh's (docs/tier-modules.md): the output is stream-json.
+# --context injects what was asked for (PRD, issues, thread, plan) into the prompt as data, and a
+# full review checks the change against it.
 # --prompt-file writes the prompt to <file> and leaves it out of the argv, for the caller to
 # feed on stdin: one argv string is capped at 128 KiB on Linux (MAX_ARG_STRLEN), and a long
 # thread passes that. The `integration` form prints plain text, which follow-up.sh parses.
@@ -72,7 +73,7 @@ set -uo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
 
-USAGE="usage: review-cmd.sh issue <model> <effort> <base-sha> <issue> [--scoped <rundir>] [--context <file>] [--prompt-file <file>] | integration <model> <effort> <base-sha> <head-sha>"
+USAGE="usage: review-cmd.sh issue <model> <effort> <base-sha> <issue> [--scoped <rundir>] [--context <file>] [--prompt-file <file>] | integration <model> <effort> <base-sha> <head-sha> [--context <file>] [--prompt-file <file>]"
 need_sha() {
     local label="$1" value="$2"
     case "$value" in
@@ -88,25 +89,25 @@ PROMPT_FILE=""
 OUTPUT=()
 case "$MODE" in
     integration)
-        [ "$#" -eq 5 ] || die "$USAGE"
+        [ "$#" -ge 5 ] || die "$USAGE"
         MODEL="$2"; EFFORT="$3"; BASE_SHA="$4"; HEAD_SHA="$5"
         need_sha head "$HEAD_SHA" ;;
     issue)
         [ "$#" -ge 5 ] || die "$USAGE"
         MODEL="$2"; EFFORT="$3"; BASE_SHA="$4"; ISSUE="${5#\#}"
-        shift 5
-        while [ "$#" -gt 0 ]; do
-            case "$1" in
-                --scoped)  [ -n "${2:-}" ] || die "$USAGE"; SCOPED_DIR="$2"; shift 2 ;;
-                --context) [ -f "${2:-}" ] || die "--context needs a readable file"; CONTEXT="$(cat "$2")"; shift 2 ;;
-                --prompt-file) [ -n "${2:-}" ] || die "$USAGE"; PROMPT_FILE="$2"; shift 2 ;;
-                *) die "$USAGE" ;;
-            esac
-        done
         case "$ISSUE" in ''|*[!0-9]*) die "issue must be a number, got '$ISSUE'" ;; esac
         OUTPUT=(--output-format stream-json --verbose) ;;
     *) die "$USAGE" ;;
 esac
+shift 5
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --scoped)  [ "$MODE" = issue ] && [ -n "${2:-}" ] || die "$USAGE"; SCOPED_DIR="$2"; shift 2 ;;
+        --context) [ -f "${2:-}" ] || die "--context needs a readable file"; CONTEXT="$(cat "$2")"; shift 2 ;;
+        --prompt-file) [ -n "${2:-}" ] || die "$USAGE"; PROMPT_FILE="$2"; shift 2 ;;
+        *) die "$USAGE" ;;
+    esac
+done
 case "$MODEL" in haiku|sonnet|opus) ;; *) die "reviewer model must be haiku, sonnet or opus, got '$MODEL'" ;; esac
 [ -n "$EFFORT" ] || die "$USAGE"
 # The callers resolve the base before starting the worker; a movable ref is a caller bug.
@@ -141,6 +142,11 @@ CTX=""
 $CONTEXT
 
 "
+CHECK=""
+[ -z "$CONTEXT" ] || CHECK="Check the change against what the context above asks for: a requirement or decision it breaks or
+misses is a finding. Where an issue departs from its PRD, the issue wins.
+
+"
 
 # The session already IS my-review (--agent), so the prompt never asks it to spawn one.
 SELF="You ARE the my-review agent. Spawn no subagents. Your ENTIRE output is the findings list below."
@@ -168,7 +174,7 @@ a review it cannot parse is refused and the run stops, so keep the shape exact."
 
 PROMPT="$FULL_INTRO
 
-$CTX$DATA
+$CTX$CHECK$DATA
 
 $SHAPE
 

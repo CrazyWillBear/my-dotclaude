@@ -59,6 +59,20 @@ file_issue() {
     case "$CHILD" in ''|*[!0-9]*) die "gh issue create returned no issue number (got '$URL')" ;; esac
 }
 
+# review_context — what the run was asked for: each merged issue, after the PRD(s) they are part of.
+# From the launch graph. An issue that never merged is left out, or its work would read as missing.
+review_context() {
+    local merged prd
+    merged="$(bash "$WF/run-log.sh" state "$RUNID" | sed -n 's/^merged=//p')" && [ -n "$merged" ] || return 1
+    jq -r --arg m "$merged" '($m | split(",")) as $ms | .issues[] | select((.n | tostring) as $n | any($ms[]; . == $n))
+        | "### Issue #\(.n): \(.title // "")\n\n\(.body // "")\n"' "$GRAPH" >"$TMP/issues.md" && [ -s "$TMP/issues.md" ] || return 1
+    for prd in $(sed -n 's/^Part of #\([0-9][0-9]*\).*/\1/p' "$TMP/issues.md" | sort -un); do
+        gh issue view "$prd" --json title,body >"$TMP/prd.json" || return 1
+        jq -r --arg n "$prd" '"### PRD #\($n): \(.title)\n\n\(.body)\n"' "$TMP/prd.json" || return 1
+    done
+    cat "$TMP/issues.md"
+}
+
 integration_review() {
     local a counts h m l payload
     # kept in the run dir, not $TMP: a failed whole-run review must stay diagnosable
@@ -93,8 +107,14 @@ PY
     # Highest tier complex → opus high; else sonnet xhigh, a step above its per-issue reviews.
     local model=sonnet effort=xhigh
     [ "$TIER" != complex ] || { model=opus; effort=high; }
+    local -a context=(--context "$TMP/context.md")
+    review_context >"$TMP/context.md" || {
+        context=()
+        echo "WARN: could not read the PRD and issues, so the review checked the code without them" >&2
+    }
     while IFS= read -r -d '' a; do argv+=("$a"); done \
         < <(bash "$INFRA/review-cmd.sh" integration "$model" "$effort" "$BASE" "$HEAD" \
+            ${context[@]+"${context[@]}"} --prompt-file "$TMP/prompt.md" \
             2>"$TMP/review-cmd-stderr")
     [ "${#argv[@]}" -gt 0 ] || die "could not build integration review command: $(cat "$TMP/review-cmd-stderr")"
 
@@ -109,9 +129,9 @@ PY
     printf -v hook 'bash %q %q %q %q' "$WF/wrap-up.sh" "$(($(date +%s) + soft))" "$TMP/told" "$(((limit - soft) / 60))"
     settings="$(jq -nc --arg c "$hook" '{hooks: {PostToolUse: [{hooks: [{type: "command", command: $c}]}]}}')" \
         || die "could not build the integration reviewer's settings"
-    # After `env CLAUDE_CONFIG_DIR=… claude -p`: a flag past the prompt's `--` would be read as text.
+    # After `env CLAUDE_CONFIG_DIR=… claude -p`: --disallowedTools ends the argv and would eat it.
     argv=("${argv[@]:0:4}" --settings "$settings" "${argv[@]:4}")
-    (cd "$TMP/checkout" && TMPDIR="$TMP/scratch" timeout -k 30 "$limit" "${argv[@]}") >"$review" </dev/null
+    (cd "$TMP/checkout" && TMPDIR="$TMP/scratch" timeout -k 30 "$limit" "${argv[@]}") >"$review" <"$TMP/prompt.md"
     rc=$?
     [ "$rc" != 124 ] && [ "$rc" != 137 ] || die "integration reviewer stopped after $limit s without a verdict — review the PR by hand"
     [ "$rc" = 0 ] || die "integration reviewer failed (output kept in $review)"

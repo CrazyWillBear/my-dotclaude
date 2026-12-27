@@ -27,7 +27,8 @@ here; the plan and the reviews carry it:
 4. **Build** — spawn `workflow:implementer` as the roster says, handing it the work order:
    the plan (or the task), the absolute worktree path, and the branch.
 5. **Review** — spawn `personal-tools:my-review` as the roster says, on the branch's commits.
-   Always a subagent you spawn: it never inherits this conversation, so the review is fresh.
+   Hand it the full task (issue text, decisions made here, the plan if there is one) and tell it a
+   requirement or decision the code breaks or misses is a finding. Always a subagent you spawn: it never inherits this conversation, so the review is fresh.
 6. **Fix rounds** — a **fresh** `workflow:implementer` per round, handed the review's high and
    medium findings, then review again. Never the implementer that wrote the code. After two
    reviews that still carry high or medium findings, the next rounds use the tier above
