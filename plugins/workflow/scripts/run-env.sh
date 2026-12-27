@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # run-env.sh — SOURCED by launch.sh, admit.sh, handle-report.sh, end-run.sh, run-issue.sh,
-# follow-up.sh and with-env.sh. Not run.
+# follow-up.sh, with-env.sh and stop-guard.sh. Not run.
 #
 # A run's state crosses many separate Bash calls, and a model carrying it between them is
 # the arithmetic this design keeps out of prose. So launch.sh writes it ONCE to
@@ -59,6 +59,21 @@ run_state() {
     sed -n "s/^$1=//p" <<<"$out" | tr ',' ' '
 }
 
+# claim_run — tie the run to the Claude Code session driving it: stop-guard.sh holds that session's
+# turn open while there is something to --wait on. launch.sh claims it, every --wait re-claims it
+# (a restarted session takes over), end-run.sh and `handle-report.sh --detach` drop it.
+claim_run() { [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || printf '%s\n' "$CLAUDE_CODE_SESSION_ID" >"$RUN_DIR/owner"; }
+# split_inflight <N…> — sorts in-flight issues into WAITSET (what --wait waits on) and PAUSED
+# (`#N (state)`: on a human or a merger). An empty `paused` reads as NOT paused: acted on (a fold
+# re-folds, an exited module is held), never stranded outside the wait set.
+split_inflight() {
+    local n
+    WAITSET=(); PAUSED=()
+    for n in "$@"; do
+        if [ -s "$(issue_dir "$n")/paused" ]; then PAUSED+=("#$n ($(head -1 "$(issue_dir "$n")/paused"))")
+        else WAITSET+=("$n"); fi
+    done
+}
 # paused_lines — for every paused issue, the actionable line it was paused with (line 2 of its
 # `paused` file; line 1 is the state). Re-printed by every --wait and --next until resolved: a call
 # that died after pausing must not lose a conflict or a question. Once a merger claimed #N with

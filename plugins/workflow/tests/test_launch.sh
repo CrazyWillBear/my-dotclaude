@@ -70,7 +70,7 @@ run() { OUT="$(cd "$REPO" && bash "$WF/launch.sh" "$@" 2>"$WORK/err")"; RC=$?; E
 
 echo "test: --issues launches: worktree, exclude, run.env, scope logged, one launch line"
 graph 12:standard:open 13:trivial:open
-run r1 --issues 13,12 --max 4
+CLAUDE_CODE_SESSION_ID=sess-a run r1 --issues 13,12 --max 4
 assert_equals "exit 0" "$RC" "0"
 assert_contains "the launch line" "$OUT" "launch: run r1 base=dev@$(git -C "$REPO" rev-parse --short=7 HEAD)"
 assert_contains "scope, ascending" "$OUT" "scope=12,13"
@@ -87,6 +87,7 @@ assert_contains "local exclude covers the per-issue worktrees" "$(cat "$REPO/.gi
 assert_contains "and the orchestration worktree" "$(cat "$REPO/.git/info/exclude")" ".claude/worktrees/"
 ENV="$ORCH_RUN_ROOT/r1/run.env"
 if [ -f "$ENV" ]; then ok "run.env written"; else no "no run.env"; fi
+assert_equals "the launching session owns the run" "$(cat "$ORCH_RUN_ROOT/r1/owner")" "sess-a"
 ( . "$ENV"; printf '%s|%s|%s|%s|%s\n' "$BASE_BRANCH" "$BASE_REPO" "$ORCH_BRANCH" "$MAX" "$GRAPH" ) >"$WORK/envvals"
 assert_equals "run.env round-trips" "$(cat "$WORK/envvals")" "dev|$REPO|orchestrate-r1|4|$ORCH_RUN_ROOT/r1/graph.json"
 assert_equals "no PRD, no PRD size" "$( . "$ENV"; printf '%s' "${PRD_SLICES-unset}")" ""

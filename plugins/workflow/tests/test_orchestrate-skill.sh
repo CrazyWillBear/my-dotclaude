@@ -74,7 +74,10 @@ assert_contains "admit.sh --next" "$BODY" 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/a
 assert_contains "handle-report.sh --wait" "$BODY" 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/handle-report.sh" <runid> --wait'
 assert_contains "the Bash timeout covers every call" "$BODY" "**Every call here gets a 10-minute Bash timeout (\`timeout: 600000\`)**"
 assert_contains "until nothing-to-do" "$BODY" "until it prints \`nothing-to-do:\`"
-assert_matches "never polls" "$BODY" "never poll"
+assert_contains "waiting: means call --wait again" "$BODY" "call \`--wait\` again **now** and never end your turn"
+assert_contains "because nothing wakes it" "$BODY" "nothing wakes you when a worker finishes"
+assert_contains "stopping the loop detaches first" "$BODY" "**To stop the loop**"
+assert_contains "and never to get out of a wait" "$BODY" "Never detach to get out of an ordinary \`waiting:\`."
 assert_contains "--wait runs in the foreground" "$BODY" "Run it in the **foreground** — never \`run_in_background\`"
 
 echo "test: the report table — the human-only relays and the merger"

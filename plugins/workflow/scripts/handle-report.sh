@@ -11,6 +11,7 @@
 #   bash handle-report.sh <runid> --hold <N> [--merger-stopped] [why]  # stop #N's module and hold it; the run goes on
 #   bash handle-report.sh <runid> --retry <N>               # lift #N's hold: it is admitted afresh
 #   bash handle-report.sh <runid> --max <N>                 # change the run's worker cap mid-run
+#   bash handle-report.sh <runid> --detach                  # stop waiting on the run (to stop the loop)
 #
 # --wait polls the in-flight issues (run-log.sh) that are not PAUSED on a human or a merger, every
 # HANDLE_WAIT_INTERVAL (10 s) for up to HANDLE_WAIT_TIMEOUT (240 s), and acts on the first module
@@ -38,7 +39,7 @@ set -uo pipefail
 # shellcheck source=run-env.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-env.sh"
 
-USAGE="usage: handle-report.sh <runid> --wait | --merging N [--again] | --merged N | --answer N <text> | --resource N --env K=V... | --hold N [--merger-stopped] [why] | --retry N | --max N"
+USAGE="usage: handle-report.sh <runid> --wait | --merging N [--again] | --merged N | --answer N <text> | --resource N --env K=V... | --hold N [--merger-stopped] [why] | --retry N | --max N | --detach"
 [ $# -ge 2 ] || die "$USAGE"
 load_run "$1"; shift
 MODE="$1"; shift
@@ -230,19 +231,15 @@ next() { bash "$WF/admit.sh" "$RUNID" --next; }
 case "$MODE" in
 --wait)
     [ $# -eq 0 ] || die "$USAGE"
-    WAITSET=(); PAUSED=()
+    claim_run
     # --merged / --hold lift the merger's pause before they drain: a call that died between left
     # queued folds no one would ever land. drain_folds does nothing while a merger holds. In-flight
     # is read AFTER it, so a fold it just landed is not acted on again in this call.
     drain_folds
     INF="$(run_state in_flight)" || exit 1
     paused_lines
-    for n in $INF; do
-        # An empty `paused` reads as NOT paused: acted on (a fold re-folds, an exited module is
-        # held), never stranded outside the wait set.
-        if [ -s "$(issue_dir "$n")/paused" ]; then PAUSED+=("#$n ($(head -1 "$(issue_dir "$n")/paused"))")
-        else WAITSET+=("$n"); fi
-    done
+    # shellcheck disable=SC2086
+    split_inflight $INF
     if [ "${#WAITSET[@]}" -eq 0 ]; then
         # Waiting on a human is no reason to leave a free slot idle.
         next; [ "${#PAUSED[@]}" -eq 0 ] || echo "paused: ${PAUSED[*]}"
@@ -269,7 +266,13 @@ case "$MODE" in
         [ "$(date +%s)" -lt "$END" ] || break
         sleep "${HANDLE_WAIT_INTERVAL:-10}"
     done
-    echo "waiting: $(printf '%s ' "${WAITSET[@]}" | xargs | tr ' ' ',')" ;;
+    echo "waiting: $(printf '%s ' "${WAITSET[@]}" | xargs | tr ' ' ',') — call --wait again now; do not end your turn, nothing wakes you when a worker finishes" ;;
+--detach)
+    # The session is stopping the loop: the modules run on, stop-guard.sh lets the turn
+    # end, and the next --wait claims the run again.
+    [ $# -eq 0 ] || die "$USAGE"
+    rm -f "$RUN_DIR/owner" || die "cannot remove $RUN_DIR/owner"
+    echo "detached: run $RUNID's modules run on; --wait picks them up again" ;;
 --merging)
     # The MERGER claims its conflict, under the run lock, before it touches anything: claimed (0) it
     # goes on; `claim taken` (2) it stops at once. So a second merger never works the same worktree,

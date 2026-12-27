@@ -136,8 +136,10 @@ git -C "$REPO" worktree remove --force "$REPO/.worktrees/r9/issue-31"; git -C "$
 git -C "$REPO" branch -q -D issue-31 orchestrate-r9; rmdir "$REPO/.worktrees/r9"
 
 echo "test: a run with merged slices pushes and opens ONE PR that closes them"
+echo sess-a >"$ORCH_RUN_ROOT/r1/owner"
 OUT="$(bash "$WF/end-run.sh" r1 2>"$WORK/err")"; RC=$?
 assert_equals "exit 0" "$RC" "0"
+assert_equals "an ended run is owned by no session" "$(ls "$ORCH_RUN_ROOT/r1/owner" 2>/dev/null)" ""
 assert_contains "the PR url" "$OUT" "pr: https://github.com/o/r/pull/7"
 G="$(cat "$STUB_LOG.gh")"
 assert_contains "gh pr create" "$G" "pr

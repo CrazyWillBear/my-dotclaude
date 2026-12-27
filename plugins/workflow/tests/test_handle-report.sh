@@ -313,7 +313,21 @@ run --wait
 assert_contains "waiting" "$OUT" "waiting:"
 assert_not_contains "nothing held" "$OUT" "held #"
 assert_contains "16 is in the wait set" "$OUT" "16"
+assert_contains "and says to call again, not to end the turn" "$OUT" "call --wait again now; do not end your turn"
 if kill -0 "$LEADER" 2>/dev/null; then ok "a live module is never killed by a wait"; else no "the live module died"; fi
+
+echo "test: --wait claims the run for the calling session (stop-guard.sh); --detach drops the claim"
+reset; CLAUDE_CODE_SESSION_ID=sess-a run --wait
+assert_equals "claimed" "$(cat "$RUNS/r1/owner")" "sess-a"
+CLAUDE_CODE_SESSION_ID=sess-b run --wait
+assert_equals "a later session takes over" "$(cat "$RUNS/r1/owner")" "sess-b"
+CLAUDE_CODE_SESSION_ID=sess-c run --max 1
+assert_equals "no other call moves it" "$(cat "$RUNS/r1/owner")" "sess-b"
+run --detach
+assert_equals "exit 0" "$RC" "0"
+assert_contains "says so" "$OUT" "detached: run r1"
+assert_equals "no owner left" "$(ls "$RUNS/r1/owner" 2>/dev/null)" ""
+if kill -0 "$LEADER" 2>/dev/null; then ok "the module runs on"; else no "--detach stopped a module"; fi
 
 echo "test: a resumed module with a >64 KiB answer still counts as running"
 reset

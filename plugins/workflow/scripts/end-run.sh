@@ -37,6 +37,7 @@ load_run "$1"
 # The run lock, held to the end: no admit.sh or handle-report.sh (one that outlived its Bash call
 # included) may start, admit or fold while the run is reviewed, pushed and torn down.
 run_lock strict
+rm -f "$RUN_DIR/owner"   # the run is over: stop-guard.sh holds no turn open for it
 cd "$ORCH_WT" || die "no orchestration worktree at $ORCH_WT"
 TMP="$(mktemp -d)" || die "cannot create a temp dir"
 trap 'rm -rf "${TMP:?}"' EXIT

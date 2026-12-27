@@ -166,6 +166,7 @@ cp "$TMP/graph.json" "$GRAPH"
     # The kit link is shared and relinked by every SessionStart: pin what it resolves to now.
     printf 'INFRA_PIN=%q\n' "$(cd "$INFRA" && pwd -P)"
 } >"$RUN_DIR/run.env"
+claim_run
 runlog append "$RUNID" scope "$(jq -c '{issues: [.issues[].n]}' "$GRAPH")" >/dev/null \
     || die "could not record the scope in the run log"
 

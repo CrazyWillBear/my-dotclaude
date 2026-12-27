@@ -26,7 +26,8 @@ plugins/workflow/
 │   ├── launch.sh                     # start a session-lane run: checks, allowlist, graph, tiers, orchestration worktree, run.env
 │   ├── admit.sh                      # admit an issue (worktree, provision, start its module) or fill free slots from ready.sh
 │   ├── run-issue.sh                  # the tier module: plan, build, review, fix for ONE issue; writes one status
-│   ├── handle-report.sh              # wait for the next module status and act on it by table; --merging / --merged / --answer / --resource / --hold / --retry / --max
+│   ├── handle-report.sh              # wait for the next module status and act on it by table; --merging / --merged / --answer / --resource / --hold / --retry / --max / --detach
+│   ├── stop-guard.sh                 # Stop hook: the run's session cannot end its turn while --wait has something to wait on
 │   ├── end-run.sh                    # integration review, preview, push, one PR with Closes #N, cleanup
 │   ├── run-env.sh                    # sourced by the scripts above: run.env, paths, start_module
 │   ├── ready.sh                      # which scoped issues are READY right now, + the empty-set classification
@@ -84,6 +85,14 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
 5. **`end-run.sh`** — under the run lock, stops every live module first, then the integration review, the end-merge preview, a push and **one PR** into the
    launch branch with `Closes #N` per merged slice, then cleanup (teardown hook, env files, and the
    worker worktrees and branches whose work is already on the run branch).
+
+**The session cannot walk away.** Nothing wakes it when a worker finishes, so `stop-guard.sh`
+(a Stop hook) refuses to end the turn while an in-flight issue is in `--wait`'s wait set, and hands
+it the command. It acts only for the session that `launch.sh` or the last `--wait` recorded in the
+run dir's `owner` file, and lets the turn end when all work is paused on a human or a merger, a
+merger runs in the background, nothing is in flight, the run ended or `--detach` dropped it, or the
+hook itself failed. Claude Code overrides a Stop hook after 8 blocks in a row; a tool call resets
+the count, so waiting for hours is fine.
 
 **A worker is a process, not a session.** Every call is `claude -p` in a per-role **box**
 (`~/.claude/kit/boxes/<role>`: the role's `CLAUDE.md` plus the user's global one, ponytail for the
