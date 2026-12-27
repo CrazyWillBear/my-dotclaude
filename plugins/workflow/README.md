@@ -26,7 +26,9 @@ plugins/workflow/
 │   ├── launch.sh                     # start a session-lane run: checks, allowlist, graph, tiers, orchestration worktree, run.env
 │   ├── admit.sh                      # admit an issue (worktree, provision, start its module) or fill free slots from ready.sh
 │   ├── run-issue.sh                  # the tier module: plan, build, review, fix for ONE issue; writes one status
-│   ├── handle-report.sh              # wait for the next module status and act on it by table; --merging / --merged / --answer / --resource / --hold / --retry / --max
+│   ├── handle-report.sh              # wait for the next module status and act on it by table; --merging / --merged / --answer / --resource / --hold / --retry / --recheck / --max / --detach
+│   ├── post-check.sh                 # the repo's post-fold.sh, detached: outlasts any Bash call, leaves its verdict in the run dir
+│   ├── stop-guard.sh                 # Stop hook: the run's session cannot end its turn while only it can move the run on
 │   ├── end-run.sh                    # integration review, preview, push, one PR with Closes #N, cleanup
 │   ├── run-env.sh                    # sourced by the scripts above: run.env, paths, start_module
 │   ├── ready.sh                      # which scoped issues are READY right now, + the empty-set classification
@@ -69,9 +71,14 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    and `.orchestrate/teardown.sh` (same args, run per issue by `end-run.sh` with that issue's env
    exported); both are read from the launch commit, never a worktree. A third,
    `.orchestrate/post-fold.sh`, runs in the orchestration worktree after every clean fold (args
-   `<runid> <issue> <worktree>`, no provisioned env); non-zero hands the already-committed merge to
-   the merger and holds other folds and new admissions until it is fixed. `provision.sh`'s stdout is
-   reserved for `NAME=VALUE` lines.
+   `<runid> <issue> <worktree>`, no provisioned env). It runs detached (`post-check.sh`), so it may
+   take longer than any Bash call: one that ends inside the fold's call reports at once, a slower one
+   is `checking` until a `--wait` picks up its verdict. Until it passes, nothing else is folded or
+   admitted. Non-zero hands the already-committed merge to the merger. No verdict (still running after
+   `POSTFOLD_TIMEOUT`, default 1800 s, killed, or died twice) is `unchecked`: the human's call,
+   `--recheck` or `--hold`. Giving an issue up while its merge has not passed (`--hold`, `end-run.sh`)
+   takes the merge off the run branch. Whatever that or a restart would discard (commits, uncommitted files) is kept on `prev/unchecked-N-<runid>`. `provision.sh`'s stdout is reserved for
+   `NAME=VALUE` lines.
 3. **`run-issue.sh`** — the tier module. It plans (standard: a sonnet planner; complex: opus plans
    itself), builds, has an independent reviewer check the branch, and runs fix rounds, then writes
    **one status**: `done`, `escalate <reason>` (two review passes still carrying findings, a
@@ -84,6 +91,15 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
 5. **`end-run.sh`** — under the run lock, stops every live module first, then the integration review, the end-merge preview, a push and **one PR** into the
    launch branch with `Closes #N` per merged slice, then cleanup (teardown hook, env files, and the
    worker worktrees and branches whose work is already on the run branch).
+
+**The session cannot walk away.** Nothing wakes it when a worker finishes, so `stop-guard.sh`
+(a Stop hook) refuses to end the turn while there is a module to wait for, a running post-fold check,
+a conflict or queued fold with no merger at work, or a pick `admit.sh` deferred, and hands the session the `--wait`
+command. It acts only for the session that `launch.sh` or the last `--wait` recorded in the run
+dir's `owner` file, and lets the turn end when everything left is waiting on a person, a merger
+runs in the background, nothing is left, the run ended or `--detach` dropped it, or the hook itself
+failed. Claude Code overrides a Stop hook after 8 blocks in a row; a tool call resets
+the count, so waiting for hours is fine.
 
 **A worker is a process, not a session.** Every call is `claude -p` in a per-role **box**
 (`~/.claude/kit/boxes/<role>`: the role's `CLAUDE.md` plus the user's global one, ponytail for the

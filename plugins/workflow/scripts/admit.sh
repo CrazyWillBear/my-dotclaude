@@ -92,7 +92,8 @@ start() {
     # worker never needs `git merge` (its permission layer denies it). Diverged/dirty: left alone.
     safe_git "$(worktree_of "$n")" merge -q --ff-only "$ORCH_BRANCH" >/dev/null 2>&1 || :
     provision "$n" 2>"$TMP/prov-$n.msg"; rc=$?
-    [ "$rc" -ne 2 ] || { echo "deferred #$n no time left in this call to provision its env; admitted on the next pass"; return 2; }
+    # Recorded until a --next pass retries it: stop-guard.sh keeps the session on the run meanwhile.
+    [ "$rc" -ne 2 ] || { : >"$RUN_DIR/deferred"; echo "deferred #$n no time left in this call to provision its env; admitted on the next pass"; return 2; }
     [ "$rc" -eq 0 ] || { hold "$n" "$(tail -1 "$TMP/prov-$n.msg")"; return 1; }
     # Write-ahead: `admitted` before the module starts. A crash between the two leaves an in-flight
     # issue with no module, which --wait holds; the other order could admit it twice.
@@ -113,13 +114,24 @@ final_line() {
 
 [ -n "$NESTED" ] || [ "$2" != --next ] || paused_lines
 
-# A fold whose post-fold check failed is committed on the run branch until the merger fixes it: no
-# new worktree or fast-forward may start from that tree meanwhile.
-PF="$(grep -lx 'post-fold' "$RUN_DIR"/issue-*/paused 2>/dev/null | head -1 | sed 's|.*/issue-\([0-9]*\)/paused|\1|')"
+# A fold whose post-fold check has not passed (running, failed, or no verdict) is committed on the run
+# branch all the same: no new worktree or fast-forward may start from that tree meanwhile.
+PF="$(held_by 'post-fold|checking|unchecked')"
+# A merger commits before it runs its done-check: a conflict with commits above check.base is as
+# unpassed as the rest. (An uncommitted conflict leaves the tip alone and admission goes on.)
+C="$(held_by conflict)"
+if [ -z "$PF" ] && [ -n "$C" ]; then
+    { B="$(check_base "$C")" && [ "$(git -C "$ORCH_WT" rev-parse HEAD)" = "$B" ]; } || PF="$C"
+fi
 
 if [ -n "$PF" ]; then
-    echo "paused: no new work while #$PF's post-fold fix is pending (see its conflict line; --merged $PF lifts this)"
-    final_line || echo "waiting: the post-fold fix on #$PF"
+    case "$(pause_state "$PF")" in
+        post-fold) WHAT="fix is pending" ;;
+        conflict) WHAT="merge is committed and has not passed" ;;
+        *) WHAT="check has not passed" ;;
+    esac
+    echo "paused: no new work while #$PF's post-fold $WHAT (see its line above)"
+    final_line || echo "waiting: the post-fold $WHAT on #$PF"
     exit 0
 fi
 
@@ -168,6 +180,8 @@ for n in $READY; do
     [ "$rc" -ne 0 ] || BUSY=$((BUSY + 1))
     [ "$rc" -ne 2 ] || DEFERRED=1
 done
+# Cleared only after the pass: a call killed mid-retry leaves the record for the next one.
+[ "$DEFERRED" -eq 1 ] || rm -f "$RUN_DIR/deferred"
 # Every pick held and nothing running: the next pass sees them held and may find others.
 # It terminates — each pass holds at least one more issue or starts one. A DEFERRED pick does
 # neither (the call's budget did not change), so that case stops and waits for a fresh call.

@@ -37,6 +37,7 @@ load_run "$1"
 # The run lock, held to the end: no admit.sh or handle-report.sh (one that outlived its Bash call
 # included) may start, admit or fold while the run is reviewed, pushed and torn down.
 run_lock strict
+rm -f "$RUN_DIR/owner"   # the run is over: stop-guard.sh holds no turn open for it
 cd "$ORCH_WT" || die "no orchestration worktree at $ORCH_WT"
 TMP="$(mktemp -d)" || die "cannot create a temp dir"
 trap 'rm -rf "${TMP:?}"' EXIT
@@ -49,6 +50,7 @@ STOPPED=0; STUCK=""
 INF="$(run_state in_flight)" || exit 1
 for n in $INF; do
     if ! exited "$n"; then group_kill "$n" && STOPPED=$((STOPPED + 1)) || STUCK="$STUCK #$n"; fi
+    drop_check "$n"   # an unchecked merge never reaches the PR
 done
 REAPED="$(bash "$INFRA/reap.sh" "$RUNID/" 2>&1 | tail -1)"
 HEAD="$(git rev-parse HEAD)"

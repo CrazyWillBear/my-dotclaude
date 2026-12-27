@@ -74,7 +74,10 @@ assert_contains "admit.sh --next" "$BODY" 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/a
 assert_contains "handle-report.sh --wait" "$BODY" 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/handle-report.sh" <runid> --wait'
 assert_contains "the Bash timeout covers every call" "$BODY" "**Every call here gets a 10-minute Bash timeout (\`timeout: 600000\`)**"
 assert_contains "until nothing-to-do" "$BODY" "until it prints \`nothing-to-do:\`"
-assert_matches "never polls" "$BODY" "never poll"
+assert_contains "waiting: means call --wait again" "$BODY" "call \`--wait\` again **now** and never end your turn"
+assert_contains "because nothing wakes it" "$BODY" "nothing wakes you when a worker finishes"
+assert_contains "stopping the loop detaches first" "$BODY" "**To stop the loop**"
+assert_contains "and never to get out of a wait" "$BODY" "Never detach to get out of an ordinary \`waiting:\`."
 assert_contains "--wait runs in the foreground" "$BODY" "Run it in the **foreground** — never \`run_in_background\`"
 
 echo "test: the report table — the human-only relays and the merger"
@@ -103,7 +106,7 @@ assert_contains "one merger per conflict line, never two at once" "$BODY" "one m
 assert_contains "no --wait while a merger works" "$BODY" "no \`--wait\` runs while it works"
 case "$BODY" in *"compacted since"*) no "a compaction does not end a merger" ;; *) ok "a compaction is no reason for --again" ;; esac
 assert_contains "a conflict-stop is held only with the merger gone" "$BODY" "\`handle-report.sh <runid> --hold N --merger-stopped\`"
-assert_contains "a merger that cannot clean stops the loop, its claim left" "$BODY" "it returns \`cannot clean …\` → stop the loop and report it verbatim; leave the claim (folds stay queued)"
+assert_contains "a merger that cannot clean stops the loop, its claim left" "$BODY" "it returns \`cannot clean …\` → \`handle-report.sh <runid> --detach\`, then stop the loop and report it verbatim; leave the claim (folds stay queued)"
 assert_not_contains "cannot clean is never held" "$BODY" "\`cannot clean …\` → \`handle-report.sh <runid> --hold"
 assert_not_contains "nor grouped with a conflict-stop" "$BODY" "or it returns \`cannot clean …\`"
 assert_contains "a recorded merger is never spawned again" "$BODY" "| \`merging #N since … — …\` | a merger claimed #N, and no merger is running"

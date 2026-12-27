@@ -241,6 +241,7 @@ mkdir "$REPO/.orchestrate"
 cat >"$REPO/.orchestrate/provision.sh" <<'HOOK'
 #!/usr/bin/env bash
 echo "$*" >>"$STUB_LOG.provision"
+[ ! -e "$ORCH_RUN_ROOT/$1/deferred" ] || echo "$2" >>"$STUB_LOG.record-kept"
 [ "$2" != 31 ] || { echo "no postgres" >&2; exit 3; }
 [ "$2" != 33 ] || { echo "postgres://u:pw@h/db"; exit 0; }
 echo "DATABASE_URL=postgres://secret/db$2"
@@ -289,9 +290,12 @@ json.dump(g, open(sys.argv[1], "w"))
 PY
 ORCH_BUDGET=30 run r12 --next
 assert_contains "no time left → deferred, not held" "$OUT" "deferred #33"
+assert_equals "and recorded, so stop-guard.sh keeps the session on it" "$(ls "$ORCH_RUN_ROOT/r12/deferred" 2>/dev/null)" "$ORCH_RUN_ROOT/r12/deferred"
 assert_not_contains "and not held" "$OUT" "held #33"
 run r12 --next
 assert_contains "a stray line holds it" "$OUT" "held #33 provision.sh printed a line that is not a valid NAME=VALUE pair"
+assert_equals "it outlasts the retry itself: a call killed while provisioning loses nothing" "$(head -1 "$STUB_LOG.record-kept" 2>/dev/null)" "33"
+assert_equals "the retrying pass clears the record" "$(ls "$ORCH_RUN_ROOT/r12/deferred" 2>/dev/null)" ""
 assert_not_contains "without quoting the credential" "$OUT$(cat "$ORCH_RUN_ROOT/r12/log.jsonl" 2>/dev/null)" "pw@h"
 
 echo "test: a deferred pick with nothing in flight stops instead of re-running itself forever"
@@ -336,6 +340,25 @@ assert_equals "and starts nothing" "$(cat "$STUB_LOG.run")" ""
 rm -f "$ORCH_RUN_ROOT/r13/issue-99/paused"
 run r13 --next
 assert_contains "it admits once the fix landed (so the guard was what stopped it)" "$OUT" "admitted #40"
+
+echo "test: a merger's committed, unpassed merge pauses admission too; a bare conflict does not"
+GRAPH="$WORK/graph-cm.json"
+cat >"$GRAPH" <<'JSON'
+{"issues":[
+ {"n":43,"title":"m","state":"open","labels":["ready-for-agent"],"tier":"trivial","body":"","comments":"","blockedBy":[]}
+],"blockerStates":{},"mockDebtOpen":[]}
+JSON
+git -C "$REPO" worktree add -q -b orchestrate-r15 "$WORK/orch15" HEAD
+mkenv r15 3; sed -i "s|^ORCH_WT=.*|ORCH_WT=$WORK/orch15|; s|^ORCH_BRANCH=.*|ORCH_BRANCH=orchestrate-r15|" "$ORCH_RUN_ROOT/r15/run.env"
+mkdir -p "$ORCH_RUN_ROOT/r15/issue-99"; echo conflict >"$ORCH_RUN_ROOT/r15/issue-99/paused"
+git -C "$WORK/orch15" rev-parse HEAD >"$ORCH_RUN_ROOT/r15/issue-99/check.base"
+git -C "$WORK/orch15" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m "merger's merge"
+run r15 --next
+assert_contains "says why it waits" "$OUT" "while #99's post-fold merge is committed and has not passed"
+assert_not_contains "admits nothing" "$OUT" "admitted #"
+git -C "$WORK/orch15" rev-parse HEAD >"$ORCH_RUN_ROOT/r15/issue-99/check.base"   # nothing above it
+run r15 --next
+assert_contains "an uncommitted conflict keeps admitting" "$OUT" "admitted #43"
 REPO="$REPO_MAIN"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

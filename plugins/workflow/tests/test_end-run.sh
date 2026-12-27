@@ -26,7 +26,7 @@ assert_not_contains() { case "$2" in *"$3"*) no "$1 (unexpected '$3')" ;; *) ok 
 export HOME="$WORK/home" ORCH_RUN_ROOT="$WORK/runs" STUB_LOG="$WORK/log" CLAUDE_BOX_ROOT="$WORK/boxes"
 unset CLAUDE_PROJECT_DIR
 WF="$WORK/wf"; mkdir -p "$WF"
-for f in end-run.sh run-env.sh run-log.sh merge-fold.sh with-env.sh; do cp "$REAL_WF/$f" "$WF/"; done
+for f in end-run.sh run-env.sh post-check.sh run-log.sh merge-fold.sh with-env.sh; do cp "$REAL_WF/$f" "$WF/"; done
 # run-log.sh behind a switch: STUB_RUNLOG_FAIL=<command> makes that call fail.
 mv "$WF/run-log.sh" "$WF/run-log-real.sh"
 cat >"$WF/run-log.sh" <<'STUB'
@@ -136,8 +136,10 @@ git -C "$REPO" worktree remove --force "$REPO/.worktrees/r9/issue-31"; git -C "$
 git -C "$REPO" branch -q -D issue-31 orchestrate-r9; rmdir "$REPO/.worktrees/r9"
 
 echo "test: a run with merged slices pushes and opens ONE PR that closes them"
+echo sess-a >"$ORCH_RUN_ROOT/r1/owner"
 OUT="$(bash "$WF/end-run.sh" r1 2>"$WORK/err")"; RC=$?
 assert_equals "exit 0" "$RC" "0"
+assert_equals "an ended run is owned by no session" "$(ls "$ORCH_RUN_ROOT/r1/owner" 2>/dev/null)" ""
 assert_contains "the PR url" "$OUT" "pr: https://github.com/o/r/pull/7"
 G="$(cat "$STUB_LOG.gh")"
 assert_contains "gh pr create" "$G" "pr
@@ -251,6 +253,47 @@ assert_equals "exit 1" "$RC" "1"
 assert_contains "busy, retry" "$OUT" "error: run r1 is busy"
 assert_equals "gh never called" "$(cat "$STUB_LOG.gh")" ""
 wait "$LOCKER"
+
+echo "test: a merge whose post-fold check has not passed never reaches the PR"
+git -C "$REPO" worktree add -q -b orchestrate-r7 "$WORK/orchwt7" dev
+git -C "$REPO" worktree add -q -b issue-50 "$WORK/wt50" dev
+: >"$WORK/wt50/f50"; git -C "$WORK/wt50" add f50; git -C "$WORK/wt50" -c user.email=t@t.t -c user.name=t commit -qm fifty
+git -C "$REPO" worktree remove "$WORK/wt50"
+git -C "$WORK/orchwt7" -c user.email=t@t.t -c user.name=t merge -q --no-ff --no-edit issue-50
+mkrunenv r7 "$WORK/orchwt7"
+rl append r7 admitted '{"n":50,"tier":"x"}'
+mkdir -p "$ORCH_RUN_ROOT/r7/issue-50"; echo unchecked >"$ORCH_RUN_ROOT/r7/issue-50/paused"
+git -C "$REPO" rev-parse dev >"$ORCH_RUN_ROOT/r7/issue-50/check.base"
+: >"$STUB_LOG.gh"
+OUT="$(bash "$WF/end-run.sh" r7 2>&1)"; RC=$?
+assert_equals "exit 0" "$RC" "0"
+assert_equals "the unchecked merge is off the run branch" "$(git -C "$WORK/orchwt7" rev-parse HEAD)" "$(git -C "$REPO" rev-parse dev)"
+assert_equals "nothing pushed to a PR" "$(cat "$STUB_LOG.gh")" ""
+assert_equals "the issue's work is kept" "$(git -C "$REPO" show-ref --verify --quiet refs/heads/issue-50 && echo yes)" "yes"
+
+echo "test: end-run does not drop an unchecked merge when logged-merged work sits above it"
+git -C "$REPO" worktree add -q -b orchestrate-r8x "$WORK/orch8x" dev
+for n in 60 61; do
+    git -C "$REPO" worktree add -q -b "issue-$n" "$WORK/wt$n" dev
+    : >"$WORK/wt$n/f$n"; git -C "$WORK/wt$n" add "f$n"; git -C "$WORK/wt$n" -c user.email=t@t.t -c user.name=t commit -qm "$n"
+    git -C "$REPO" worktree remove "$WORK/wt$n"
+    git -C "$WORK/orch8x" -c user.email=t@t.t -c user.name=t merge -q --no-ff --no-edit "issue-$n"
+done
+mkrunenv r8x "$WORK/orch8x"; sed -i 's/^ORCH_BRANCH=.*/ORCH_BRANCH=orchestrate-r8x/' "$ORCH_RUN_ROOT/r8x/run.env"
+rl append r8x admitted '{"n":60,"tier":"x"}'
+rl append r8x admitted '{"n":61,"tier":"x"}'; rl append r8x merged "{\"n\":61,\"sha\":\"$(git -C "$WORK/orch8x" rev-parse HEAD)\"}"
+mkdir -p "$ORCH_RUN_ROOT/r8x/issue-60"; echo post-fold >"$ORCH_RUN_ROOT/r8x/issue-60/paused"
+git -C "$REPO" rev-parse dev >"$ORCH_RUN_ROOT/r8x/issue-60/check.base"
+BEFORE="$(git -C "$WORK/orch8x" rev-parse HEAD)"; : >"$STUB_LOG.gh"
+OUT="$(bash "$WF/end-run.sh" r8x 2>&1)"; RC=$?
+assert_equals "exit 1" "$RC" "1"
+assert_contains "names the landed issue" "$OUT" "#61 landed above #60's merge"
+assert_equals "the branch is untouched" "$(git -C "$WORK/orch8x" rev-parse HEAD)" "$BEFORE"
+assert_equals "no PR" "$(cat "$STUB_LOG.gh")" ""
+git -C "$WORK/orch8x" -c user.email=t@t.t -c user.name=t revert -m 1 --no-edit HEAD~1 >/dev/null
+OUT="$(bash "$WF/end-run.sh" r8x 2>&1)"; RC=$?
+assert_equals "once reverted, it finishes" "$RC" "0"
+assert_equals "#61's work is in what it ships" "$(ls "$WORK/orch8x/f61")" "$WORK/orch8x/f61"
 
 echo "test: bad usage fails loud"
 bash "$WF/end-run.sh" >/dev/null 2>&1; assert_equals "no runid" "$?" "1"
