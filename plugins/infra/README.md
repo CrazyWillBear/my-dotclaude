@@ -47,7 +47,7 @@ personal-tools' worktree guard.
 The box `CLAUDE.md` is the role's contract from `boxes/<role>/` followed by the user's global
 `~/.claude/CLAUDE.md` minus its `## Worktrees` section. The planner and implementer also load the
 [ponytail](https://github.com/DietrichGebert/ponytail) plugin, linked at `~/.claude/kit/ponytail`;
-without it or `node` they run without it and say so in the run dir's `stderr.log`.
+without it or `node` they run without it and say so in the run dir's `run.log`.
 
 Models are fixed per tier in `run-issue.sh`; a `~/.claude/model-tiers.json` override is no longer read.
 

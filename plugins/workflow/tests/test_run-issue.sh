@@ -263,7 +263,9 @@ text 2 "$CLEAN"
 run trivial 12 "$WT" "$RD"
 assert_equals "done without ponytail" "$(status)" "done"
 assert_not_contains "no plugin-dir" "$(cat "$STUB_Q/argv.1")" "--plugin-dir"
-assert_contains "warned" "$(cat "$RD/stderr.log")" "without ponytail"
+assert_contains "warned" "$(cat "$WORK/err")" "without ponytail"
+# a crash note quotes stderr.log's last line as the cause
+assert_not_contains "not in stderr.log" "$(cat "$RD/stderr.log" 2>/dev/null)" "ponytail"
 
 # ---------------------------------------------------------------------------
 echo "test 3: standard with a plan lacking Context notes fails before any build"
@@ -423,6 +425,7 @@ reset
 echo 3 >"$STUB_Q/1.rc"; echo "boom" >"$STUB_Q/1.out"
 run trivial 12 "$WT" "$RD"
 assert_contains "crash escalates" "$(status)" "escalate failed: "
+assert_not_contains "crash is not blamed on ponytail" "$(status)" "ponytail"
 reset
 echo 'sleep 5' >"$STUB_Q/1.sh"
 RUN_ISSUE_CALL_TIMEOUT=1 run trivial 12 "$WT" "$RD"

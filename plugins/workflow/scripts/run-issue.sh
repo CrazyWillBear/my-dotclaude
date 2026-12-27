@@ -124,7 +124,7 @@ PONY_DIR="${HOME:-/nonexistent}/.claude/kit/ponytail"
 if [ -d "$PONY_DIR" ] && command -v node >/dev/null 2>&1; then
     PONY=(--plugin-dir "$PONY_DIR")
 else
-    echo "warning: ponytail or node missing — workers run without ponytail" >>"$RD/stderr.log"
+    echo "warning: ponytail or node missing — workers run without ponytail" >&2   # not stderr.log: crash notes quote its last line
 fi
 MCP='{"mcpServers":{}}'
 has_label "$ISSUE" needs-browser \

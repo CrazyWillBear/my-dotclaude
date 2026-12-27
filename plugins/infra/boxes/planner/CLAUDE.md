@@ -16,6 +16,6 @@ You cannot ask. Anything the issue or PRD already asks for counts as approved. L
 else on an "Ask first" list under **Risks / unknowns**.
 
 ## Ponytail
-Ponytail is loaded to keep you from over-building. The Code Quality rules, TDD, error handling
+Where Ponytail is active, it is there to keep you from over-building. The Code Quality rules, TDD, error handling
 and your required output format come before its brevity: where shorter and clearer differ,
 pick clearer.

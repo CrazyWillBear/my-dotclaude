@@ -126,7 +126,7 @@ run
 assert_contains "a cleared box file (no refresh token) is never copied" "$(cat "$HOME/.claude/.credentials.json")" '"refreshToken":"reviewer"'
 
 echo "test: each box gets its contract plus the user's global CLAUDE.md, minus Worktrees"
-printf '# G\nINTRO-LINE\n\n## Kept\nKEPT-LINE\n\n## Worktrees\n\nWT-LINE\n### sub\nWT-SUB\n\n## After\nAFTER-LINE\n' >"$HOME/.claude/CLAUDE.md"
+printf '# G\nINTRO-LINE\n\n## Kept\nKEPT-LINE\n\n## Worktrees\n\nWT-LINE\n```bash\n# a comment, not a heading\ngit worktree add WT-FENCED\n```\n### sub\nWT-SUB\n\n## After\nAFTER-LINE\n' >"$HOME/.claude/CLAUDE.md"
 run
 for role in implementer planner reviewer; do
     md="$(cat "$BOXES/$role/CLAUDE.md")"
@@ -136,6 +136,7 @@ for role in implementer planner reviewer; do
     assert_contains "$role: section after Worktrees" "$md" "AFTER-LINE"
     assert_not_contains "$role: no Worktrees section" "$md" "WT-LINE"
     assert_not_contains "$role: nor its subsections" "$md" "WT-SUB"
+    assert_not_contains "$role: nor a fenced comment's tail" "$md" "WT-FENCED"
 done
 rm -f "$HOME/.claude/CLAUDE.md"
 run
@@ -170,6 +171,15 @@ done
 printf '{"plugins":{}}\n' >"$HOME/.claude/plugins/installed_plugins.json"
 run
 assert_equals "uninstalled: link removed" "$(readlink "$PONY_LINK")" ""
+
+echo "test: a real directory at the ponytail link is refused, not linked into"
+jq -n --arg p "$WORK/cache/ponytail/1.0" '{plugins: {"ponytail@ponytail": [{installPath: $p}]}}' \
+    >"$HOME/.claude/plugins/installed_plugins.json"
+mkdir -p "$PONY_LINK"
+run
+assert_contains "real dir: stderr names the path" "$ERR" "$PONY_LINK"
+if [ ! -e "$PONY_LINK/1.0" ]; then ok "real dir: no link nested inside"; else no "real dir: nested link created"; fi
+rmdir "$PONY_LINK"
 
 echo "test: CLAUDE_BOX_ROOT moves the boxes"
 CLAUDE_BOX_ROOT="$WORK/alt-boxes" run

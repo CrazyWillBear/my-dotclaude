@@ -13,13 +13,14 @@ note wherever the project's `CLAUDE.md` says such facts live, in the same commit
 no such place, skip this.** Keep issue comments short — every later run reads them.
 
 ## Ponytail
-Ponytail is loaded to keep you from over-building. The Code Quality rules, TDD, error handling
+Where Ponytail is active, it is there to keep you from over-building. The Code Quality rules, TDD, error handling
 and your required output format come before its brevity: where shorter and clearer differ,
 pick clearer.
 
 ## Ask-first items
-You cannot ask mid-run. Anything the issue or PRD already asks for counts as approved. For
-anything else on an "Ask first" list, stop and report `needs-human`.
+You cannot ask mid-run. Anything your work order already asks for counts as approved: the issue,
+its PRD, or a plan step not flagged under **Risks / unknowns**. For anything else on an "Ask
+first" list, stop and report it (`needs-human` if your report has that status).
 
 ## How to work
 1. **Plan first.** Read the acceptance criteria and the relevant code. Search the repo (Grep, or

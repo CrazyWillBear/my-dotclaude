@@ -44,36 +44,37 @@ mkdir -p "$HOME_DIR/.claude/kit" || exit 1
 # ponytail: concurrent SessionStarts race the unlink/create; the winner's link is equally valid
 ln -sfn "$ROOT" "$LINK" 2>/dev/null || [ -L "$LINK" ]
 
-# --- personal-tools -----------------------------------------------------------------
+# --- personal-tools and ponytail ----------------------------------------------------
 CFG="${CLAUDE_CONFIG_DIR:-$HOME_DIR/.claude}"
 PT_LINK="$HOME_DIR/.claude/kit/personal-tools"
-PT=""
+PONY_LINK="$HOME_DIR/.claude/kit/ponytail"
+
+# installed_plugin <name> — its install path from installed_plugins.json, nothing if unknown
+installed_plugin() {
+    [ -f "$CFG/plugins/installed_plugins.json" ] && command -v jq >/dev/null 2>&1 || return 0
+    jq -r --arg p "$1@" 'first(.plugins | to_entries[] | select(.key | startswith($p))
+        | .value[0].installPath) // empty' "$CFG/plugins/installed_plugins.json" 2>/dev/null
+}
+# kit_link <link> <dir> — point link at dir, if there is one; a real file at link is never replaced
+kit_link() {
+    [ -n "$2" ] && [ -d "$2" ] || return 0
+    if [ -e "$1" ] && [ ! -L "$1" ]; then
+        echo "infra: $1 exists and is not a symlink — remove it so the worker boxes can reach the plugin" >&2
+    else
+        ln -sfn "$2" "$1" 2>/dev/null || [ -L "$1" ]
+    fi
+}
+
 if [ -d "$ROOT/../personal-tools/scripts" ]; then
     PT="$(cd "$ROOT/../personal-tools" && pwd -P)"
-elif [ -f "$CFG/plugins/installed_plugins.json" ] && command -v jq >/dev/null 2>&1; then
-    PT="$(jq -r 'first(.plugins | to_entries[] | select(.key | startswith("personal-tools@"))
-                 | .value[0].installPath) // empty' "$CFG/plugins/installed_plugins.json" 2>/dev/null)"
+else
+    PT="$(installed_plugin personal-tools)"
 fi
-if [ -n "$PT" ] && [ -d "$PT" ]; then
-    if [ -e "$PT_LINK" ] && [ ! -L "$PT_LINK" ]; then
-        echo "infra: $PT_LINK exists and is not a symlink — remove it so the worker boxes can reach personal-tools" >&2
-    else
-        ln -sfn "$PT" "$PT_LINK" 2>/dev/null || [ -L "$PT_LINK" ]
-    fi
-fi
+kit_link "$PT_LINK" "$PT"
 
-# --- ponytail -----------------------------------------------------------------------
-PONY_LINK="$HOME_DIR/.claude/kit/ponytail"
-PONY=""
-if [ -f "$CFG/plugins/installed_plugins.json" ] && command -v jq >/dev/null 2>&1; then
-    PONY="$(jq -r 'first(.plugins | to_entries[] | select(.key | startswith("ponytail@"))
-                   | .value[0].installPath) // empty' "$CFG/plugins/installed_plugins.json" 2>/dev/null)"
-fi
-if [ -n "$PONY" ] && [ -d "$PONY" ]; then
-    ln -sfn "$PONY" "$PONY_LINK" 2>/dev/null
-elif [ -L "$PONY_LINK" ]; then
-    rm -f "$PONY_LINK"
-fi
+PONY="$(installed_plugin ponytail)"
+[ -n "$PONY" ] && [ -d "$PONY" ] || { [ ! -L "$PONY_LINK" ] || rm -f "$PONY_LINK"; }   # uninstalled
+kit_link "$PONY_LINK" "$PONY"
 
 # --- worker boxes -------------------------------------------------------------------
 # box_rules <role> — the role's contract, then the user's global rules
@@ -81,7 +82,8 @@ box_rules() {
     cat "$ROOT/boxes/$1/CLAUDE.md"
     [ -f "$CFG/CLAUDE.md" ] || return 0
     printf '\n---\n\nThe rest is the global CLAUDE.md of the user you work for. Where it conflicts with the\ncontract above, the contract wins.\n\n'
-    awk '/^##? /{ skip = ($0 == "## Worktrees") } !skip' "$CFG/CLAUDE.md"
+    # a "# comment" inside a fenced block is not a heading
+    awk '/^[[:space:]]*(```|~~~)/{ fence = !fence } !fence && /^##? /{ skip = ($0 == "## Worktrees") } !skip' "$CFG/CLAUDE.md"
 }
 BOX_ROOT="${CLAUDE_BOX_ROOT:-$HOME_DIR/.claude/kit/boxes}"
 

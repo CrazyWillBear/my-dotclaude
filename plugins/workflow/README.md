@@ -86,8 +86,8 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    worker worktrees and branches whose work is already on the run branch).
 
 **A worker is a process, not a session.** Every call is `claude -p` in a per-role **box**
-(`~/.claude/kit/boxes/<role>`: the role's `CLAUDE.md` and none of the user's plugins, skills,
-memory or MCP servers). The module's run dir holds each role's event stream, the review ledger
+(`~/.claude/kit/boxes/<role>`: the role's `CLAUDE.md` plus the user's global one, ponytail for the
+planner and implementer, and none of the user's other plugins, skills, memory or MCP servers). The module's run dir holds each role's event stream, the review ledger
 and the status. Fix rounds resume the implementer's session with the review's findings.
 
 **The issue thread is the bus.** The module posts the `**Plan**`, each `**Review round**`, a
@@ -115,8 +115,8 @@ issue: the slices close when you merge it.
   attempt number across turns hallucinates (#77's 1.84M-token loop rebuilt the same issues). Prose
   can only be grep-tested; a script gets fixtures.
 - **Why boxed one-shot workers.** A full user config costs a worker ~44k tokens before it reads its
-  task (hundreds of MCP tools, every plugin skill, the global `CLAUDE.md`, memory); a box costs
-  ~21k, the reviewer box ~7k. One-shot processes also leave no registry rows (one machine had 394
+  task (hundreds of MCP tools, every plugin skill, memory); a box carries only the rules a worker
+  needs. One-shot processes also leave no registry rows (one machine had 394
   finished `orch-*` sessions).
 - **Why one status file.** A module that pauses on a question exits and is resumed with the
   answer, so nothing waits alive, and the orchestrator reads one line per issue instead of a
