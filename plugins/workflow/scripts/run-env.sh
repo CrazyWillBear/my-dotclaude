@@ -74,6 +74,10 @@ split_inflight() {
         else WAITSET+=("$n"); fi
     done
 }
+# merger_holds — the issue whose conflict a merger is resolving on the orchestration branch,
+# if any. While one is, nothing else may land there: a fold that arrives mid-merge is undone by
+# the merger's own reset/abort (a lost merge commit, seen twice).
+merger_holds() { grep -lE '^(conflict|post-fold)$' "$RUN_DIR"/issue-*/paused 2>/dev/null | head -1 | sed 's|.*/issue-\([0-9]*\)/paused|\1|'; }
 # paused_lines — for every paused issue, the actionable line it was paused with (line 2 of its
 # `paused` file; line 1 is the state). Re-printed by every --wait and --next until resolved: a call
 # that died after pausing must not lose a conflict or a question. Once a merger claimed #N with

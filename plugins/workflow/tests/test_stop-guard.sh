@@ -98,6 +98,16 @@ paused r1 11 conflict "conflict #11 f" "merging 1798000000"
 stop s1 "$PLUGIN_ROOT" '{"background_tasks": []}'
 assert_contains "blocked, so --wait prints the recovery line" "$(reason)" "r1 --wait"
 
+echo "test: a queued fold waits on its merger; with no merger left, --wait has it to land"
+reset; mkrun r1 s1 11 12
+paused r1 11 conflict "conflict #11 f"
+paused r1 12 fold-queued "queued #12 behind #11"
+stop s1
+may_end "queued behind a merger"
+rm "$ORCH_RUN_ROOT/r1/issue-11/paused"; rl append r1 merged '{"n":11}'
+stop s1
+assert_contains "stranded: blocked" "$(reason)" "#12"
+
 echo "test: nothing in flight — the turn ends"
 reset; mkrun r1 s1 11 12
 rl append r1 merged '{"n":11}'; rl append r1 held '{"n":12}'

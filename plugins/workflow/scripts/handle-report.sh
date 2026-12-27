@@ -126,10 +126,6 @@ kill_worker() {
     return "$rc"
 }
 
-# merger_holds — the issue whose conflict a merger is resolving on the orchestration branch,
-# if any. While one is, nothing else may land there: a fold that arrives mid-merge is undone by
-# the merger's own reset/abort (a lost merge commit, seen twice).
-merger_holds() { grep -lE '^(conflict|post-fold)$' "$RUN_DIR"/issue-*/paused 2>/dev/null | head -1 | sed 's|.*/issue-\([0-9]*\)/paused|\1|'; }
 # drain_folds — once the merger is done, land the folds that waited for it (one at a time: a
 # conflict among them pauses the rest again).
 drain_folds() {

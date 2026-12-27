@@ -33,6 +33,13 @@ waitable() (
     inf="$(run_state in_flight)" || exit 1
     # shellcheck disable=SC2086
     split_inflight $inf
+    # A fold queued behind a merger that is gone (a --merged / --hold that died mid-drain) is not
+    # waiting on anyone: --wait drains it before it builds its wait set, so it counts here.
+    if [ -z "$(merger_holds)" ]; then
+        for n in $inf; do
+            [ "$(head -1 "$(issue_dir "$n")/paused" 2>/dev/null)" != fold-queued ] || WAITSET+=("$n")
+        done
+    fi
     [ "${#WAITSET[@]}" -eq 0 ] || printf '#%s ' "${WAITSET[@]}"
 )
 
