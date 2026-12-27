@@ -372,5 +372,28 @@ git -C "$(orch)" commit -q --allow-empty -m fix
 run --merged 1
 assert_contains "recorded" "$OUT" "merged #1"
 
+echo "test: giving one issue up never takes another's logged-merged work off the branch"
+newrun z 5 6
+git -C "$(orch)" merge -q --no-ff --no-edit issue-6   # a fold whose call lost its pause
+M6="$(tip)"
+run --wait
+assert_contains "#5 lands above it" "$OUT" "merged #5"
+: >"$CTL/z/fail"
+run --wait
+assert_contains "#6 is found on the branch and checked" "$OUT" "conflict #6 post-fold"
+BEFORE="$(tip)"
+run --hold 6
+assert_equals "--hold refuses" "$RC" "1"
+assert_contains "naming the landed issue" "$OUT" "#5 landed above #6's merge"
+assert_contains "and the way on" "$OUT" "revert -m 1 $M6"
+assert_equals "nothing changed" "$(tip)" "$BEFORE"
+assert_equals "#5 is still on the branch" "$(landed 5)" "yes"
+assert_equals "#6 still parked" "$(state_of 6)" "post-fold"
+git -C "$(orch)" revert -m 1 --no-edit "$M6" >/dev/null
+run --hold 6
+assert_contains "once reverted, held" "$OUT" "held #6"
+assert_equals "#5 keeps its work" "$(cat "$(orch)/z-5" 2>/dev/null)" "5"
+assert_equals "#6's is gone" "$(ls "$(orch)/z-6" 2>/dev/null)" ""
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

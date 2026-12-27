@@ -260,14 +260,25 @@ set_aside() {
     git -C "$ORCH_WT" reset -q --hard --no-recurse-submodules "$rev" && git -C "$ORCH_WT" clean -fdq
 }
 # drop_check <N> — #N is being given up while its merge has not passed (held, or the run ends): stop
-# the check and take the merge, and whatever was committed on it, off the run branch. Nothing else
-# lands meanwhile, so all of it is #N's. A merge a merger already reverted is left as it is.
+# the check and take the merge, and whatever was committed on it, off the run branch. A merge a
+# merger already reverted is left as it is. Work logged as merged never leaves the branch: fold()
+# sets check.base below a merge it finds already there, so another issue may have landed since, and
+# then only a person can take #N's out (a revert, which this then accepts).
 drop_check() {
     case "$(pause_state "$1")" in checking|unchecked|post-fold|conflict) ;; *) return 0 ;; esac
     stop_check "$1"
     local base
     base="$(check_base "$1")" || die "cannot tell where #$1's merge starts ($(issue_dir "$1")/check.base) — take it off $ORCH_BRANCH by hand, then write the branch's tip into that file"
     ! git -C "$ORCH_WT" diff --quiet "$base" HEAD || return 0
+    local log k sha m
+    log="$(runlog replay "$RUNID")" || die "cannot read the run log — #$1's merge is left where it is"
+    while read -r k sha; do
+        git -C "$ORCH_WT" merge-base --is-ancestor "$sha" HEAD 2>/dev/null \
+            && ! git -C "$ORCH_WT" merge-base --is-ancestor "$sha" "$base" || continue
+        m="$(check_merge "$1")" || die "cannot locate #$1's merge — nothing changed"
+        ! reverted "$m" || return 0
+        die "#$k landed above #$1's merge, so taking #$1's off would take #$k's with it — nothing changed. Revert it instead (git -C $ORCH_WT revert -m 1 $m), then run this again"
+    done < <(jq -Rr 'fromjson? | select(type == "object" and .event == "merged") | "\(.n) \(.sha)"' <<<"$log")
     set_aside "$1" "$base" || die "could not take #$1's unchecked merge off $ORCH_BRANCH"
 }
 

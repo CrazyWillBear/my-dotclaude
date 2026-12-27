@@ -271,6 +271,30 @@ assert_equals "the unchecked merge is off the run branch" "$(git -C "$WORK/orchw
 assert_equals "nothing pushed to a PR" "$(cat "$STUB_LOG.gh")" ""
 assert_equals "the issue's work is kept" "$(git -C "$REPO" show-ref --verify --quiet refs/heads/issue-50 && echo yes)" "yes"
 
+echo "test: end-run does not drop an unchecked merge when logged-merged work sits above it"
+git -C "$REPO" worktree add -q -b orchestrate-r8x "$WORK/orch8x" dev
+for n in 60 61; do
+    git -C "$REPO" worktree add -q -b "issue-$n" "$WORK/wt$n" dev
+    : >"$WORK/wt$n/f$n"; git -C "$WORK/wt$n" add "f$n"; git -C "$WORK/wt$n" -c user.email=t@t.t -c user.name=t commit -qm "$n"
+    git -C "$REPO" worktree remove "$WORK/wt$n"
+    git -C "$WORK/orch8x" -c user.email=t@t.t -c user.name=t merge -q --no-ff --no-edit "issue-$n"
+done
+mkrunenv r8x "$WORK/orch8x"; sed -i 's/^ORCH_BRANCH=.*/ORCH_BRANCH=orchestrate-r8x/' "$ORCH_RUN_ROOT/r8x/run.env"
+rl append r8x admitted '{"n":60,"tier":"x"}'
+rl append r8x admitted '{"n":61,"tier":"x"}'; rl append r8x merged "{\"n\":61,\"sha\":\"$(git -C "$WORK/orch8x" rev-parse HEAD)\"}"
+mkdir -p "$ORCH_RUN_ROOT/r8x/issue-60"; echo post-fold >"$ORCH_RUN_ROOT/r8x/issue-60/paused"
+git -C "$REPO" rev-parse dev >"$ORCH_RUN_ROOT/r8x/issue-60/check.base"
+BEFORE="$(git -C "$WORK/orch8x" rev-parse HEAD)"; : >"$STUB_LOG.gh"
+OUT="$(bash "$WF/end-run.sh" r8x 2>&1)"; RC=$?
+assert_equals "exit 1" "$RC" "1"
+assert_contains "names the landed issue" "$OUT" "#61 landed above #60's merge"
+assert_equals "the branch is untouched" "$(git -C "$WORK/orch8x" rev-parse HEAD)" "$BEFORE"
+assert_equals "no PR" "$(cat "$STUB_LOG.gh")" ""
+git -C "$WORK/orch8x" -c user.email=t@t.t -c user.name=t revert -m 1 --no-edit HEAD~1 >/dev/null
+OUT="$(bash "$WF/end-run.sh" r8x 2>&1)"; RC=$?
+assert_equals "once reverted, it finishes" "$RC" "0"
+assert_equals "#61's work is in what it ships" "$(ls "$WORK/orch8x/f61")" "$WORK/orch8x/f61"
+
 echo "test: bad usage fails loud"
 bash "$WF/end-run.sh" >/dev/null 2>&1; assert_equals "no runid" "$?" "1"
 bash "$WF/end-run.sh" nope >/dev/null 2>&1; assert_equals "unlaunched run" "$?" "1"
