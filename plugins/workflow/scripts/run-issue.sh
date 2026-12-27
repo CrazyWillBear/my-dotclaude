@@ -115,7 +115,7 @@ case "$TIER" in
     trivial|standard) IMPL=(haiku xhigh 200000); ADV=(--advisor sonnet); REV=(sonnet medium) ;;
     complex)          IMPL=(opus medium 300000); ADV=();                REV=(opus medium) ;;
 esac
-# The standard planner is sonnet medium, autocompact 350000 (plan_turn).
+# The standard planner is sonnet high, autocompact 350000 (plan_turn).
 
 BOXES="${CLAUDE_BOX_ROOT:-${HOME:-/nonexistent}/.claude/kit/boxes}"
 MCP='{"mcpServers":{}}'
@@ -256,7 +256,7 @@ take_plan() {
 }
 
 plan_turn() {
-    base_argv planner sonnet medium 350000
+    base_argv planner sonnet high 350000
     ARGV+=(--tools "Read,Grep,Glob,Bash" --add-dir "$WT" --disallowedTools "${RO_DENY[@]}")
     printf '%s\n' "You are the PLANNER for \
 issue #$ISSUE (tier $TIER), run $RUNID. You plan; you never edit. A cheaper model will execute your plan with an

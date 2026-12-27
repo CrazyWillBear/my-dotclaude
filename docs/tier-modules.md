@@ -38,7 +38,7 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 | tier | flow | review |
 |---|---|---|
 | **trivial** | haiku `xhigh` implements, with `--advisor sonnet` | sonnet `medium` |
-| **standard** | sonnet `medium` planner explores and writes the plan, then exits → haiku `xhigh` implements with `--advisor sonnet` | sonnet `medium` |
+| **standard** | sonnet `high` planner explores and writes the plan, then exits → haiku `xhigh` implements with `--advisor sonnet` | sonnet `medium` |
 | **complex** | opus `medium` gets the whole issue, plans first, then builds in one context | opus `medium` |
 
 - **Advisor** = Claude Code's built-in advisor (`claude -p --model haiku --advisor sonnet`,
