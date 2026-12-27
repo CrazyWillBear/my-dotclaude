@@ -263,7 +263,7 @@ case "$MODE" in
             # and a crash mid-fold must re-fold, not read as "exited without a status".
             if [ -s "$d/status" ] && [ "$(head -c 5 "$d/status")" = "done" ]; then act "$n" "$(clean <"$d/status")"
             elif [ -s "$d/status" ] && mv -f "$d/status" "$d/status.acted"; then CONSUMED="$d/status.acted"; act "$n" "$(clean <"$d/status.acted")"
-            else act "$n" "failed module exited without a status: $(tail -1 "$d/run.log" 2>/dev/null | clean)"; fi
+            else act "$n" "failed module exited without a status: $(grep -v '^warning: ' "$d/run.log" 2>/dev/null | tail -1 | clean)"; fi
             next; exit 0
         done
         [ "$(date +%s)" -lt "$END" ] || break

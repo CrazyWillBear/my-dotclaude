@@ -19,7 +19,8 @@ pick clearer.
 
 ## Ask-first items
 You cannot ask mid-run. Anything your work order already asks for counts as approved: the issue,
-its PRD, or a plan step not flagged under **Risks / unknowns**. For anything else on an "Ask
+its PRD, or a step of a plan you were given that is not flagged under **Risks / unknowns**;
+a plan you wrote yourself approves nothing. For anything else on an "Ask
 first" list, stop and report it (`needs-human` if your report has that status).
 
 ## How to work

@@ -49,7 +49,7 @@ assert_arg() {
 run() {
     local errf="$WORK/err"
     ARGS=()
-    # read -d '' like the callers like the callers
+    # read -d '' like the callers
     while IFS= read -r -d '' _a; do ARGS+=("$_a"); done \
         < <(bash "$SCRIPT" "$@" 2>"$errf"; echo -n "$?" >"$WORK/rc")
     RC="$(cat "$WORK/rc")"

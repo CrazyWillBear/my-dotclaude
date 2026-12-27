@@ -73,7 +73,7 @@ fi
 kit_link "$PT_LINK" "$PT"
 
 PONY="$(installed_plugin ponytail)"
-[ -n "$PONY" ] && [ -d "$PONY" ] || { [ ! -L "$PONY_LINK" ] || rm -f "$PONY_LINK"; }   # uninstalled
+if [ ! -d "$PONY" ] && [ -L "$PONY_LINK" ]; then rm -f "$PONY_LINK"; fi   # uninstalled
 kit_link "$PONY_LINK" "$PONY"
 
 # --- worker boxes -------------------------------------------------------------------

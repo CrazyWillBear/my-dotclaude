@@ -149,6 +149,9 @@ assert_equals "## Worktrees heading" "$(grep -cx '## Worktrees' "$GLOBAL")" "1"
 assert_equals "Code Quality heading" \
     "$(grep -cxF '## Code Quality (INCREDIBLY IMPORTANT, READ CAREFULLY!!!)' "$GLOBAL")" "1"
 
+echo "test: a plan the implementer wrote itself approves nothing"
+assert_contains "self-written plans" "$(cat "$ROOT_P/boxes/implementer/CLAUDE.md")" 'a plan you wrote yourself approves nothing'
+
 echo "test: the contracts translate ask-first and rank Ponytail below the quality rules"
 assert_contains "implementer: ask-first becomes needs-human" "$(cat "$ROOT_P/boxes/implementer/CLAUDE.md")" 'needs-human'
 assert_contains "implementer: issue/PRD counts as approval" "$(cat "$ROOT_P/boxes/implementer/CLAUDE.md")" 'counts as approved'
