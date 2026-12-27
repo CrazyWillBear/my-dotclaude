@@ -40,10 +40,14 @@ relink the shared link mid-run.
 ## Boxes
 
 A box is a per-role `CLAUDE_CONFIG_DIR` at `~/.claude/kit/boxes/<role>`, built by `link-kit.sh`:
-the user's credentials (symlinked), the role's `CLAUDE.md` from `boxes/<role>/`, and a
-`settings.json` with auto-memory off — none of the user's MCP servers, plugins, skills, memory or
-global `CLAUDE.md`. The implementer box also runs personal-tools' worktree guard. A worker
-starts on ~21k tokens (a reviewer on ~7k) instead of a full config's ~44k.
+the user's credentials (symlinked), a `CLAUDE.md`, and a `settings.json` with auto-memory off —
+none of the user's MCP servers, plugins, skills or memory. The implementer box also runs
+personal-tools' worktree guard.
+
+The box `CLAUDE.md` is the role's contract from `boxes/<role>/` followed by the user's global
+`~/.claude/CLAUDE.md` minus its `## Worktrees` section. The planner and implementer also load the
+[ponytail](https://github.com/DietrichGebert/ponytail) plugin, linked at `~/.claude/kit/ponytail`;
+without it or `node` they run without it and say so in the run dir's `stderr.log`.
 
 Models are fixed per tier in `run-issue.sh`; a `~/.claude/model-tiers.json` override is no longer read.
 

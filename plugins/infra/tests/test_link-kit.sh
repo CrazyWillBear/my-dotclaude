@@ -125,6 +125,52 @@ rm -f "$BOXES/planner/.credentials.json"; printf '{"claudeAiOauth":{"accessToken
 run
 assert_contains "a cleared box file (no refresh token) is never copied" "$(cat "$HOME/.claude/.credentials.json")" '"refreshToken":"reviewer"'
 
+echo "test: each box gets its contract plus the user's global CLAUDE.md, minus Worktrees"
+printf '# G\nINTRO-LINE\n\n## Kept\nKEPT-LINE\n\n## Worktrees\n\nWT-LINE\n### sub\nWT-SUB\n\n## After\nAFTER-LINE\n' >"$HOME/.claude/CLAUDE.md"
+run
+for role in implementer planner reviewer; do
+    md="$(cat "$BOXES/$role/CLAUDE.md")"
+    assert_contains "$role: contract first" "$(head -1 "$BOXES/$role/CLAUDE.md")" "$(head -1 "$ROOT_P/boxes/$role/CLAUDE.md")"
+    assert_contains "$role: global intro" "$md" "INTRO-LINE"
+    assert_contains "$role: global section" "$md" "KEPT-LINE"
+    assert_contains "$role: section after Worktrees" "$md" "AFTER-LINE"
+    assert_not_contains "$role: no Worktrees section" "$md" "WT-LINE"
+    assert_not_contains "$role: nor its subsections" "$md" "WT-SUB"
+done
+rm -f "$HOME/.claude/CLAUDE.md"
+run
+assert_not_contains "no global file: contract only" "$(cat "$BOXES/planner/CLAUDE.md")" "KEPT-LINE"
+
+# The box build drops the global section by this exact heading: a rename would leak it to workers.
+echo "test: the shipped global CLAUDE.md still has the heading the box build drops"
+GLOBAL="$ROOT_P/../../global/CLAUDE.md"
+assert_equals "## Worktrees heading" "$(grep -cx '## Worktrees' "$GLOBAL")" "1"
+assert_equals "Code Quality heading" \
+    "$(grep -cxF '## Code Quality (INCREDIBLY IMPORTANT, READ CAREFULLY!!!)' "$GLOBAL")" "1"
+
+echo "test: the contracts translate ask-first and rank Ponytail below the quality rules"
+assert_contains "implementer: ask-first becomes needs-human" "$(cat "$ROOT_P/boxes/implementer/CLAUDE.md")" 'needs-human'
+assert_contains "implementer: issue/PRD counts as approval" "$(cat "$ROOT_P/boxes/implementer/CLAUDE.md")" 'counts as approved'
+assert_contains "planner: ask-first goes under Risks" "$(cat "$ROOT_P/boxes/planner/CLAUDE.md")" 'counts as approved'
+for role in implementer planner; do
+    assert_contains "$role: ponytail is ranked" "$(cat "$ROOT_P/boxes/$role/CLAUDE.md")" 'pick clearer'
+done
+
+echo "test: ponytail is linked from installed_plugins.json, and unlinked when gone"
+PONY_LINK="$HOME/.claude/kit/ponytail"
+mkdir -p "$WORK/cache/ponytail/1.0" "$HOME/.claude/plugins"
+jq -n --arg p "$WORK/cache/ponytail/1.0" '{plugins: {"ponytail@ponytail": [{installPath: $p}]}}' \
+    >"$HOME/.claude/plugins/installed_plugins.json"
+run
+assert_equals "ponytail linked" "$(readlink "$PONY_LINK")" "$WORK/cache/ponytail/1.0"
+for role in implementer planner; do
+    # Without this flag ponytail's SessionStart tells the worker to offer statusline setup.
+    if [ -e "$BOXES/$role/.ponytail-statusline-nudged" ]; then ok "$role: statusline nudge off"; else no "$role: statusline nudge on"; fi
+done
+printf '{"plugins":{}}\n' >"$HOME/.claude/plugins/installed_plugins.json"
+run
+assert_equals "uninstalled: link removed" "$(readlink "$PONY_LINK")" ""
+
 echo "test: CLAUDE_BOX_ROOT moves the boxes"
 CLAUDE_BOX_ROOT="$WORK/alt-boxes" run
 if [ -f "$WORK/alt-boxes/reviewer/CLAUDE.md" ]; then ok "box root override honoured"; else no "box root override ignored"; fi

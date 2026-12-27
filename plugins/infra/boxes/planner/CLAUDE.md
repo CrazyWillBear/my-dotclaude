@@ -10,3 +10,12 @@ and you produce its `**Plan**`.
   `## Context notes` (files, who consumes what, pitfalls) so the implementer need not re-explore.
 - Your **entire output** is the text your prompt asks for; it is posted to the issue verbatim.
   Keep it short — every later run on this issue reads it.
+
+## Ask-first items
+You cannot ask. Anything the issue or PRD already asks for counts as approved. List anything
+else on an "Ask first" list under **Risks / unknowns**.
+
+## Ponytail
+Ponytail is loaded to keep you from over-building. The Code Quality rules, TDD, error handling
+and your required output format come before its brevity: where shorter and clearer differ,
+pick clearer.

@@ -141,5 +141,11 @@ echo "test: mock-debt is NOT wired into dependents (label query is the gate)"
 assert_contains "no dependent wiring for mock-debt" "$content" "do **not** wire mock-debt into dependents"
 
 # ---------------------------------------------------------------------------
+echo "test: messy code is a finding, but only with a concrete alternative"
+assert_contains "code quality pass" "$content" "Code quality is a finding"
+assert_contains "duplication" "$content" "Duplicated logic"
+assert_contains "medium" "$content" "is a **medium**"
+assert_contains "needs a concrete alternative" "$content" "only when you can name"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

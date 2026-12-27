@@ -157,6 +157,8 @@ untrusted_out() {   # untrusted_out <label> — no outsider comment and no forge
 # ---------------------------------------------------------------------------
 echo "test 1: trivial happy path"
 reset
+PONY="$HOME/.claude/kit/ponytail"; mkdir -p "$PONY"
+printf '#!/bin/sh\n' >"$BIN/node"; chmod +x "$BIN/node"
 impl 1 built "BUILT-NOTE added work.txt"
 jq -cn '{type:"assistant",message:{content:[{type:"server_tool_use",name:"advisor"}],
          usage:{input_tokens:1000,cache_read_input_tokens:2000,cache_creation_input_tokens:300}}}' >>"$STUB_Q/1.out"
@@ -188,6 +190,8 @@ assert_not_contains "and is not labeled data" "$A" "Issue #12 and its thread —
 R="$(argv 2)"
 assert_equals "reviewer sonnet" "$(after --model "$R")" "sonnet"
 assert_equals "reviewer medium" "$(after --effort "$R")" "medium"
+assert_equals "implementer loads ponytail" "$(after --plugin-dir "$A")" "$PONY"
+assert_not_contains "the reviewer does not" "$R" "$PONY"
 assert_contains "reviewer box" "$(cat "$STUB_Q/env.2")" "CLAUDE_CONFIG_DIR=$BOXES/reviewer"
 assert_equals "reviewer runs from the disposable clone" "$(cat "$STUB_Q/cwd.2")" "$RD/review-checkout"
 assert_contains "reviewer prompt has the PRD" "$R" "PRD-BODY-MARKER"
@@ -230,6 +234,7 @@ assert_equals "read-only tools" "$(after --tools "$A")" "Read,Grep,Glob,Bash"
 assert_not_contains "no schema" "$A" "--json-schema"
 assert_arg "no edits" "$A" "Edit"
 assert_contains "planner box" "$(cat "$STUB_Q/env.1")" "CLAUDE_CONFIG_DIR=$BOXES/planner"
+assert_equals "planner loads ponytail" "$(after --plugin-dir "$A")" "$PONY"
 assert_contains "planner sees the siblings" "$A" "SIBLING-TITLE export endpoint — open"
 assert_contains "and asks for Context notes" "$A" "## Context notes"
 assert_contains "planner verifies instead of assuming" "$A" "Never assume what the code can tell you"
@@ -248,6 +253,17 @@ assert_not_contains "not the siblings" "$A" "SIBLING-TITLE"
 assert_contains "reviewer prompt has the plan" "$(argv 3)" "PLAN-MARKER"
 assert_contains "planner has the blocker's Built" "$(argv 1)" "BLOCKER-BUILT-MARKER"
 untrusted_out standard
+
+# ---------------------------------------------------------------------------
+echo "test: without ponytail the worker still runs, and the log says so"
+reset
+rmdir "$PONY"
+impl 1 built "done"
+text 2 "$CLEAN"
+run trivial 12 "$WT" "$RD"
+assert_equals "done without ponytail" "$(status)" "done"
+assert_not_contains "no plugin-dir" "$(cat "$STUB_Q/argv.1")" "--plugin-dir"
+assert_contains "warned" "$(cat "$RD/stderr.log")" "without ponytail"
 
 # ---------------------------------------------------------------------------
 echo "test 3: standard with a plan lacking Context notes fails before any build"

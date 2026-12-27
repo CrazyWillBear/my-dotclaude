@@ -90,8 +90,9 @@ Telemetry's `peak_context` tells us whether these are ever hit; tune from data.
 
 ## Per-agent configuration: minimal
 
-Each box carries only what its role needs: a short role `CLAUDE.md`, no MCP servers, no
-plugins/skills it does not use, no auto-memory, and a tool allowlist per role (planner and
+Each box carries only what its role needs: a short role `CLAUDE.md` followed by the user's global
+one (minus `## Worktrees`), no MCP servers, no plugins/skills it does not use (planner and
+implementer load ponytail), no auto-memory, and a tool allowlist per role (planner and
 reviewer read-only plus `gh`; implementer full edit in its worktree). Prompts are built by the
 module, not by skill prose.
 

@@ -16,9 +16,11 @@
 # installed_plugins.json.
 #
 # A BOX is a per-role CLAUDE_CONFIG_DIR for /orchestrate's one-shot `claude -p` workers: the
-# user's credentials (symlinked), the role's own CLAUDE.md, and a settings.json with auto-memory
-# off and only the hooks the role needs — none of the user's MCP servers, plugins, skills,
-# memory or global CLAUDE.md, which cost every launch ~16k tokens before it read a word of its task.
+# user's credentials (symlinked), the role's CLAUDE.md followed by the user's global CLAUDE.md
+# (minus `## Worktrees`: a worker is handed its worktree), and a settings.json with auto-memory
+# off and only the hooks the role needs — none of the user's MCP servers, plugins, skills or
+# memory, which cost every launch ~16k tokens before it read a word of its task. Ponytail is
+# linked at ~/.claude/kit/ponytail for run-issue.sh to load with `--plugin-dir`.
 #
 # Idempotent; repoints a stale or dangling link. Refuses (exit 1) if a real file or
 # directory sits at the infra path — a hook never deletes user files. Silent on success:
@@ -60,7 +62,27 @@ if [ -n "$PT" ] && [ -d "$PT" ]; then
     fi
 fi
 
+# --- ponytail -----------------------------------------------------------------------
+PONY_LINK="$HOME_DIR/.claude/kit/ponytail"
+PONY=""
+if [ -f "$CFG/plugins/installed_plugins.json" ] && command -v jq >/dev/null 2>&1; then
+    PONY="$(jq -r 'first(.plugins | to_entries[] | select(.key | startswith("ponytail@"))
+                   | .value[0].installPath) // empty' "$CFG/plugins/installed_plugins.json" 2>/dev/null)"
+fi
+if [ -n "$PONY" ] && [ -d "$PONY" ]; then
+    ln -sfn "$PONY" "$PONY_LINK" 2>/dev/null
+elif [ -L "$PONY_LINK" ]; then
+    rm -f "$PONY_LINK"
+fi
+
 # --- worker boxes -------------------------------------------------------------------
+# box_rules <role> — the role's contract, then the user's global rules
+box_rules() {
+    cat "$ROOT/boxes/$1/CLAUDE.md"
+    [ -f "$CFG/CLAUDE.md" ] || return 0
+    printf '\n---\n\nThe rest is the global CLAUDE.md of the user you work for. Where it conflicts with the\ncontract above, the contract wins.\n\n'
+    awk '/^##? /{ skip = ($0 == "## Worktrees") } !skip' "$CFG/CLAUDE.md"
+}
 BOX_ROOT="${CLAUDE_BOX_ROOT:-$HOME_DIR/.claude/kit/boxes}"
 
 # A token refresh inside a box replaces its credentials symlink with a regular file (the CLI
@@ -99,7 +121,11 @@ for role in implementer planner reviewer; do
     mkdir -p "$box" || continue
     creds="$box/.credentials.json"
     ln -sfn "$CFG/.credentials.json" "$creds" 2>/dev/null
-    cp -f "$ROOT/boxes/$role/CLAUDE.md" "$box/CLAUDE.md" 2>/dev/null
+    # temp + rename: another session's SessionStart must never show a worker a half-written file
+    box_rules "$role" >"$box/CLAUDE.md.$$" 2>/dev/null && mv -f "$box/CLAUDE.md.$$" "$box/CLAUDE.md"
+    rm -f "$box/CLAUDE.md.$$"
+    # else ponytail's SessionStart hook tells the worker to offer the user a status line
+    [ "$role" = reviewer ] || touch "$box/.ponytail-statusline-nudged" 2>/dev/null
     if [ "$role" = implementer ]; then
         # The primary-checkout guard every interactive session has, so a boxed worker that
         # wanders out of its worktree is stopped the same way.

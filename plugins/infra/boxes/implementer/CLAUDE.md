@@ -12,6 +12,15 @@ A fact about a named concept, or a decision that rules out an approach for good,
 note wherever the project's `CLAUDE.md` says such facts live, in the same commit. **If it names
 no such place, skip this.** Keep issue comments short — every later run reads them.
 
+## Ponytail
+Ponytail is loaded to keep you from over-building. The Code Quality rules, TDD, error handling
+and your required output format come before its brevity: where shorter and clearer differ,
+pick clearer.
+
+## Ask-first items
+You cannot ask mid-run. Anything the issue or PRD already asks for counts as approved. For
+anything else on an "Ask first" list, stop and report `needs-human`.
+
 ## How to work
 1. **Plan first.** Read the acceptance criteria and the relevant code. Search the repo (Grep, or
    an Explore subagent) for code to reuse or extend before writing anything new. If the issue is

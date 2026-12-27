@@ -118,6 +118,14 @@ esac
 # The standard planner is sonnet high, autocompact 350000 (plan_turn).
 
 BOXES="${CLAUDE_BOX_ROOT:-${HOME:-/nonexistent}/.claude/kit/boxes}"
+# Planner and implementer run with ponytail (link-kit.sh links it); it needs node.
+PONY=()
+PONY_DIR="${HOME:-/nonexistent}/.claude/kit/ponytail"
+if [ -d "$PONY_DIR" ] && command -v node >/dev/null 2>&1; then
+    PONY=(--plugin-dir "$PONY_DIR")
+else
+    echo "warning: ponytail or node missing — workers run without ponytail" >>"$RD/stderr.log"
+fi
 MCP='{"mcpServers":{}}'
 has_label "$ISSUE" needs-browser \
     && MCP='{"mcpServers":{"playwright":{"command":"npx","args":["@playwright/mcp@latest"]}}}'
@@ -135,7 +143,8 @@ base() { cat "$RD/base-sha"; }
 base_argv() {
     ARGV=(env "CLAUDE_CONFIG_DIR=$BOXES/$1" claude -p --model "$2" --effort "$3" --autocompact "$4"
           --permission-mode bypassPermissions --system-prompt-snapshot off
-          --mcp-config "$MCP" --strict-mcp-config --output-format stream-json --verbose)
+          --mcp-config "$MCP" --strict-mcp-config --output-format stream-json --verbose
+          ${PONY[@]+"${PONY[@]}"})
 }
 
 # run_claude <stream-file> <cwd> <prompt-file> <argv…> — the prompt goes in on stdin; RESULT = the last result event THIS call appended
