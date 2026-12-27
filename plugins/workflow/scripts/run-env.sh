@@ -60,24 +60,9 @@ run_state() {
 }
 
 # claim_run — tie the run to the Claude Code session driving it: stop-guard.sh holds that session's
-# turn open while there is something to --wait on. launch.sh claims it, every --wait re-claims it
+# turn open while only that session can move the run on. launch.sh claims it, every --wait re-claims it
 # (a restarted session takes over), end-run.sh and `handle-report.sh --detach` drop it.
 claim_run() { [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || printf '%s\n' "$CLAUDE_CODE_SESSION_ID" >"$RUN_DIR/owner"; }
-# split_inflight <N…> — sorts in-flight issues into WAITSET (what --wait waits on) and PAUSED
-# (`#N (state)`: on a human or a merger). An empty `paused` reads as NOT paused: acted on (a fold
-# re-folds, an exited module is held), never stranded outside the wait set.
-split_inflight() {
-    local n
-    WAITSET=(); PAUSED=()
-    for n in "$@"; do
-        if [ -s "$(issue_dir "$n")/paused" ]; then PAUSED+=("#$n ($(head -1 "$(issue_dir "$n")/paused"))")
-        else WAITSET+=("$n"); fi
-    done
-}
-# merger_holds — the issue whose conflict a merger is resolving on the orchestration branch,
-# if any. While one is, nothing else may land there: a fold that arrives mid-merge is undone by
-# the merger's own reset/abort (a lost merge commit, seen twice).
-merger_holds() { grep -lE '^(conflict|post-fold)$' "$RUN_DIR"/issue-*/paused 2>/dev/null | head -1 | sed 's|.*/issue-\([0-9]*\)/paused|\1|'; }
 # paused_lines — for every paused issue, the actionable line it was paused with (line 2 of its
 # `paused` file; line 1 is the state). Re-printed by every --wait and --next until resolved: a call
 # that died after pausing must not lose a conflict or a question. Once a merger claimed #N with

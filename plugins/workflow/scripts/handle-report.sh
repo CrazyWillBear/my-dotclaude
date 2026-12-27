@@ -126,6 +126,10 @@ kill_worker() {
     return "$rc"
 }
 
+# merger_holds — the issue whose conflict a merger is resolving on the orchestration branch,
+# if any. While one is, nothing else may land there: a fold that arrives mid-merge is undone by
+# the merger's own reset/abort (a lost merge commit, seen twice).
+merger_holds() { grep -lE '^(conflict|post-fold)$' "$RUN_DIR"/issue-*/paused 2>/dev/null | head -1 | sed 's|.*/issue-\([0-9]*\)/paused|\1|'; }
 # drain_folds — once the merger is done, land the folds that waited for it (one at a time: a
 # conflict among them pauses the rest again).
 drain_folds() {
@@ -227,6 +231,7 @@ next() { bash "$WF/admit.sh" "$RUNID" --next; }
 case "$MODE" in
 --wait)
     [ $# -eq 0 ] || die "$USAGE"
+    WAITSET=(); PAUSED=()
     claim_run
     # --merged / --hold lift the merger's pause before they drain: a call that died between left
     # queued folds no one would ever land. drain_folds does nothing while a merger holds. In-flight
@@ -234,8 +239,12 @@ case "$MODE" in
     drain_folds
     INF="$(run_state in_flight)" || exit 1
     paused_lines
-    # shellcheck disable=SC2086
-    split_inflight $INF
+    for n in $INF; do
+        # An empty `paused` reads as NOT paused: acted on (a fold re-folds, an exited module is
+        # held), never stranded outside the wait set.
+        if [ -s "$(issue_dir "$n")/paused" ]; then PAUSED+=("#$n ($(head -1 "$(issue_dir "$n")/paused"))")
+        else WAITSET+=("$n"); fi
+    done
     if [ "${#WAITSET[@]}" -eq 0 ]; then
         # Waiting on a human is no reason to leave a free slot idle.
         next; [ "${#PAUSED[@]}" -eq 0 ] || echo "paused: ${PAUSED[*]}"

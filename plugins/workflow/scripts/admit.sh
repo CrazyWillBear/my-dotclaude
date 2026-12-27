@@ -92,7 +92,8 @@ start() {
     # worker never needs `git merge` (its permission layer denies it). Diverged/dirty: left alone.
     safe_git "$(worktree_of "$n")" merge -q --ff-only "$ORCH_BRANCH" >/dev/null 2>&1 || :
     provision "$n" 2>"$TMP/prov-$n.msg"; rc=$?
-    [ "$rc" -ne 2 ] || { echo "deferred #$n no time left in this call to provision its env; admitted on the next pass"; return 2; }
+    # Recorded until a --next pass retries it: stop-guard.sh keeps the session on the run meanwhile.
+    [ "$rc" -ne 2 ] || { : >"$RUN_DIR/deferred"; echo "deferred #$n no time left in this call to provision its env; admitted on the next pass"; return 2; }
     [ "$rc" -eq 0 ] || { hold "$n" "$(tail -1 "$TMP/prov-$n.msg")"; return 1; }
     # Write-ahead: `admitted` before the module starts. A crash between the two leaves an in-flight
     # issue with no module, which --wait holds; the other order could admit it twice.
@@ -161,6 +162,7 @@ if [ "$RC" -ne 0 ]; then
 fi
 
 BUSY=0; DEFERRED=0
+rm -f "$RUN_DIR/deferred"   # this pass is the retry; a pick it cannot fit records it again
 for n in $INF; do BUSY=$((BUSY + 1)); done
 for n in $READY; do
     [ "$BUSY" -lt "$MAX" ] || break

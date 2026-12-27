@@ -71,42 +71,54 @@ echo "test: another session in the same repo is never blocked"
 stop s2
 may_end "other session"
 
-echo "test: every in-flight issue paused on a human or a merger — the turn ends"
+echo "test: every in-flight issue waiting on a person — the turn ends"
 reset; mkrun r1 s1 11 12
 paused r1 11 needs-human "needs-human #11 which?"
-paused r1 12 conflict "conflict #12 f"
+paused r1 12 needs-human "needs-human #12 why?"
 stop s1
-may_end "all paused"
+may_end "all on a human"
 
-echo "test: one paused, one still running — blocked on the running one only"
+echo "test: one waiting on a person, one still running — blocked on the running one only"
 reset; mkrun r1 s1 11 12
 paused r1 11 needs-human "needs-human #11 which?"
 stop s1
 assert_contains "blocked on #12" "$(reason)" "#12"
 assert_not_contains "not on #11" "$(reason)" "#11"
 
-echo "test: a merger running in the background — no --wait beside it, so the turn ends"
-reset; mkrun r1 s1 11 12
+echo "test: a conflict no merger is running for blocks, claimed or not"
+reset; mkrun r1 s1 11
 paused r1 11 conflict "conflict #11 f"
+stop s1
+assert_contains "unclaimed conflict" "$(reason)" "r1 --wait"
+paused r1 11 post-fold "conflict #11 post-fold"
+stop s1 "$PLUGIN_ROOT" '{"background_tasks": []}'
+assert_contains "unclaimed post-fold fix" "$(reason)" "r1 --wait"
+paused r1 11 conflict "conflict #11 f" "merging 1798000000"
+stop s1 "$PLUGIN_ROOT" '{"background_tasks": []}'
+assert_contains "claimed, its merger gone" "$(reason)" "r1 --wait"
+
+echo "test: a merger running in the background — no --wait beside it, so the turn ends"
 stop s1 "$PLUGIN_ROOT" '{"background_tasks": [{"type": "subagent", "agent_type": "workflow:merger", "status": "running"}]}'
 may_end "merger running"
 stop s1 "$PLUGIN_ROOT" '{"background_tasks": [{"type": "subagent", "agent_type": "Explore"}, {"type": "shell", "command": "merger"}]}'
 assert_contains "no other background task counts" "$(reason)" "r1 --wait"
 
-echo "test: a claim left by a dead merger does not end the turn while a module runs"
-paused r1 11 conflict "conflict #11 f" "merging 1798000000"
-stop s1 "$PLUGIN_ROOT" '{"background_tasks": []}'
-assert_contains "blocked, so --wait prints the recovery line" "$(reason)" "r1 --wait"
-
-echo "test: a queued fold waits on its merger; with no merger left, --wait has it to land"
-reset; mkrun r1 s1 11 12
-paused r1 11 conflict "conflict #11 f"
+echo "test: a fold queued behind a merger that is gone blocks: --wait has it to land"
+reset; mkrun r1 s1 12
 paused r1 12 fold-queued "queued #12 behind #11"
 stop s1
-may_end "queued behind a merger"
-rm "$ORCH_RUN_ROOT/r1/issue-11/paused"; rl append r1 merged '{"n":11}'
+assert_contains "stranded" "$(reason)" "#12"
+
+echo "test: a deferred pick not yet retried blocks, with nothing else to wait on"
+reset; mkrun r1 s1 11
+paused r1 11 needs-human "needs-human #11 which?"
+: >"$ORCH_RUN_ROOT/r1/deferred"
 stop s1
-assert_contains "stranded: blocked" "$(reason)" "#12"
+assert_contains "blocked" "$(reason)" "deferred pick"
+assert_contains "with the command that retries it" "$(reason)" "r1 --wait"
+rm "$ORCH_RUN_ROOT/r1/deferred"
+stop s1
+may_end "retried"
 
 echo "test: nothing in flight — the turn ends"
 reset; mkrun r1 s1 11 12

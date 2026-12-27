@@ -106,7 +106,7 @@ assert_contains "one merger per conflict line, never two at once" "$BODY" "one m
 assert_contains "no --wait while a merger works" "$BODY" "no \`--wait\` runs while it works"
 case "$BODY" in *"compacted since"*) no "a compaction does not end a merger" ;; *) ok "a compaction is no reason for --again" ;; esac
 assert_contains "a conflict-stop is held only with the merger gone" "$BODY" "\`handle-report.sh <runid> --hold N --merger-stopped\`"
-assert_contains "a merger that cannot clean stops the loop, its claim left" "$BODY" "it returns \`cannot clean …\` → stop the loop and report it verbatim; leave the claim (folds stay queued)"
+assert_contains "a merger that cannot clean stops the loop, its claim left" "$BODY" "it returns \`cannot clean …\` → \`handle-report.sh <runid> --detach\`, then stop the loop and report it verbatim; leave the claim (folds stay queued)"
 assert_not_contains "cannot clean is never held" "$BODY" "\`cannot clean …\` → \`handle-report.sh <runid> --hold"
 assert_not_contains "nor grouped with a conflict-stop" "$BODY" "or it returns \`cannot clean …\`"
 assert_contains "a recorded merger is never spawned again" "$BODY" "| \`merging #N since … — …\` | a merger claimed #N, and no merger is running"

@@ -289,9 +289,11 @@ json.dump(g, open(sys.argv[1], "w"))
 PY
 ORCH_BUDGET=30 run r12 --next
 assert_contains "no time left → deferred, not held" "$OUT" "deferred #33"
+assert_equals "and recorded, so stop-guard.sh keeps the session on it" "$(ls "$ORCH_RUN_ROOT/r12/deferred" 2>/dev/null)" "$ORCH_RUN_ROOT/r12/deferred"
 assert_not_contains "and not held" "$OUT" "held #33"
 run r12 --next
 assert_contains "a stray line holds it" "$OUT" "held #33 provision.sh printed a line that is not a valid NAME=VALUE pair"
+assert_equals "the retrying pass clears the record" "$(ls "$ORCH_RUN_ROOT/r12/deferred" 2>/dev/null)" ""
 assert_not_contains "without quoting the credential" "$OUT$(cat "$ORCH_RUN_ROOT/r12/log.jsonl" 2>/dev/null)" "pw@h"
 
 echo "test: a deferred pick with nothing in flight stops instead of re-running itself forever"

@@ -27,7 +27,7 @@ plugins/workflow/
 │   ├── admit.sh                      # admit an issue (worktree, provision, start its module) or fill free slots from ready.sh
 │   ├── run-issue.sh                  # the tier module: plan, build, review, fix for ONE issue; writes one status
 │   ├── handle-report.sh              # wait for the next module status and act on it by table; --merging / --merged / --answer / --resource / --hold / --retry / --max / --detach
-│   ├── stop-guard.sh                 # Stop hook: the run's session cannot end its turn while --wait has something to wait on
+│   ├── stop-guard.sh                 # Stop hook: the run's session cannot end its turn while only it can move the run on
 │   ├── end-run.sh                    # integration review, preview, push, one PR with Closes #N, cleanup
 │   ├── run-env.sh                    # sourced by the scripts above: run.env, paths, start_module
 │   ├── ready.sh                      # which scoped issues are READY right now, + the empty-set classification
@@ -87,11 +87,12 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    worker worktrees and branches whose work is already on the run branch).
 
 **The session cannot walk away.** Nothing wakes it when a worker finishes, so `stop-guard.sh`
-(a Stop hook) refuses to end the turn while an in-flight issue is in `--wait`'s wait set, and hands
-it the command. It acts only for the session that `launch.sh` or the last `--wait` recorded in the
-run dir's `owner` file, and lets the turn end when all work is paused on a human or a merger, a
-merger runs in the background, nothing is in flight, the run ended or `--detach` dropped it, or the
-hook itself failed. Claude Code overrides a Stop hook after 8 blocks in a row; a tool call resets
+(a Stop hook) refuses to end the turn while there is a module to wait for, a conflict or queued
+fold with no merger at work, or a pick `admit.sh` deferred, and hands the session the `--wait`
+command. It acts only for the session that `launch.sh` or the last `--wait` recorded in the run
+dir's `owner` file, and lets the turn end when everything left is waiting on a person, a merger
+runs in the background, nothing is left, the run ended or `--detach` dropped it, or the hook itself
+failed. Claude Code overrides a Stop hook after 8 blocks in a row; a tool call resets
 the count, so waiting for hours is fine.
 
 **A worker is a process, not a session.** Every call is `claude -p` in a per-role **box**
