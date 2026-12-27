@@ -61,7 +61,7 @@ run() {
 SHA=0123456789abcdef0123456789abcdef01234567
 HEAD=abcdef0123456789abcdef0123456789abcdef01
 
-echo "test: integration mode targets the whole range, cross-issue only"
+echo "test: integration mode targets the whole range, inside slices and across them"
 run integration opus medium "$SHA" "$HEAD"
 assert_equals "integration mode exits 0" "$RC" "0"
 assert_equals "integration argv begins in the reviewer box: claude -p --model opus" \
@@ -69,7 +69,8 @@ assert_equals "integration argv begins in the reviewer box: claude -p --model op
     "env CLAUDE_CONFIG_DIR=$HOME/.claude/kit/boxes/reviewer claude -p --model opus"
 assert_contains "prompt names the full commit range" "$OUT" "$SHA..$HEAD"
 assert_contains "prompt says per-issue reviews already happened" "$OUT" "Per-issue reviews already happened"
-assert_contains "prompt asks only for cross-issue problems" "$OUT" "cross-issue"
+assert_contains "prompt asks for problems inside one slice too" "$OUT" "every serious problem, whether inside one slice or across slices"
+assert_not_contains "and does not wave single-issue ones off" "$OUT" "ONLY cross-issue"
 assert_contains "prompt carries the clean literal" "$OUT" "No findings."
 assert_contains "prompt carries the finding shape" "$OUT" "- [P1]"
 assert_not_contains "prompt omits issue-specific review" "$OUT" "issue #"

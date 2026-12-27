@@ -3,13 +3,12 @@
 # Tests for agents/planner.md — the planner agent prose.
 #
 # The agent is prose — not executable code — so we validate its frontmatter and
-# the content obligations the complex lane depends on:
+# the content obligations /adhoc's standard lane depends on:
 #
 #   1. File exists at the expected discovery path.
-#   2. Frontmatter pins model: opus and effort: high, read-only tools. The Agent
-#      tool has no effort parameter, so this pin GOVERNS every Agent-tool spawn:
-#      a caller can override the model per call but cannot touch effort.
-#   3. Its SCOPE is written down: it is /adhoc's planner, for complex work only
+#   2. Frontmatter pins model: sonnet and effort: high, read-only tools: the
+#      fallback for a spawn that omits them, matching /adhoc's roster.
+#   3. Its SCOPE is written down: it is /adhoc's planner, for standard work only
 #      (/orchestrate's tier modules build their own planner prompt); there is no
 #      fix-round mode.
 #   4. The output contract: ordered steps with file paths, function signatures and
@@ -51,8 +50,8 @@ echo "test: frontmatter contains 'name: planner'"
 assert_contains "name field present" "$content" "name: planner"
 
 # ---------------------------------------------------------------------------
-echo "test: frontmatter pins model: opus and effort: high"
-assert_contains "model pinned to opus" "$content" "model: opus"
+echo "test: frontmatter pins model: sonnet and effort: high"
+assert_contains "model pinned to sonnet" "$content" "model: sonnet"
 assert_not_contains "model: fable is gone" "$content" "model: fable"
 assert_contains "effort pinned to high" "$content" "effort: high"
 
@@ -64,7 +63,7 @@ assert_not_contains "no Edit tool" "$content" "tools: Read, Edit"
 # ---------------------------------------------------------------------------
 echo "test: the scope is written down — /adhoc only"
 assert_contains "the /adhoc planner" "$content" "/adhoc"
-assert_contains "complex only" "$content" "complex work only"
+assert_contains "standard only" "$content" "standard work only"
 assert_contains "the ad-hoc lane hands the plan to the agent that will build" "$content" "the agent that will build"
 assert_contains "reads the issue comments, not just the body" "$content" "comments"
 assert_contains "and the linked PRD" "$content" "Part of #M"

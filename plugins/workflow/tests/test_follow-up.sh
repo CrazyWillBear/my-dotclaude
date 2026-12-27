@@ -154,6 +154,35 @@ assert_equals "unparseable review output is kept in the run dir" \
     "$(cat "$ORCH_RUN_ROOT/int_bad/integration-review.txt" 2>/dev/null)" "Looks fine to me."
 assert_contains "the failure names the kept review" "$ERR" "$ORCH_RUN_ROOT/int_bad/integration-review.txt"
 
+echo "test: the reviewer is told to wrap up at the soft limit and stopped at the hard one"
+reset
+export CLAUDE_REVIEW_OUT='No findings.'
+cp "$BIN/claude" "$WORK/claude.plain"
+# Runs the hook it was handed after each of two "tool calls", as claude would.
+cat >"$BIN/claude" <<'STUB'
+#!/usr/bin/env bash
+[ "$2" = --settings ] || exit 9
+cmd="$(jq -r '.hooks.PostToolUse[0].hooks[0].command' <<<"$3")"
+for _ in 1 2; do echo '{}' | bash -c "$cmd" >>"$CLAUDE_LOG.hook"; done
+sleep "${STUB_SLEEP:-0}"
+printf '%s' "$CLAUDE_REVIEW_OUT"
+STUB
+run_from "$INTEGRATION_REPO" --integration int_early "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$INTEGRATION_GRAPH"
+assert_equals "an early review succeeds" "$RC" "0"
+assert_not_contains "and is not marked as cut short" "$OUT" "CUT SHORT"
+assert_equals "and is told nothing" "$(cat "$CLAUDE_LOG.hook")" ""
+INTEGRATION_WRAPUP=0 run_from "$INTEGRATION_REPO" --integration int_late "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$INTEGRATION_GRAPH"
+assert_equals "a late one succeeds too" "$RC" "0"
+assert_equals "told once, not per tool call" "$(jq -r '.hookSpecificOutput.hookEventName' "$CLAUDE_LOG.hook")" "PostToolUse"
+assert_contains "and its result is marked as cut short" "$OUT" "CUT SHORT"
+assert_contains "to wrap up" "$(cat "$CLAUDE_LOG.hook")" "Wrap up soon: this review is stopped, and lost, in about 14 minutes"
+export STUB_SLEEP=20
+INTEGRATION_TIMEOUT=1 run_from "$INTEGRATION_REPO" --integration int_hard "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$INTEGRATION_GRAPH"
+unset STUB_SLEEP
+assert_equals "the hard limit fails the review" "$RC" "1"
+assert_contains "and says why" "$ERR" "stopped after 1 s without a verdict"
+mv "$WORK/claude.plain" "$BIN/claude"
+
 echo "test: integration mode refuses a graph without tiered issues and bad arg counts"
 NO_TIER_GRAPH="$WORK/no-tier.json"
 printf '{"issues":[{"n":1,"tier":null}]}' >"$NO_TIER_GRAPH"
