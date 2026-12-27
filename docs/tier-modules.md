@@ -45,8 +45,8 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
   verified headless). It sees the implementer's whole conversation and cannot run tools, so
   the planner writes everything it learned into the plan's **Context notes** (files, who
   consumes what, pitfalls). The planner explores freely, posts the plan, and is closed — it is
-  not kept alive. After a review with findings, the implementer checks its fix plan with the
-  advisor before editing. Complex has no advisor.
+  not kept alive. After a review with findings, the implementer reads the code involved
+  and the advisor writes the fix plan, or names what else to read first. Complex has no advisor.
 - Fable never runs in a module.
 
 ## Review loop and escalation

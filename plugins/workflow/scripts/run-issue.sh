@@ -413,7 +413,9 @@ while :; do
     [ "$passes" -lt 2 ] || escalate review-cap
     impl_turn "Review pass $passes found:
 $(open_items)
-$([ "${#ADV[@]}" -eq 0 ] || printf '%s' "Plan the fixes before editing: read the code each finding names and what \
-depends on it, then ask your advisor to check your plan for the root cause and for anything the fix could break.")
+$([ "${#ADV[@]}" -eq 0 ] || printf '%s' "Before editing, read the code each finding names and whatever depends on it. \
+Then ask your advisor to write the fix plan (the root cause, the change, the tests, and what the change could break) or \
+to name what else you must read. It cannot open files and sees only what you have read: if it names more, read that \
+and ask again. Then follow its plan; if the code contradicts it, ask again rather than improvise.")
 Fix the highs and mediums TDD-first, commit, run the done-check, and report again. $REPORT" --resume
 done
