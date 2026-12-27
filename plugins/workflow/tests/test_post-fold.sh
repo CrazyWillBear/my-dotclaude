@@ -392,8 +392,36 @@ assert_equals "#6 still parked" "$(state_of 6)" "post-fold"
 git -C "$(orch)" revert -m 1 --no-edit "$M6" >/dev/null
 run --hold 6
 assert_contains "once reverted, held" "$OUT" "held #6"
+assert_contains "saying anything else of #6's stays" "$OUT" "#6's merge is reverted; anything else of #6's"
 assert_equals "#5 keeps its work" "$(cat "$(orch)/z-5" 2>/dev/null)" "5"
 assert_equals "#6's is gone" "$(ls "$(orch)/z-6" 2>/dev/null)" ""
+
+echo "test: a second unreverted merge of the given-up issue is asked for too"
+newrun zz 7 8
+git -C "$(orch)" merge -q --no-ff --no-edit issue-8; M1="$(tip)"
+run --wait
+printf 'more\n' >"$REPO/.worktrees/zz/issue-8/zz-more"; git -C "$REPO/.worktrees/zz/issue-8" add -A; git -C "$REPO/.worktrees/zz/issue-8" commit -qm more
+: >"$CTL/zz/fail"
+run --wait
+M2="$(tip)"
+run --hold 8
+assert_contains "the newest first" "$OUT" "revert -m 1 $M2"
+git -C "$(orch)" revert -m 1 --no-edit "$M2" >/dev/null
+run --hold 8
+assert_contains "then the older" "$OUT" "revert -m 1 $M1"
+git -C "$(orch)" revert -m 1 --no-edit "$M1" >/dev/null
+run --hold 8
+assert_contains "then held" "$OUT" "held #8"
+
+echo "test: a fix committed on a checked tree counts as part of what passed"
+newrun fx 1
+: >"$CTL/fx/hold"
+POSTFOLD_TIMEOUT=1 short --wait
+ended 1; run --wait
+printf 'fix\n' >"$(orch)/fix"; git -C "$(orch)" add fix; git -C "$(orch)" commit -qm fix
+rm "$CTL/fx/hold"
+run --recheck 1
+assert_equals "the checked tip is what gets logged" "$(rl replay fx | jq -r 'select(.event=="merged") | .sha')" "$(tip)"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

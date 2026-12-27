@@ -189,7 +189,8 @@ settle_check() {
             echo "checking #$n its post-fold check died without a result; starting it again"
             restart_check "$n"
         fi
-    elif [ "$rc" = 0 ]; then log_merged "$n" "$sha"
+    # The tip, not the merge: a fix committed on top is part of what passed, and drop_check keeps it.
+    elif [ "$rc" = 0 ]; then log_merged "$n" "$(git -C "$ORCH_WT" rev-parse HEAD)"
     elif [ "$rc" = 124 ] && [ "$secs" -ge "$limit" ]; then unchecked "$n" "timed out after $limit s"
     elif [ "$rc" = 137 ] || [ "$rc" = 143 ]; then
         if [ "$secs" -ge "$limit" ]; then unchecked "$n" "timed out after $limit s"

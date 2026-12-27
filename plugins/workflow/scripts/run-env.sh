@@ -275,9 +275,13 @@ drop_check() {
     while read -r k sha; do
         git -C "$ORCH_WT" merge-base --is-ancestor "$sha" HEAD 2>/dev/null \
             && ! git -C "$ORCH_WT" merge-base --is-ancestor "$sha" "$base" || continue
-        m="$(check_merge "$1")" || die "cannot locate #$1's merge — nothing changed"
-        ! reverted "$m" || return 0
-        die "#$k landed above #$1's merge, so taking #$1's off would take #$k's with it — nothing changed. Revert it instead (git -C $ORCH_WT revert -m 1 $m), then run this again"
+        # The newest merge of #N still standing, else the first one above check.base.
+        m="$(fold_sha "$1")" && ! reverted "$m" || m="$(check_merge "$1")" || die "cannot locate #$1's merge — nothing changed"
+        if reverted "$m"; then
+            echo "#$1's merge is reverted; anything else of #$1's above ${base:0:7} stays — check: git -C $ORCH_WT log --first-parent --oneline $base..HEAD"
+            return 0
+        fi
+        die "#$k landed above #$1's merge, so taking #$1's off would take #$k's with it — nothing changed. Revert it instead (git -C $ORCH_WT revert -m 1 $m), then run this again (undone some other way: write the branch's tip into $(issue_dir "$1")/check.base)"
     done < <(jq -Rr 'fromjson? | select(type == "object" and .event == "merged") | "\(.n) \(.sha)"' <<<"$log")
     set_aside "$1" "$base" || die "could not take #$1's unchecked merge off $ORCH_BRANCH"
 }
