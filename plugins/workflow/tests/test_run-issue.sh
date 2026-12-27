@@ -234,6 +234,8 @@ assert_contains "planner sees the siblings" "$A" "SIBLING-TITLE export endpoint 
 assert_contains "and asks for Context notes" "$A" "## Context notes"
 assert_contains "planner verifies instead of assuming" "$A" "Never assume what the code can tell you"
 assert_contains "planner traces requirements to the end" "$A" "Trace every acceptance criterion to its end"
+assert_contains "planner searches before adding" "$A" "Search before you add"
+assert_contains "planner aims for maintainable, readable code" "$A" "easiest to read and maintain"
 assert_contains "Plan posted" "$(comments)" "**Plan**"
 assert_contains "plan.md saved" "$(cat "$RD/plan.md" 2>/dev/null)" "PLAN-MARKER"
 A="$(argv 2)"
