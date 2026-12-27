@@ -15,7 +15,13 @@
 # session blows a size cap precisely when the check matters most.
 #
 # WHAT IT KEEPS. Every non-blank `text` block (and bare-string content) from every
-# `user` / `assistant` entry, in order, labelled by role. Nothing else. The
+# `user` / `assistant` entry, in order, labelled by role. Also the two places the
+# user speaks outside a text block: AskUserQuestion (the questions with their
+# options, and the answer as `USER DECISION`, paired by tool_use id because the
+# answer's wording varies) and a message typed mid-turn (a `queued_command`
+# attachment with a human origin). Nothing else: a compaction summary only
+# restates earlier turns (as if the user said them), so it is kept only when it is
+# the sole record. The
 # contract that matters is that NO spoken turn is dropped: a verifier that silently
 # never read a decision, then reports ALIGNED, is worse than no verifier.
 #
@@ -60,7 +66,28 @@ def texts(content):
     return []
 
 
+def asked(block):
+    """An AskUserQuestion call as readable text: each question and its options."""
+    lines = []
+    for q in (block.get("input") or {}).get("questions") or []:
+        lines.append("[AskUserQuestion] %s" % q.get("question", ""))
+        lines += ["  - %s: %s" % (o.get("label", ""), o.get("description", ""))
+                  for o in q.get("options") or []]
+    return "\n".join(lines)
+
+
 turns = 0
+asks = set()                                  # AskUserQuestion tool_use ids
+
+
+def emit(label, parts):
+    global turns
+    body = "\n".join(t for t in parts if t.strip())
+    if body.strip():                          # else tool-result-only turn: no conversation
+        turns += 1
+        w.write("\n\n=== %s ===\n%s\n" % (label, body.rstrip()))
+
+
 try:
     with open(src, errors="replace") as fh, open(out, "w") as w:
         for line in fh:
@@ -72,16 +99,31 @@ try:
             except Exception:
                 continue                      # truncated / malformed line: skip, never fatal
             role = entry.get("type")
+            if role == "attachment":
+                att = entry.get("attachment") or {}
+                if (att.get("type") == "queued_command"
+                        and (att.get("origin") or {}).get("kind") == "human"):
+                    emit("USER", texts(att.get("prompt")))
+                continue
             if role not in ("user", "assistant"):
-                continue                      # system, attachment, mode, bookkeeping
+                continue                      # system, mode, bookkeeping
+            if entry.get("isCompactSummary") and turns:
+                continue                      # restates turns already written
             msg = entry.get("message")
             if not isinstance(msg, dict):
                 continue
-            body = "\n".join(t for t in texts(msg.get("content")) if t.strip())
-            if not body.strip():
-                continue                      # tool-result-only turn: no conversation
-            turns += 1
-            w.write("\n\n=== %s ===\n%s\n" % (role.upper(), body.rstrip()))
+            content = msg.get("content")
+            said, decided = texts(content), []
+            for b in content if isinstance(content, list) else []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "tool_use" and b.get("name") == "AskUserQuestion":
+                    asks.add(b.get("id"))
+                    said.append(asked(b))
+                elif b.get("type") == "tool_result" and b.get("tool_use_id") in asks:
+                    decided += texts(b.get("content"))
+            emit("USER DECISION (AskUserQuestion)", decided)
+            emit(role.upper(), said)
 except OSError as e:
     sys.stderr.write("distill-transcript: %s\n" % e)
     sys.exit(1)
