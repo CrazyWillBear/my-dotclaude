@@ -36,6 +36,7 @@ cat >"$BIN/gh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >>"${STUB_GH_ARGV:-/dev/null}"
 if [ "${1:-}" = issue ] && [ "${2:-}" = view ]; then
+    [ -z "${STUB_GH_PRD:-}" ] || { [ "$3" = 7 ] || exit 1; printf '%s' "$STUB_GH_PRD"; exit 0; }
     [ -n "${STUB_GH_COMMENTS:-}" ] || STUB_GH_COMMENTS='{"comments":[]}'
     printf '%s' "$STUB_GH_COMMENTS"
     exit 0
@@ -182,6 +183,31 @@ unset STUB_SLEEP
 assert_equals "the hard limit fails the review" "$RC" "1"
 assert_contains "and says why" "$ERR" "stopped after 1 s without a verdict"
 mv "$WORK/claude.plain" "$BIN/claude"
+
+echo "test: the reviewer gets the PRD and the merged issues to check the code against"
+reset
+export CLAUDE_REVIEW_OUT='No findings.' STUB_GH_PRD='{"title":"PRD-TITLE","body":"PRD-BODY"}'
+cp "$BIN/claude" "$WORK/claude.plain"
+printf '#!/usr/bin/env bash\ncat >"$CLAUDE_LOG.prompt"\nprintf %%s "$CLAUDE_REVIEW_OUT"\n' >"$BIN/claude"
+cat >"$WORK/bodies.json" <<'JSON'
+{"issues":[{"n":1,"tier":"standard","title":"ONE","body":"Part of #7\n\nBODY-ONE"},{"n":2,"tier":"standard","title":"TWO","body":"Part of #7\n\nBODY-TWO"},{"n":12,"tier":"standard","title":"TWELVE","body":"BODY-UNMERGED"}]}
+JSON
+for n in 1 2; do (cd "$INTEGRATION_REPO" && bash "$RUNLOG" append int_ctx merged "{\"n\":$n,\"sha\":\"$INTEGRATION_HEAD\"}" >/dev/null); done
+run_from "$INTEGRATION_REPO" --integration int_ctx "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$WORK/bodies.json"
+P="$(cat "$CLAUDE_LOG.prompt")"
+assert_equals "exits 0" "$RC" "0"
+assert_equals "says nothing went wrong" "$ERR" ""
+assert_equals "the PRD, once" "$(grep -c 'PRD-BODY' <<<"$P")" "1"
+assert_contains "a merged issue" "$P" "BODY-ONE"
+assert_contains "the other merged issue" "$P" "BODY-TWO"
+assert_not_contains "never one that did not merge" "$P" "BODY-UNMERGED"
+assert_contains "told to check against them" "$P" "a requirement or decision it breaks or"
+STUB_GH_PRD='{}' ; sed 's/#7/#8/' "$WORK/bodies.json" >"$WORK/bad-prd.json"
+run_from "$INTEGRATION_REPO" --integration int_ctx "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$WORK/bad-prd.json"
+assert_equals "an unreadable PRD still reviews" "$RC" "0"
+assert_contains "and says it had no context" "$ERR" "checked the code without them"
+assert_not_contains "with no half-built context" "$(cat "$CLAUDE_LOG.prompt")" "BODY-ONE"
+mv "$WORK/claude.plain" "$BIN/claude"; unset STUB_GH_PRD
 
 echo "test: integration mode refuses a graph without tiered issues and bad arg counts"
 NO_TIER_GRAPH="$WORK/no-tier.json"

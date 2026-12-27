@@ -50,6 +50,7 @@ assert_contains "its own worktree" "$BODY" 'EnterWorktree(name: "adhoc-<slug>")'
 assert_contains "planner for standard only" "$BODY" "**Plan (standard only)**"
 assert_contains "the implementer subagent" "$BODY" "workflow:implementer"
 assert_contains "my-review as a subagent" "$BODY" "personal-tools:my-review"
+assert_contains "the reviewer gets the task" "$BODY" "Hand it the full task"
 assert_contains "a fresh implementer per fix round" "$BODY" "a **fresh** \`workflow:implementer\` per round"
 assert_contains "escalates like orchestrate" "$BODY" "the next rounds use the tier above"
 assert_contains "never the one that wrote it" "$BODY" "Never the implementer that wrote the code"
