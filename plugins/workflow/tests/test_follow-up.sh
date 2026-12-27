@@ -102,7 +102,7 @@ assert_contains "body has the P1 verbatim" "$BODY" "- [P1] shared contract broke
 assert_not_contains "body omits the P3" "$BODY" "wording nit"
 assert_contains "labels highest tier complex" "$ARGV" "tier:complex"
 assert_contains "labels ready-for-agent" "$ARGV" "ready-for-agent"
-assert_contains "a complex graph reviews on opus medium" "$(cat "$WORK/claude.log")" "--model opus --effort medium"
+assert_contains "a complex graph reviews on opus high" "$(cat "$WORK/claude.log")" "--model opus --effort high"
 assert_not_contains "review cwd is outside the source repo" "$(cat "$WORK/claude.log")" "PWD=$INTEGRATION_REPO"
 assert_contains "review checkout is at the frozen head" "$(cat "$WORK/claude.log")" "HEAD=$INTEGRATION_HEAD"
 REPLAY="$(cd "$INTEGRATION_REPO" && HOME="$HOME" bash "$RUNLOG" replay int_findings)"
@@ -133,14 +133,14 @@ assert_contains "keeps the zero counts" "$OUT" "0 high, 0 medium, 0 low"
 run_from "$INTEGRATION_REPO" --integration int_bare2 "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$INTEGRATION_GRAPH"
 assert_not_contains "a small range stays unflagged" "$OUT" "UNVERIFIED"
 
-echo "test: a graph topping out below complex reviews on sonnet medium"
+echo "test: a graph topping out below complex reviews on sonnet xhigh"
 reset
 : >"$CLAUDE_LOG"
 STD_GRAPH="$WORK/std-graph.json"
 printf '{"issues":[{"n":1,"tier":"trivial"},{"n":2,"tier":"standard"}]}' >"$STD_GRAPH"
 run_from "$INTEGRATION_REPO" --integration int_std "$INTEGRATION_BASE" "$INTEGRATION_HEAD" "$STD_GRAPH"
 assert_equals "standard graph exits 0" "$RC" "0"
-assert_contains "a standard graph reviews on sonnet medium" "$(cat "$CLAUDE_LOG")" "--model sonnet --effort medium"
+assert_contains "a standard graph reviews on sonnet xhigh" "$(cat "$CLAUDE_LOG")" "--model sonnet --effort xhigh"
 
 echo "test: an unparseable integration review fails without a child or event"
 reset
