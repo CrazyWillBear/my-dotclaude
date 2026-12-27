@@ -162,7 +162,6 @@ if [ "$RC" -ne 0 ]; then
 fi
 
 BUSY=0; DEFERRED=0
-rm -f "$RUN_DIR/deferred"   # this pass is the retry; a pick it cannot fit records it again
 for n in $INF; do BUSY=$((BUSY + 1)); done
 for n in $READY; do
     [ "$BUSY" -lt "$MAX" ] || break
@@ -170,6 +169,8 @@ for n in $READY; do
     [ "$rc" -ne 0 ] || BUSY=$((BUSY + 1))
     [ "$rc" -ne 2 ] || DEFERRED=1
 done
+# Cleared only after the pass: a call killed mid-retry leaves the record for the next one.
+[ "$DEFERRED" -eq 1 ] || rm -f "$RUN_DIR/deferred"
 # Every pick held and nothing running: the next pass sees them held and may find others.
 # It terminates — each pass holds at least one more issue or starts one. A DEFERRED pick does
 # neither (the call's budget did not change), so that case stops and waits for a fresh call.

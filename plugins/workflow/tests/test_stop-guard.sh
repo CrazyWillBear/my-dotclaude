@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Tests for scripts/stop-guard.sh — the Stop hook that keeps an /orchestrate session from ending
-# its turn while a module it would --wait on is in flight.
+# its turn while only that session can move the run on.
 #
 # The REAL hook runs beside the real run-env.sh and run-log.sh against a fake run root and a real
 # git repo (the run log is keyed per repo). It is driven through the command in hooks/hooks.json,

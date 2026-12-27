@@ -241,6 +241,7 @@ mkdir "$REPO/.orchestrate"
 cat >"$REPO/.orchestrate/provision.sh" <<'HOOK'
 #!/usr/bin/env bash
 echo "$*" >>"$STUB_LOG.provision"
+[ ! -e "$ORCH_RUN_ROOT/$1/deferred" ] || echo "$2" >>"$STUB_LOG.record-kept"
 [ "$2" != 31 ] || { echo "no postgres" >&2; exit 3; }
 [ "$2" != 33 ] || { echo "postgres://u:pw@h/db"; exit 0; }
 echo "DATABASE_URL=postgres://secret/db$2"
@@ -293,6 +294,7 @@ assert_equals "and recorded, so stop-guard.sh keeps the session on it" "$(ls "$O
 assert_not_contains "and not held" "$OUT" "held #33"
 run r12 --next
 assert_contains "a stray line holds it" "$OUT" "held #33 provision.sh printed a line that is not a valid NAME=VALUE pair"
+assert_equals "it outlasts the retry itself: a call killed while provisioning loses nothing" "$(head -1 "$STUB_LOG.record-kept" 2>/dev/null)" "33"
 assert_equals "the retrying pass clears the record" "$(ls "$ORCH_RUN_ROOT/r12/deferred" 2>/dev/null)" ""
 assert_not_contains "without quoting the credential" "$OUT$(cat "$ORCH_RUN_ROOT/r12/log.jsonl" 2>/dev/null)" "pw@h"
 
