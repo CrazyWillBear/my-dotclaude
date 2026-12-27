@@ -57,7 +57,7 @@ Models are fixed per tier in `run-issue.sh`; a `~/.claude/model-tiers.json` over
   prints a `claude -p` argv (NUL-delimited) that runs `my-review` in the reviewer box on
   `<base-sha>..HEAD`. `--scoped` makes a fix round re-check the last round's findings.
 - **`review-cmd.sh integration <model> <effort> <base-sha> <head-sha>`** — the end-of-run
-  review of the whole folded range, cross-issue problems only.
+  review of the whole folded range, for serious problems inside one slice or across slices.
 - **`review-counts.sh <file>`** prints `<H> high, <M> medium, <L> low`; `--findings <round>`
   prints ledger lines instead. Format drift exits 1: an unreadable review is never a clean one.
 

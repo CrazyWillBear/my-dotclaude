@@ -7,8 +7,8 @@
 # In order, under the run lock (strict: a busy run is an error — run end-run.sh again):
 #   0. every in-flight issue's live module, group-killed (run-env.sh group_kill), and leftover
 #      worker processes reaped (reap.sh) — before anything is reviewed or pushed.
-#   1. the integration review (follow-up.sh --integration) of <launch HEAD>..HEAD — cross-issue
-#      problems only; high/medium ones become one follow-up issue.
+#   1. the integration review (follow-up.sh --integration) of <launch HEAD>..HEAD — serious
+#      problems inside one slice or across slices; high/medium ones become one follow-up issue.
 #   2. the end-merge preview (merge-fold.sh --preview) against the launch branch's upstream,
 #      or the local branch when it has none.
 #   3. `git push -u origin orchestrate-<runid>` and `gh pr create` into the LAUNCH branch. The

@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 #
 # follow-up.sh — the end-of-run integration review: review the folded SHA range, and file its
-# high/medium cross-issue findings as ONE `ready-for-agent` follow-up issue on the highest graph
+# high/medium findings as ONE `ready-for-agent` follow-up issue on the highest graph
 # tier. The graph is left alone. The raw review is kept at <runroot>/<runid>/integration-review.txt.
 #
 # Usage: bash follow-up.sh --integration <runid> <base-sha> <head-sha> <graph.json>
 #
 # Output: `integration-review: H high, M medium, L low → #<child> | nothing filed` on stdout.
 #
-# Seams (env): as run-env.sh (ORCH_INFRA, ORCH_RUN_ROOT), HOME / CLAUDE_PROJECT_DIR (run-log
+# The reviewer is told to wrap up after 8 minutes (wrap-up.sh) and stopped after 10.
+#
+# Seams (env): INTEGRATION_WRAPUP and INTEGRATION_TIMEOUT (those limits, in seconds), as run-env.sh
+# (ORCH_INFRA, ORCH_RUN_ROOT), HOME / CLAUDE_PROJECT_DIR (run-log
 # keying). `gh` resolves the repo from cwd, like run-log.sh.
 
 set -uo pipefail
@@ -87,7 +90,7 @@ print(max(tiers, key=rank.get))
 PY
 )" || die "cannot choose a reviewer tier from $GRAPH"
 
-    # The reviewer is run-issue.sh's for the highest tier: complex → opus high, else sonnet xhigh.
+    # Highest tier complex → opus high; else sonnet xhigh, a step above its per-issue reviews.
     local model=sonnet effort=xhigh
     [ "$TIER" != complex ] || { model=opus; effort=high; }
     while IFS= read -r -d '' a; do argv+=("$a"); done \
@@ -101,9 +104,17 @@ PY
         || die "could not clone the run branch for integration review"
     git -C "$TMP/checkout" checkout --quiet --detach "$HEAD" \
         || die "could not detach the integration review checkout at $HEAD"
-    (cd "$TMP/checkout" && TMPDIR="$TMP/scratch" "${argv[@]}") \
-        >"$review" </dev/null \
-        || die "integration reviewer failed (output kept in $review)"
+
+    local limit="${INTEGRATION_TIMEOUT:-600}" hook settings rc
+    printf -v hook 'bash %q %q %q' "$WF/wrap-up.sh" "$(($(date +%s) + ${INTEGRATION_WRAPUP:-480}))" "$TMP/told"
+    settings="$(jq -nc --arg c "$hook" '{hooks: {PostToolUse: [{hooks: [{type: "command", command: $c}]}]}}')" \
+        || die "could not build the integration reviewer's settings"
+    # After `env CLAUDE_CONFIG_DIR=… claude -p`: a flag past the prompt's `--` would be read as text.
+    argv=("${argv[@]:0:4}" --settings "$settings" "${argv[@]:4}")
+    (cd "$TMP/checkout" && TMPDIR="$TMP/scratch" timeout -k 30 "$limit" "${argv[@]}") >"$review" </dev/null
+    rc=$?
+    [ "$rc" != 124 ] && [ "$rc" != 137 ] || die "integration reviewer stopped after $limit s without a verdict — review the PR by hand"
+    [ "$rc" = 0 ] || die "integration reviewer failed (output kept in $review)"
 
     counts="$(bash "$INFRA/review-counts.sh" "$review")" \
         || die "integration review verdict could not be parsed (review kept in $review)"
@@ -128,6 +139,7 @@ PY
             UNVERIFIED=" — UNVERIFIED: the reviewer returned only a bare verdict for $files files; re-run it or review the PR by hand"
         fi
     fi
+    [ ! -d "$TMP/told" ] || UNVERIFIED+=" — CUT SHORT: the reviewer ran low on time, so it may not have read everything; review the PR by hand"
 
     CHILD=""
     if [ -s "$TMP/findings" ]; then
@@ -135,7 +147,7 @@ PY
         # P0/P1/P2 lines in the issue body while excluding low-severity findings.
         awk '/^[ \t]*[-*][ \t]*\[P[012]\][ \t]*/ { print }' "$review" >"$TMP/body-findings"
         file_issue "Follow-up: run $RUNID — integration review findings" \
-            "Cross-issue findings from the end-of-run integration review of $BASE..$HEAD. Fix exactly these, nothing else:" \
+            "Findings from the end-of-run integration review of $BASE..$HEAD. Fix exactly these, nothing else:" \
             "$TIER"
     fi
 

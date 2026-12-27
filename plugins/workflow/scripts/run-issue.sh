@@ -112,7 +112,7 @@ rm -f "$RD/status"
 trap '[ -n "${FINISHED:-}" ] || finish "failed crashed: $(tail -1 "$RD/stderr.log" 2>/dev/null)"' EXIT
 
 case "$TIER" in
-    trivial|standard) IMPL=(haiku xhigh 200000); ADV=(--advisor sonnet); REV=(sonnet xhigh) ;;
+    trivial|standard) IMPL=(haiku xhigh 200000); ADV=(--advisor sonnet); REV=(sonnet high) ;;
     complex)          IMPL=(opus medium 300000); ADV=();                REV=(opus high) ;;
 esac
 # The standard planner is sonnet high, autocompact 350000 (plan_turn).

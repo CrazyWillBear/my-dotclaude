@@ -28,6 +28,7 @@ plugins/workflow/
 │   ├── run-issue.sh                  # the tier module: plan, build, review, fix for ONE issue; writes one status
 │   ├── handle-report.sh              # wait for the next module status and act on it by table; --merging / --merged / --answer / --resource / --hold / --retry / --recheck / --max / --detach
 │   ├── post-check.sh                 # the repo's post-fold.sh, detached: outlasts any Bash call, leaves its verdict in the run dir
+│   ├── wrap-up.sh                    # the final review's hook: past 8 minutes, tells it once to finish
 │   ├── stop-guard.sh                 # Stop hook: the run's session cannot end its turn while only it can move the run on
 │   ├── end-run.sh                    # integration review, preview, push, one PR with Closes #N, cleanup
 │   ├── run-env.sh                    # sourced by the scripts above: run.env, paths, start_module

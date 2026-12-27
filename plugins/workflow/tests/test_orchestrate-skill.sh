@@ -72,7 +72,7 @@ assert_contains "enters the orchestration worktree by path" "$BODY" 'EnterWorktr
 echo "test: the loop — admit once, then handle-report --wait with a 10-minute timeout"
 assert_contains "admit.sh --next" "$BODY" 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/admit.sh" <runid> --next'
 assert_contains "handle-report.sh --wait" "$BODY" 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/handle-report.sh" <runid> --wait'
-assert_contains "the Bash timeout covers every call" "$BODY" "**Every call here gets a 10-minute Bash timeout (\`timeout: 600000\`)**"
+assert_contains "the Bash timeout covers every call" "$BODY" "**Every call in this loop gets a 10-minute Bash timeout (\`timeout: 600000\`)**"
 assert_contains "until nothing-to-do" "$BODY" "until it prints \`nothing-to-do:\`"
 assert_contains "waiting: means call --wait again" "$BODY" "call \`--wait\` again **now** and never end your turn"
 assert_contains "because nothing wakes it" "$BODY" "nothing wakes you when a worker finishes"
@@ -126,6 +126,7 @@ echo "test: the end — end-run.sh, one PR, nothing closed by the run"
 assert_contains "end-run.sh" "$BODY" 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/end-run.sh" <runid>'
 assert_contains "one PR with Closes" "$BODY" "\`Closes #N\` per merged slice"
 assert_contains "leaves the worktree" "$BODY" "ExitWorktree(keep)"
+assert_contains "in the background, past the foreground cap" "$BODY" "Run this one with \`run_in_background: true\`"
 assert_contains "a busy run means run it again" "$BODY" "\`error: run … is busy\` means a straggler still holds the run: run \`end-run.sh\` again"
 assert_contains "the run never closes or merges" "$BODY" "never closes an issue and never merges the PR"
 assert_contains "the mock-debt ledger mirror" "$BODY" "## Mock-debt ledger"

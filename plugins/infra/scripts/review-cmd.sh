@@ -38,7 +38,7 @@
 # adds [fixed] for findings the fix resolved. Any unusable input falls back to a full
 # review with a WARN. The first review of a branch is always full.
 # Integration review (#121) covers the folded run range as a single unit and asks only
-# about cross-issue problems; it does not name an issue or run the central-mock audit.
+# for serious problems, inside one slice or across slices; it does not name an issue or run the central-mock audit.
 #
 # Output: the argv, NUL-DELIMITED (`printf '%s\0'`), on stdout; nothing on stdout on
 # failure. Exit 0 = a command was printed. Exit 1 = it could not be built, loud on stderr.
@@ -146,7 +146,7 @@ $CONTEXT
 SELF="You ARE the my-review agent. Spawn no subagents. Your ENTIRE output is the findings list below."
 
 if [ "$MODE" = integration ]; then
-    FULL_INTRO="You are the INTEGRATION REVIEWER for an /orchestrate run. $SELF Per-issue reviews already happened on every slice; do NOT re-review single-issue problems. Review the commit range $BASE_SHA..$HEAD_SHA as ONE unit, and report ONLY cross-issue problems: one slice breaking another's assumption, two slices changing the same contract, the same logic added twice by different slices, seams between issues no single review saw. Nothing on GitHub."
+    FULL_INTRO="You are the INTEGRATION REVIEWER for an /orchestrate run. $SELF Per-issue reviews already happened on every slice; but they miss things, so do not assume any slice is correct. Review the commit range $BASE_SHA..$HEAD_SHA as ONE unit, and report every serious problem, whether inside one slice or across slices, including: one slice breaking another's assumption, two slices changing the same contract, the same logic added twice by different slices, seams between issues no single review saw. Nothing on GitHub."
 else
     FULL_INTRO="You are the INDEPENDENT REVIEWER for issue #$ISSUE. $SELF This checkout is a
 disposable clone of the worker's branch; you did not write this code and you change nothing here.
