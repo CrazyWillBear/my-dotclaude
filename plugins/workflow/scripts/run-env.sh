@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # run-env.sh — SOURCED by launch.sh, admit.sh, handle-report.sh, end-run.sh, run-issue.sh,
-# follow-up.sh, with-env.sh and stop-guard.sh. Not run.
+# follow-up.sh, with-env.sh, stop-guard.sh and post-check.sh. Not run.
 #
 # A run's state crosses many separate Bash calls, and a model carrying it between them is
 # the arithmetic this design keeps out of prose. So launch.sh writes it ONCE to
@@ -82,7 +82,7 @@ paused_lines() {
 # paused_line <N> — #N's stored line, cleaned and capped, only when it names #N; else nothing.
 paused_line() {
     local l; l="$(sed -n 2p "$(issue_dir "$1")/paused" 2>/dev/null | tr -d '[:cntrl:]' | cut -c1-1000)"
-    case "$l" in "needs-human #$1 "*|"conflict #$1 "*|"queued #$1 "*) printf '%s\n' "$l" ;; esac
+    case "$l" in "needs-human #$1 "*|"conflict #$1 "*|"queued #$1 "*|"checking #$1 "*|"unchecked #$1 "*) printf '%s\n' "$l" ;; esac
 }
 # merging_since <N> — when --merging recorded #N's merger (HH:MM), or fails when none is recorded.
 merging_since() {
@@ -91,27 +91,47 @@ merging_since() {
 }
 merging_line() { echo "merging #$1 since $(merging_since "$1") — no merger is running if you are reading this: if yours landed, run handle-report.sh $RUNID --merged $1; if it returned a conflict-stop, handle-report.sh $RUNID --hold $1 --merger-stopped; otherwise handle-report.sh $RUNID --merging $1 --again, then spawn workflow:merger"; }
 issue_dir() { printf '%s/issue-%s' "$RUN_DIR" "$1"; }
+# pause_state <N> — line 1 of #N's `paused` file: needs-human | conflict | post-fold (merged, its
+# check failed) | checking (merged, its check running) | unchecked (merged, its check gave no
+# verdict) | fold-queued.
+pause_state() { head -1 "$(issue_dir "$1")/paused" 2>/dev/null; }
+# held_by <states, as an ERE> — the first issue paused in one of them, else nothing.
+held_by() { grep -lxE "$1" "$RUN_DIR"/issue-*/paused 2>/dev/null | head -1 | sed 's|.*/issue-\([0-9]*\)/paused|\1|'; }
 worktree_of() { printf '%s/.worktrees/%s/issue-%s' "$BASE_REPO" "$RUNID" "$1"; }
 tier_of() { jq -r --argjson n "$1" '.issues[] | select(.n == $n) | .tier // empty' "$GRAPH"; }
 has_label() { jq -e --argjson n "$1" --arg l "$2" '.issues[] | select(.n == $n) | .labels | index($l)' "$GRAPH" >/dev/null 2>&1; }
-# start_module <N> <tier> | start_module <N> --resume <answer> — detach run-issue.sh as its own
-# group leader (kill -- -<pid> stops it); any old status and pid removed FIRST, synchronously, so a
-# --wait never reads the previous module's status as this one's. The CHILD writes its own pid
-# (temp + rename) before it execs run-issue.sh: a module never runs without its pid recorded, or it
-# could be neither waited on nor stopped. The parent checks the pid landed; if not, it stops the
-# group and fails. fd 9 closed (see run_lock), and the lock's flags dropped: an entry point run
-# inside a module (a worker running this repo's tests) would otherwise skip the run lock.
-start_module() {
-    local n="$1" d pid; shift
-    d="$(issue_dir "$n")"; mkdir -p "$d" || return 1
-    rm -f "$d/status" "$d/pid" "$d/pid.tmp"
-    if [ "$1" = --resume ]; then set -- --resume "$d" "$2"; else set -- "$1" "$n" "$(worktree_of "$n")" "$d"; fi
+# detach <pidfile> <log> <NAME=VALUE> <script> <arg…> — run <script> detached from this Bash call, as
+# its own group leader, with NAME=VALUE in its environment. The CHILD writes its own pid (temp +
+# rename) before it execs the script: nothing ever runs without its pid recorded, or it could be
+# neither waited on nor stopped. The parent checks the pid landed; if not, it stops the group and
+# fails. fd 9 closed (see run_lock), and the lock's flags dropped: an entry point run inside it (a
+# worker running this repo's tests) would otherwise skip the run lock.
+detach() {
+    local pidfile="$1" log="$2" var="$3" pid; shift 3
+    rm -f "$pidfile" "$pidfile.tmp"
     # shellcheck disable=SC2016  # $$ and $0 expand in the child
-    pid="$( set -m; env -u ORCH_LOCKED -u ORCH_DEADLINE nohup bash -c 'echo "$$" >"$0.tmp" && mv -fT "$0.tmp" "$0" && exec bash "$@"' \
-        "$d/pid" "$WF/run-issue.sh" "$@" >>"$d/run.log" 2>&1 </dev/null 9>&- & echo "$!" )"
-    for _ in $(seq 1 50); do [ "$(head -1 "$d/pid" 2>/dev/null)" = "$pid" ] && return 0; sleep 0.1; done
+    pid="$( set -m; env -u ORCH_LOCKED -u ORCH_DEADLINE "$var" nohup bash -c 'echo "$$" >"$0.tmp" && mv -fT "$0.tmp" "$0" && exec bash "$@"' \
+        "$pidfile" "$@" >>"$log" 2>&1 </dev/null 9>&- & echo "$!" )"
+    for _ in $(seq 1 50); do [ "$(head -1 "$pidfile" 2>/dev/null)" = "$pid" ] && return 0; sleep 0.1; done
     kill -- -"$pid" 2>/dev/null
     return 1
+}
+# start_module <N> <tier> | start_module <N> --resume <answer> — detach run-issue.sh; any old status
+# removed FIRST, synchronously, so a --wait never reads the previous module's status as this one's.
+start_module() {
+    local n="$1" d; shift
+    d="$(issue_dir "$n")"; mkdir -p "$d" || return 1
+    rm -f "$d/status"
+    if [ "$1" = --resume ]; then set -- --resume "$d" "$2"; else set -- "$1" "$n" "$(worktree_of "$n")" "$d"; fi
+    detach "$d/pid" "$d/run.log" "ORCH_WORKER=$RUNID/$n" "$WF/run-issue.sh" "$@"
+}
+# start_check <N> — detach #N's post-fold check (post-check.sh): it may outlast any Bash call.
+# POSTFOLD_TIMEOUT only stops a check that hangs, so it is far above any call's length. Tagged so
+# reap.sh can stop it: `timeout` leads its own group, which a group kill would miss.
+start_check() {
+    local d; d="$(issue_dir "$1")"
+    rm -f "$d/check.rc"
+    detach "$d/check.pid" "$d/run.log" "ORCH_WORKER=$RUNID/$1.check" "$WF/post-check.sh" "$d" "$RUNID" "$1" "${POSTFOLD_TIMEOUT:-1800}"
 }
 # current_tier <N> — the tier of the issue's newest module: the last `escalated` .to since its last
 # admission, else its label. From the run log, never the run dir — the worker can write that.
@@ -124,20 +144,22 @@ current_tier() {
     printf '%s\n' "${t:-$(tier_of "$1")}"
 }
 
-# module_pid <N> — the recorded pid, printed only while it is still #N's module: it leads its own
-# group AND runs run-issue.sh on #N's run dir. Anything else is a module long gone whose pid the
-# kernel may have handed to an unrelated process: never signalled, never waited on.
-module_pid() {
-    local d pid; d="$(issue_dir "$1")"
-    pid="$(head -1 "$d/pid" 2>/dev/null)"
+# leader_pid <pidfile> <script> <dir> — the recorded pid, printed only while it is still that process:
+# it leads its own group AND runs <script> on <dir>. Anything else is long gone and its pid may
+# have been handed to an unrelated process: never signalled, never waited on.
+leader_pid() {
+    local pid
+    pid="$(head -1 "$1" 2>/dev/null)"
     case "$pid" in ''|*[!0-9]*) return 1 ;; esac
     [ "$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$pid" ] || return 1
     # Exact argv bytes from /proc (ps renders non-ASCII as '?' under a C locale).
     # Captured, never `| grep -q`: under pipefail grep's early exit SIGPIPEs tr on a >64 KiB argv.
     local args; args="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null)" || return 1
-    grep -q '/run-issue\.sh$' <<<"$args" && grep -qFx -- "$d" <<<"$args" || return 1
+    grep -q "/${2//./\\.}\$" <<<"$args" && grep -qFx -- "$3" <<<"$args" || return 1
     echo "$pid"
 }
+module_pid() { local d; d="$(issue_dir "$1")"; leader_pid "$d/pid" run-issue.sh "$d"; }
+check_pid() { local d; d="$(issue_dir "$1")"; leader_pid "$d/check.pid" post-check.sh "$d"; }
 # exited <N> — the ONE liveness test: never the status file.
 exited() { ! module_pid "$1" >/dev/null; }
 # group_kill <N> — group-kill the module (it leads its own group), bounded wait. No module_pid:
@@ -177,6 +199,19 @@ fold_reverted() {
     [ -z "$(git -C "$BASE_REPO" log -1 --format=%H --grep="This reverts commit $r" "$r..$ORCH_BRANCH" 2>/dev/null)" ]
 }
 
+# drop_check <N> — #N is being given up while its merge is still unchecked (held, or the run ends):
+# stop the check and take that merge back off the run branch. Nothing else lands while the check is
+# unpassed, so the merge is the branch's tip; anything a check left in the tree goes with it.
+drop_check() {
+    case "$(pause_state "$1")" in checking|unchecked) ;; *) return 0 ;; esac
+    bash "$INFRA/reap.sh" "$RUNID/$1.check" >/dev/null 2>&1
+    ! check_pid "$1" >/dev/null || die "could not stop #$1's post-fold check"
+    local m; m="$(fold_sha "$1")" || return 0
+    [ "$(git -C "$ORCH_WT" rev-parse HEAD)" = "$m" ] \
+        || die "#$1's unchecked merge ${m:0:7} is not the tip of $ORCH_BRANCH — take it off by hand"
+    git -C "$ORCH_WT" reset -q --hard "$m^1" || die "could not take #$1's unchecked merge off $ORCH_BRANCH"
+}
+
 # safe_git <worktree> <git args…> — host git inside a WORKER's worktree. The worker can write that
 # worktree's git admin dir (commondir, config), so first re-run the containment check
 # (common-git-dir.sh --roots), and switch off the config-driven code paths (fsmonitor,
@@ -191,14 +226,15 @@ safe_git() {
 # repo_hook <name> <dest> — copy the repo's .orchestrate/<name>.sh, as of the LAUNCH commit, to
 # <dest>; fails when it has none. Never read from a worktree: workers write those, and the hook
 # runs on the host. Hooks: `provision.sh` (admit.sh, before an issue's module starts),
-# `teardown.sh` (end-run.sh) and `post-fold.sh` (handle-report.sh, after each clean fold; non-zero
-# hands the issue to the merger), all called with <runid> <issue> <worktree>.
+# `teardown.sh` (end-run.sh) and `post-fold.sh` (post-check.sh, detached after each clean fold;
+# non-zero hands the issue to the merger), all called with <runid> <issue> <worktree>.
 repo_hook() { git -C "$BASE_REPO" show "$BASE_SHA:.orchestrate/$1.sh" >"$2" 2>/dev/null; }
 
-# hook_timeout <seconds> — a hook's timeout, held to half a call's budget (285 s), so a fresh call
-# always fits it with its kill grace and margin (hook_fits: 285 + 30 + 20 < 570): "not enough budget
-# left" means "wait for the next call", never "never". --wait stops waiting while 360 s are left
-# (≤ 210 s of waiting on a full budget), so a post-fold check at this cap still fits after it.
+# hook_timeout <seconds> — the timeout of a hook that runs inside a call, held to half a call's budget
+# (285 s), so a fresh call always fits it with its kill grace and margin (hook_fits: 285 + 30 + 20 <
+# 570): "not enough budget left" means "wait for the next call", never "never". --wait stops waiting
+# while 360 s are left (≤ 210 s of waiting on a full budget), so a provision hook still fits after it.
+# The post-fold check runs detached (start_check) and is bound by neither.
 hook_timeout() {
     local cap=$(( ${ORCH_BUDGET:-570} / 2 ))
     if [ "$1" -le "$cap" ]; then echo "$1"; else echo "$cap"; fi

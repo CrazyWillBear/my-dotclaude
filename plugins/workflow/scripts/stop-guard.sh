@@ -28,17 +28,23 @@ OWNED="$(grep -lxF -- "$SID" "$RUNROOT"/*/owner)"
     <<<"$INPUT" >/dev/null || exit 0
 
 # unfinished <runid> — what would sit idle if the turn ended: every in-flight issue not waiting on a
-# person (no merger is at work by now, so a conflict counts), and a deferred pick. A subshell:
-# load_run sources run.env, and one broken run must not hide the others.
+# person (no merger is at work by now, so a conflict counts; a running check counts), and a deferred
+# pick. A check with no verdict waits on a person, and so does everything queued behind it. A
+# subshell: load_run sources run.env, and one broken run must not hide the others.
 unfinished() (
     load_run "$1"
     inf="$(run_state in_flight)" || exit 1
+    stuck="$(held_by unchecked)"
     what=""
     for n in $inf; do
-        [ "$(head -1 "$(issue_dir "$n")/paused" 2>/dev/null)" = needs-human ] || what+="#$n "
+        case "$(pause_state "$n")" in
+            needs-human|unchecked) ;;
+            fold-queued) [ -n "$stuck" ] || what+="#$n " ;;
+            *) what+="#$n " ;;
+        esac
     done
     [ -z "$what" ] || what+="in flight"
-    [ ! -f "$RUN_DIR/deferred" ] || what+="${what:+, }a deferred pick not yet retried"
+    [ -n "$stuck" ] || [ ! -f "$RUN_DIR/deferred" ] || what+="${what:+, }a deferred pick not yet retried"
     printf '%s' "$what"
 )
 

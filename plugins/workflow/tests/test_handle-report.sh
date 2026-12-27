@@ -47,7 +47,7 @@ STUB
 chmod +x "$WORK/gitwrap/git"
 
 WF="$WORK/wf"; mkdir -p "$WF"
-for f in handle-report.sh run-env.sh admit.sh ready.sh run-log.sh merge-fold.sh refresh-blockers.sh; do cp "$REAL_WF/$f" "$WF/"; done
+for f in handle-report.sh run-env.sh post-check.sh admit.sh ready.sh run-log.sh merge-fold.sh refresh-blockers.sh; do cp "$REAL_WF/$f" "$WF/"; done
 # run-log.sh behind a probe: each append records whether the issue's pid and status files exist
 # at that moment — the order of a step's effects (write-ahead `admitted`, a status consumed first).
 mv "$WF/run-log.sh" "$WF/run-log-real.sh"
@@ -413,14 +413,9 @@ reset; mkrun 23 done
 STUB_FD9=1 run --wait
 assert_contains "no leak: it folded" "$OUT" "merged #23"
 
-echo "test: a fold whose post-fold check cannot finish in this call is deferred, not merged"
 reset; mkrun 24 done
-ORCH_BUDGET=30 run --wait
-assert_contains "deferred" "$OUT" "deferred #24"
-assert_not_contains "no merge, no merger hand-off" "$OUT" "conflict #24"
-assert_not_contains "and not logged merged" "$(state | grep '^merged=')" "24"
 run --wait
-assert_contains "the kept status folds on a call with a full budget" "$OUT" "merged #24"
+assert_contains "24 folds too" "$OUT" "merged #24"
 
 echo "test: a conflict pauses for the merger; queued folds land after --merged"
 reset; mkrun 19 done
@@ -431,7 +426,7 @@ run --wait
 assert_contains "20 conflicts, and the caller is told to spawn a merger, which claims it itself" "$OUT" "conflict #20 f — spawn workflow:merger for issue-20 into orchestrate-r1 in $ORCH_WT (run r1 — it claims #20 itself with handle-report.sh r1 --merging 20), then: handle-report.sh r1 --merged 20"
 mkrun 21 done
 run --wait
-assert_contains "21 is queued behind the merger on #20" "$OUT" "queued #21 its fold waits for the merger on #20"
+assert_contains "21 is queued behind the merger on #20" "$OUT" "queued #21 its fold waits for the merge of #20 to be done and checked"
 assert_contains "and the conflict line is re-printed, whole, until a merger claims it" "$OUT" "conflict #20 f — spawn workflow:merger for issue-20"
 OUT="$(cd "$ORCH_WT" && bash "$WF/admit.sh" r1 --next 2>&1)"
 assert_contains "admit.sh --next re-prints it too" "$OUT" "conflict #20 f — spawn workflow:merger for issue-20"
@@ -611,15 +606,9 @@ mkbranch 26; rl append r1 admitted '{"n":26,"tier":"x"}' >/dev/null; reset; mkru
 T0=$SECONDS
 POSTFOLD_TIMEOUT=1 HOOK_KILL_AFTER=1 STUB_POSTFOLD_TRAP=1 run --wait
 if [ $((SECONDS - T0)) -lt 20 ]; then ok "the call returns (killed, not waited out)"; else no "the hook ran its full 60 s"; fi
-assert_contains "and counts as a failed check" "$OUT" "conflict #26 post-fold"
-run --merged 26
-
-echo "test: a post-fold check whose kill grace does not fit the call's budget is deferred"
-mkbranch 29; rl append r1 admitted '{"n":29,"tier":"x"}' >/dev/null; reset; mkrun 29 done
-ORCH_BUDGET=50 POSTFOLD_TIMEOUT=10 HOOK_KILL_AFTER=30 run --wait
-assert_contains "10 s of hook + 30 s grace + 20 s margin does not fit 50 s: deferred" "$OUT" "deferred #29"
-run --wait
-assert_contains "and folds on a full call" "$OUT" "merged #29"
+assert_contains "and counts as a timeout, not a failed check" "$OUT" "unchecked #26 its post-fold check timed out after 1 s"
+run --recheck 26
+assert_contains "--recheck settles it" "$OUT" "merged #26"
 
 echo "test: once its escalation is logged, a failed start and hold never put the escalate status back (a tier skipped)"
 rl append r1 admitted '{"n":27,"tier":"x"}' >/dev/null

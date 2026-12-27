@@ -114,13 +114,14 @@ final_line() {
 
 [ -n "$NESTED" ] || [ "$2" != --next ] || paused_lines
 
-# A fold whose post-fold check failed is committed on the run branch until the merger fixes it: no
-# new worktree or fast-forward may start from that tree meanwhile.
-PF="$(grep -lx 'post-fold' "$RUN_DIR"/issue-*/paused 2>/dev/null | head -1 | sed 's|.*/issue-\([0-9]*\)/paused|\1|')"
+# A fold whose post-fold check has not passed (running, failed, or no verdict) is committed on the run
+# branch all the same: no new worktree or fast-forward may start from that tree meanwhile.
+PF="$(held_by 'post-fold|checking|unchecked')"
 
 if [ -n "$PF" ]; then
-    echo "paused: no new work while #$PF's post-fold fix is pending (see its conflict line; --merged $PF lifts this)"
-    final_line || echo "waiting: the post-fold fix on #$PF"
+    case "$(pause_state "$PF")" in post-fold) WHAT="fix is pending" ;; *) WHAT="check has not passed" ;; esac
+    echo "paused: no new work while #$PF's post-fold $WHAT (see its line above)"
+    final_line || echo "waiting: the post-fold $WHAT on #$PF"
     exit 0
 fi
 

@@ -50,6 +50,7 @@ STOPPED=0; STUCK=""
 INF="$(run_state in_flight)" || exit 1
 for n in $INF; do
     if ! exited "$n"; then group_kill "$n" && STOPPED=$((STOPPED + 1)) || STUCK="$STUCK #$n"; fi
+    drop_check "$n"   # an unchecked merge never reaches the PR
 done
 REAPED="$(bash "$INFRA/reap.sh" "$RUNID/" 2>&1 | tail -1)"
 HEAD="$(git rev-parse HEAD)"

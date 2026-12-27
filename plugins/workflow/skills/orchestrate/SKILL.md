@@ -80,7 +80,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/handle-report.sh" <runid> --wait
 
 until it prints `nothing-to-do:` with no `in-flight:` line. Each issue runs as one tier module
 (`run-issue.sh`: plan, build, review, at its tier) that ends in one status; `--wait` acts on it —
-fold, the next tier up, a question for you, or a hold. It blocks on the modules itself and
+fold, the next tier up, a question for you, or a hold. It blocks on the modules and checks itself and
 returns `waiting: …` before Bash's cap: call `--wait` again **now** and never end your turn on
 it, however many times it repeats — nothing wakes you when a worker finishes, so an ended turn
 leaves the run idle. No `sleep` or checks of your own between calls: `--wait` is the waiting. A
@@ -99,7 +99,9 @@ next `--wait` picks them up). Never detach to get out of an ordinary `waiting:`.
 | `merging #N since … — …` | a merger claimed #N, and no merger is running if you are reading this (mergers run in the foreground). The merger you spawned landed → `--merged N`; it returned a conflict-stop → `--hold N --merger-stopped`; it returned `cannot clean …` → `--detach`, then stop and report (once the user has fixed the worktree, go on as below); otherwise — any other return, or the Claude Code session restarted — `handle-report.sh <runid> --merging N --again` (it clears the claim), then spawn one merger. The new merger cleans up what a dead one left in the worktree |
 | a `needs-human` or `conflict` line again | every `--wait` and `--next` re-prints each one until it is resolved, so none is lost to a call that died. If you already relayed that question and are waiting on the user, ignore the repeat. A repeated `conflict` line means no merger has claimed it yet: spawn one, as above |
 | `note: blocker #B closed after launch …` | nothing to do: #B's code is on the base branch, not the run branch, so the dependents it names are not admitted in this run. Tell the user at the end that they wait for a relaunch after this run's PR is merged and the base branch pulled (a relaunch before that would rebuild this run's still-open slices). Never merge the base into the orchestration branch by hand |
-| `queued #N …` | nothing to do: #N's fold waits while the merger works; it lands by itself when you run `--merged N` (or `--hold N --merger-stopped`) for the conflicted issue |
+| `checking #N …` | nothing to do: the repo's post-fold check on #N's merge outlasted the call and runs on by itself. Keep looping; a later `--wait` prints `merged #N` or a `conflict … post-fold`. Folds and new admissions are held until it passes |
+| `unchecked #N …` | the check gave no verdict (timed out, or died twice): not a pass, and not a failure to hand a merger. Relay the line to the user and, while other issues run, keep looping. Then on their word `handle-report.sh <runid> --recheck N` (prefix `POSTFOLD_TIMEOUT=<seconds>` for a longer limit) or `--hold N` (takes the unchecked merge back off the run branch) |
+| `queued #N …` | nothing to do: #N's fold waits while an earlier merge is resolved or checked; it lands by itself when you run `--merged N` (or `--hold N --merger-stopped`) for the conflicted issue |
 | `held #N <why>` | keep looping; tell the user at the end, naming the `prev/issue-N-<runid>` branch if it printed `work kept on` (a held module's work is saved there). A hold is never final: once its cause is fixed (a stale branch deleted, a prerequisite landed) and they say so, `handle-report.sh <runid> --retry N` admits it afresh |
 | `error: …` | stop the loop and report it verbatim |
 | anything else (`merged`, `escalated`, `admitted`, `resumed`, `in-flight:`, `waiting:`, `deferred`) | nothing — the scripts acted. Keep looping |

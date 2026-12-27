@@ -26,7 +26,7 @@ assert_not_contains() { case "$2" in *"$3"*) no "$1 (unexpected '$3')" ;; *) ok 
 export HOME="$WORK/home" ORCH_RUN_ROOT="$WORK/runs" STUB_LOG="$WORK/log" CLAUDE_BOX_ROOT="$WORK/boxes"
 unset CLAUDE_PROJECT_DIR
 WF="$WORK/wf"; mkdir -p "$WF"
-for f in end-run.sh run-env.sh run-log.sh merge-fold.sh with-env.sh; do cp "$REAL_WF/$f" "$WF/"; done
+for f in end-run.sh run-env.sh post-check.sh run-log.sh merge-fold.sh with-env.sh; do cp "$REAL_WF/$f" "$WF/"; done
 # run-log.sh behind a switch: STUB_RUNLOG_FAIL=<command> makes that call fail.
 mv "$WF/run-log.sh" "$WF/run-log-real.sh"
 cat >"$WF/run-log.sh" <<'STUB'
@@ -253,6 +253,20 @@ assert_equals "exit 1" "$RC" "1"
 assert_contains "busy, retry" "$OUT" "error: run r1 is busy"
 assert_equals "gh never called" "$(cat "$STUB_LOG.gh")" ""
 wait "$LOCKER"
+
+echo "test: a merge whose post-fold check has not passed never reaches the PR"
+git -C "$REPO" worktree add -q -b orchestrate-r7 "$WORK/orchwt7" dev
+git -C "$REPO" branch issue-50 "$(git -C "$REPO" commit-tree -p dev -m fifty "dev^{tree}")"
+git -C "$WORK/orchwt7" -c user.email=t@t.t -c user.name=t merge -q --no-ff --no-edit issue-50
+mkrunenv r7 "$WORK/orchwt7"
+rl append r7 admitted '{"n":50,"tier":"x"}'
+mkdir -p "$ORCH_RUN_ROOT/r7/issue-50"; echo unchecked >"$ORCH_RUN_ROOT/r7/issue-50/paused"
+: >"$STUB_LOG.gh"
+OUT="$(bash "$WF/end-run.sh" r7 2>&1)"; RC=$?
+assert_equals "exit 0" "$RC" "0"
+assert_equals "the unchecked merge is off the run branch" "$(git -C "$WORK/orchwt7" rev-parse HEAD)" "$(git -C "$REPO" rev-parse dev)"
+assert_equals "nothing pushed to a PR" "$(cat "$STUB_LOG.gh")" ""
+assert_equals "the issue's work is kept" "$(git -C "$REPO" show-ref --verify --quiet refs/heads/issue-50 && echo yes)" "yes"
 
 echo "test: bad usage fails loud"
 bash "$WF/end-run.sh" >/dev/null 2>&1; assert_equals "no runid" "$?" "1"
