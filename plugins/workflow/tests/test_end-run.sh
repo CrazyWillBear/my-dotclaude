@@ -299,5 +299,41 @@ echo "test: bad usage fails loud"
 bash "$WF/end-run.sh" >/dev/null 2>&1; assert_equals "no runid" "$?" "1"
 bash "$WF/end-run.sh" nope >/dev/null 2>&1; assert_equals "unlaunched run" "$?" "1"
 
+echo "test: --adhoc skips the final review, titles the PR for the one issue and drops the run worktree"
+# one_issue_run <runid> <event> <payload> — a run whose branch carries one commit, issue #11 logged as <event>
+one_issue_run() {
+    git -C "$REPO" worktree add -q -b "orchestrate-$1" "$WORK/wt-$1" dev
+    mkrunenv "$1" "$WORK/wt-$1"
+    rl append "$1" admitted '{"n":11,"tier":"x"}'
+    rl append "$1" "$2" "$3"
+}
+one_issue_run a1 merged '{"n":11,"sha":"ddddddd4"}'
+: >"$WORK/wt-a1/adhoc"; git -C "$WORK/wt-a1" add adhoc; git -C "$WORK/wt-a1" -c user.email=t@t.t -c user.name=t commit -qm a
+: >"$STUB_LOG.followup"
+OUT="$(bash "$WF/end-run.sh" a1 --adhoc 2>&1)"; RC=$?
+assert_equals "exit 0" "$RC" "0"
+assert_equals "no final review" "$(cat "$STUB_LOG.followup")" ""
+assert_contains "and it says so" "$OUT" "integration review: skipped"
+assert_contains "titled for the issue" "$(cat "$STUB_LOG.gh")" "adhoc: one (#11)"
+assert_contains "Closes it" "$(cat "$STUB_LOG.body")" "Closes #11"
+if [ -e "$WORK/wt-a1" ]; then no "run worktree left behind"; else ok "run worktree removed once pushed"; fi
+if git -C "$REPO" show-ref --verify --quiet refs/heads/orchestrate-a1; then ok "its branch stays"; else no "run branch deleted"; fi
+
+one_issue_run a2 held '{"n":11,"why":"gave up"}'
+OUT="$(bash "$WF/end-run.sh" a2 --adhoc 2>&1)"
+if [ -e "$WORK/wt-a2" ]; then no "an abandoned run's empty worktree left"; else ok "a run with nothing merged drops its worktree too"; fi
+
+one_issue_run a3 merged '{"n":11,"sha":"eeeeeee5"}'
+: >"$WORK/wt-a3/adhoc3"; git -C "$WORK/wt-a3" add adhoc3; git -C "$WORK/wt-a3" -c user.email=t@t.t -c user.name=t commit -qm a
+git -C "$REPO" remote set-url origin "$WORK/no-such-remote.git"
+OUT="$(bash "$WF/end-run.sh" a3 --adhoc 2>&1)"
+git -C "$REPO" remote set-url origin "$UPSTREAM"
+assert_contains "the push failed" "$OUT" "pr: none — push failed"
+if [ -d "$WORK/wt-a3" ]; then ok "unpushed work keeps its worktree"; else no "unpushed work's worktree removed"; fi
+
+OUT="$(bash "$WF/end-run.sh" a3 --nope 2>&1)"; RC=$?
+assert_equals "an unknown flag is refused" "$RC" "1"
+assert_contains "with usage" "$OUT" "usage: end-run.sh <runid> [--adhoc]"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

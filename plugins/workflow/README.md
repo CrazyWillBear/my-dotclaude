@@ -1,7 +1,7 @@
 # workflow
 
 **`/orchestrate`** — the **standing dispatcher**, versioned here with the rest of my setup. It
-routes work by **shape**: one explicit unit of work goes to **`/adhoc`** (a subagent chain), an
+routes work by **shape**: one explicit unit of work goes to **`/adhoc`** (a one-issue run in the background), an
 issue graph or PRD runs **one tier module per issue** in its own worktree, and anything ambiguous
 is discussed rather than built. Design: [`docs/tier-modules.md`](../../docs/tier-modules.md).
 
@@ -14,23 +14,24 @@ plugins/workflow/
 ├── .claude-plugin/plugin.json        # manifest
 ├── skills/
 │   ├── orchestrate/SKILL.md          # /orchestrate — the dispatcher and the session lane's runbook
-│   ├── adhoc/SKILL.md                # /adhoc — one explicit unit of work as a subagent chain
+│   ├── adhoc/SKILL.md                # /adhoc — one explicit unit of work as a one-issue run
 │   ├── classify-task/SKILL.md        # /classify-task — tier a task (trivial | standard | complex)
 │   ├── to-prd/SKILL.md               # /to-prd — write a PRD, file it as a labeled GitHub issue
 │   └── to-issues/SKILL.md            # /to-issues <#> — slice a PRD into vertical-slice issues, tiered for /orchestrate
 ├── agents/
-│   ├── implementer.md                # /adhoc's builder — builds one work order in one worktree
+│   ├── implementer.md                # subagent builder for a session orchestrating by hand — one task in one worktree
 │   ├── merger.md                     # sonnet, medium effort — resolves the fold's conflicted remainder
-│   └── planner.md                    # /adhoc's planner (standard only) — the plan contract
+│   └── planner.md                    # subagent planner for the same — the plan contract
 ├── scripts/
 │   ├── launch.sh                     # start a session-lane run: checks, allowlist, graph, tiers, orchestration worktree, run.env
+│   ├── drive.sh                      # /adhoc's driver: handle-report.sh --wait until the session is needed, then end-run.sh
 │   ├── admit.sh                      # admit an issue (worktree, provision, start its module) or fill free slots from ready.sh
 │   ├── run-issue.sh                  # the tier module: plan, build, review, fix for ONE issue; writes one status
 │   ├── handle-report.sh              # wait for the next module status and act on it by table; --merging / --merged / --answer / --resource / --hold / --retry / --recheck / --max / --detach
 │   ├── post-check.sh                 # the repo's post-fold.sh, detached: outlasts any Bash call, leaves its verdict in the run dir
 │   ├── wrap-up.sh                    # the final review's hook: past 8 minutes, tells it once to finish
 │   ├── stop-guard.sh                 # Stop hook: the run's session cannot end its turn while only it can move the run on
-│   ├── end-run.sh                    # integration review, preview, push, one PR with Closes #N, cleanup
+│   ├── end-run.sh                    # integration review (not --adhoc), preview, push, one PR with Closes #N, cleanup
 │   ├── run-env.sh                    # sourced by the scripts above: run.env, paths, start_module
 │   ├── ready.sh                      # which scoped issues are READY right now, + the empty-set classification
 │   ├── refresh-blockers.sh           # re-read open blockers' states into the frozen graph
@@ -49,6 +50,16 @@ The boxes, the reviewer argv and the review counts live in the [`infra`](../infr
 plugin. Workflow takes infra from its own install's sibling (else the `~/.claude/kit/infra` link),
 and a run pins that path in `run.env` at launch, so a session relinking the shared kit mid-run
 cannot swap a live run's scripts.
+
+## The ad-hoc lane
+
+`/adhoc` is a one-issue run. The skill files (or reuses) the issue, runs `launch.sh --issues <N>`
+and starts `drive.sh` in the background, so the session stays free and several runs can go at once.
+`drive.sh` repeats `handle-report.sh --wait` until something needs the session (a question, a failed
+post-fold check, a held issue), then exits, which wakes it; once the issue has merged it runs
+`end-run.sh --adhoc`: no integration review, one PR, and the run's worktree removed. One driver per
+run (a lock in the run dir); the Stop hook lets the turn end while it lives and asks for a restart
+when it has died with work left.
 
 ## The session lane
 

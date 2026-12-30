@@ -8,6 +8,9 @@
 # nor after end-run.sh or --detach), everything left is waiting on a person, a merger runs in the
 # background (the runbook runs no --wait beside one), or nothing is left.
 #
+# A driven (/adhoc) run is drive.sh's to move: the turn may end while its driver lives. Without one,
+# the session is told to start it again (merged but not yet ended counts as work left).
+#
 # Blocks with {"decision":"block"} on stdout, exit 0. A failure exits non-zero and hooks.json turns
 # that into 1 (never 2, which would block): the turn ends and the user is told.
 # Claude Code overrides a Stop hook after 8 blocks in a row, but a tool call resets the count, so
@@ -33,6 +36,8 @@ OWNED="$(grep -lxF -- "$SID" "$RUNROOT"/*/owner)"
 # subshell: load_run sources run.env, and one broken run must not hide the others.
 unfinished() (
     load_run "$1"
+    # A free lock means no live driver.
+    [ ! -f "$RUN_DIR/driven" ] || flock -n "$RUN_DIR/.driver" true || exit 0
     inf="$(run_state in_flight)" || exit 1
     stuck="$(held_by unchecked)"
     what=""
@@ -45,6 +50,11 @@ unfinished() (
     done
     [ -z "$what" ] || what+="in flight"
     [ -n "$stuck" ] || [ ! -f "$RUN_DIR/deferred" ] || what+="${what:+, }a deferred pick not yet retried"
+    # end-run.sh and a held stop both drop the owner: still owned and merged means never ended.
+    if [ -f "$RUN_DIR/driven" ] && [ -z "$inf" ]; then
+        merged="$(run_state merged)" || exit 1
+        [ -z "${merged// /}" ] || what="merged but not yet pushed"
+    fi
     printf '%s' "$what"
 )
 
@@ -53,6 +63,10 @@ for owner in $OWNED; do
     runid="$(basename "$(dirname "$owner")")"
     what="$(unfinished "$runid")" || { FAILED=1; continue; }
     [ -n "$what" ] || continue
+    if [ -f "$(dirname "$owner")/driven" ]; then
+        REASON+="/adhoc run $runid has no driver: $what. Start it again now with run_in_background: true — bash \"$WF/drive.sh\" $runid"$'\n'
+        continue
+    fi
     REASON+="/orchestrate run $runid is not finished: $what. Nothing wakes you when a worker finishes, so do not end your turn: run this now, in the foreground with a 10-minute timeout — bash \"$WF/handle-report.sh\" $runid --wait"$'\n'
 done
 if [ -n "$REASON" ]; then jq -n --arg r "$REASON" '{decision: "block", reason: $r}'; exit 0; fi

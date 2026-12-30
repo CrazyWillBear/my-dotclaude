@@ -2,7 +2,11 @@
 #
 # end-run.sh — finish an /orchestrate run: review, preview, push, ONE pull request, clean up.
 #
-# Usage: bash end-run.sh <runid>
+# Usage: bash end-run.sh <runid> [--adhoc]
+#
+# --adhoc ends a one-issue run (drive.sh): no integration review (the issue was reviewed as it was
+# built), the PR is titled for the issue, and the orchestration worktree — no session is in it — is
+# removed once its work is pushed, or when there is none. Its branch stays.
 #
 # In order, under the run lock (strict: a busy run is an error — run end-run.sh again):
 #   0. every in-flight issue's live module, group-killed (run-env.sh group_kill), and leftover
@@ -32,7 +36,8 @@ set -uo pipefail
 # shellcheck source=run-env.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-env.sh"
 
-[ $# -eq 1 ] || die "usage: end-run.sh <runid>"
+ADHOC=""; [ "${2:-}" != --adhoc ] || ADHOC=1
+[ $# -eq 1 ] || { [ $# -eq 2 ] && [ -n "$ADHOC" ]; } || die "usage: end-run.sh <runid> [--adhoc]"
 load_run "$1"
 # The run lock, held to the end: no admit.sh or handle-report.sh (one that outlived its Bash call
 # included) may start, admit or fold while the run is reviewed, pushed and torn down.
@@ -58,6 +63,8 @@ HEAD="$(git rev-parse HEAD)"
 # --- 1. integration review -----------------------------------------------------------
 if [ "$HEAD" = "$BASE_SHA" ]; then
     INTEG="integration review: nothing merged"
+elif [ -n "$ADHOC" ]; then
+    INTEG="integration review: skipped — one issue, reviewed as it was built"
 elif bash "$WF/follow-up.sh" --integration "$RUNID" "$BASE_SHA" "$HEAD" "$GRAPH" >"$TMP/int.out" 2>"$TMP/int.err" 9>&-; then
     INTEG="integration review: $(tail -1 "$TMP/int.out" 2>/dev/null)$(tail -1 "$TMP/int.err" 2>/dev/null | sed 's/^/ /')"
 else
@@ -126,13 +133,16 @@ fi
 
 # --- 3. push and the one PR ----------------------------------------------------------
 PR="pr: none — nothing merged"
+PUSHED=""
 if [ -n "${MERGED// /}" ]; then
     if ! git remote get-url origin >/dev/null 2>&1; then
         PR="pr: none — no origin remote; the work is on $ORCH_BRANCH"
     elif ! git push -q -u origin "$ORCH_BRANCH" >"$TMP/push.out" 2>&1 9>&-; then
         PR="pr: none — push failed: $(tail -1 "$TMP/push.out")"
     else
+        PUSHED=1
         TITLE="orchestrate $RUNID: ${PRD:+PRD #$PRD, }$(printf '%s' "$MERGED" | xargs | sed 's/[0-9][0-9]*/#&/g; s/ /, /g')"
+        [ -z "$ADHOC" ] || TITLE="adhoc: $(jq -r --argjson n "${MERGED%% *}" '.issues[] | select(.n == $n) | "\(.title) (#\(.n))"' "$GRAPH")"
         if URL="$(gh pr create --base "$BASE_BRANCH" --head "$ORCH_BRANCH" --title "$TITLE" --body-file "$TMP/body.md" 2>"$TMP/pr.err" 9>&-)"; then
             PR="pr: $(printf '%s' "$URL" | tail -1)"
         else
@@ -188,6 +198,11 @@ for sid in $(cat "$RUN_DIR"/issue-*/*.jsonl 2>/dev/null \
         rm -rf -- "$f" && GONE=$((GONE + 1))
     done < <(find "$BOXES" -path '*/projects/*' \( -name "$sid.jsonl" -o -name "$sid" \) -prune -print 2>/dev/null)
 done
+
+# Plain `remove`: git refuses a dirty worktree, which then stays.
+if [ -n "$ADHOC" ] && { [ -n "$PUSHED" ] || [ "$HEAD" = "$BASE_SHA" ]; }; then
+    cd "$BASE_REPO" && git worktree remove "$ORCH_WT" >/dev/null 2>&1 9>&-
+fi
 
 cat "$TMP/table.md"
 echo

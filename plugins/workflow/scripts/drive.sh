@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+#
+# drive.sh — drive a one-issue (/adhoc) run without the session: repeat handle-report.sh --wait until
+# something needs a person or the merger, then exit; once the issue has merged, end the run.
+#
+# Usage: bash drive.sh <runid>
+#
+# Run it in the BACKGROUND: its exit is what wakes the session. The modules are detached, so a driver
+# that dies loses nothing: run it again. One driver per run (an flock on <run dir>/.driver, which
+# stop-guard.sh reads to tell a live one). <run dir>/driven marks the run as driven.
+#
+# It exits
+#   0  after end-run.sh (the issue merged); or on a line to act on (needs-human, conflict, unchecked,
+#      merging); or on a held issue / nothing admissible, detached
+#   1  on `error:`, a failed call, or a run that already has a driver
+
+set -uo pipefail
+# shellcheck source=run-env.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-env.sh"
+
+[ $# -eq 1 ] || die "usage: drive.sh <runid>"
+load_run "$1"
+exec 8>"$RUN_DIR/.driver" || die "cannot open $RUN_DIR/.driver"
+flock -n 8 || die "run $RUNID already has a driver"
+: >"$RUN_DIR/driven" || die "cannot mark run $RUNID as driven"
+
+# 8>&- on every child: a module it starts must not keep the driver's lock.
+while :; do
+    OUT="$(bash "$WF/handle-report.sh" "$RUNID" --wait 2>&1 8>&-)"; RC=$?
+    printf '%s\n' "$OUT" | grep -v '^waiting: '
+    [ "$RC" -eq 0 ] || exit 1
+    ! grep -q '^error: ' <<<"$OUT" || exit 1
+    ! grep -qE '^(needs-human|conflict|unchecked|merging) ' <<<"$OUT" || exit 0
+    INF="$(run_state in_flight)" || exit 1
+    [ -z "${INF// /}" ] || continue
+    # Nothing in flight: a pick not yet admitted is waited out, anything else is the end.
+    [ ! -f "$RUN_DIR/deferred" ] || continue
+    ! grep -q '^waiting: ' <<<"$OUT" || continue
+    MERGED="$(run_state merged)" || exit 1
+    if [ -n "${MERGED// /}" ]; then
+        exec bash "$WF/end-run.sh" "$RUNID" --adhoc 8>&-
+    fi
+    rm -f "$RUN_DIR/owner"   # a person's call now: stop-guard.sh must not hold the turn
+    HELD="$(run_state held)" || exit 1
+    for n in $HELD; do
+        echo "drive: #$n is held. Retry: bash \"$WF/handle-report.sh\" $RUNID --retry $n, then drive.sh again. Give up: bash \"$WF/end-run.sh\" $RUNID --adhoc"
+    done
+    exit 0
+done

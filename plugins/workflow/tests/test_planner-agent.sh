@@ -3,13 +3,13 @@
 # Tests for agents/planner.md — the planner agent prose.
 #
 # The agent is prose — not executable code — so we validate its frontmatter and
-# the content obligations /adhoc's standard lane depends on:
+# the content obligations a hand-spawned plan depends on:
 #
 #   1. File exists at the expected discovery path.
 #   2. Frontmatter pins model: sonnet and effort: high, read-only tools: the
-#      fallback for a spawn that omits them, matching /adhoc's roster.
-#   3. Its SCOPE is written down: it is /adhoc's planner, for standard work only
-#      (/orchestrate's tier modules build their own planner prompt); there is no
+#      fallback for a spawn that omits them.
+#   3. Its SCOPE is written down: nothing in the kit spawns it (/adhoc and
+#      /orchestrate's tier modules build their own planner prompt); there is no
 #      fix-round mode.
 #   4. The output contract: ordered steps with file paths, function signatures and
 #      the test to write first, a verbatim '## Acceptance criteria' heading, the
@@ -61,10 +61,10 @@ assert_contains "read-only tool set" "$content" "tools: Read, Grep, Glob, Bash(g
 assert_not_contains "no Edit tool" "$content" "tools: Read, Edit"
 
 # ---------------------------------------------------------------------------
-echo "test: the scope is written down — /adhoc only"
-assert_contains "the /adhoc planner" "$content" "/adhoc"
-assert_contains "standard only" "$content" "standard work only"
-assert_contains "the ad-hoc lane hands the plan to the agent that will build" "$content" "the agent that will build"
+echo "test: the scope is written down — not the dev loop's planner"
+assert_contains "names the lanes that do not use it" "$content" "/adhoc"
+assert_contains "for a session running its own subagents" "$content" "orchestrating its own subagents"
+assert_contains "the spawner hands the plan to the agent that will build" "$content" "the agent that will build"
 assert_contains "reads the issue comments, not just the body" "$content" "comments"
 assert_contains "and the linked PRD" "$content" "Part of #M"
 for gone in consult.sh "session lane" "planner cell" swarm; do

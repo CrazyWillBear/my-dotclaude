@@ -51,7 +51,7 @@ Then **restart Claude Code** so it loads the plugins.
   call its scripts by one fixed path. `workflow` needs it.
   **Full reference:** [`plugins/infra/README.md`](plugins/infra/README.md).
 - **`workflow`** plugin (`plugins/workflow/`) — `/orchestrate`, a standing dispatcher that
-  routes work by shape: one explicit unit runs as a subagent chain; an issue graph or PRD
+  routes work by shape: one explicit unit runs as `/adhoc`, a one-issue run; an issue graph or PRD
   runs one tier module per issue (`claude -p` workers in lean per-role boxes), each in its own
   worktree, coordinating over the issue thread. Also ships the manager's front half, `/to-prd` → `/to-issues`,
   which turns an aligned task into a PRD issue and slices it into the tiered issues `/orchestrate` builds.
@@ -94,8 +94,9 @@ What you actually type day to day. One human-in-the-loop front-end and one AFK l
    opening **one PR** whose `Closes #N` lines close the slices when you merge it.
 
 For a **single task** not worth slicing into an issue graph, `/orchestrate` routes to **`/adhoc`**:
-the same discipline in one pass as a subagent chain — plan (complex only) → build → `my-review`
-→ fix rounds → an **offered** merge.
+it files (or reuses) one GitHub issue and runs it as a one-issue run in the background — the same
+boxed plan, build and review — ending in **one PR** (no extra final review). Your session stays
+free, so several can run at once.
 
 The machinery behind each step — worktrees, the merger, the per-issue `my-review` stage, label
 conventions — is in [`plugins/workflow/README.md`](plugins/workflow/README.md); the per-command
