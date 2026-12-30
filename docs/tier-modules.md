@@ -175,7 +175,8 @@ The tier modules are **not a sandbox**. These gaps are known and accepted; each 
   the implementer chain, `--output-schema` paths that only codex needed.
 - **consult.sh / planner-as-consult**: the advisor replaces it.
 
-`/adhoc` (the subagent lane) stays; it only loses any codex reference.
+`/adhoc` (the subagent lane) stays; it only loses any codex reference. (Superseded 2026-12-30:
+`/adhoc` is now a one-issue run of these modules, driven by `drive.sh`; no subagent chain.)
 
 ## Rubric
 

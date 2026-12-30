@@ -47,7 +47,10 @@ BIN="$WORK/bin"; mkdir -p "$BIN"
 cat >"$BIN/gh" <<'STUB'
 #!/usr/bin/env bash
 if [ "$1" = repo ]; then echo "${STUB_DEFAULT:-dev}"; exit 0; fi
+if [ "$1 $2" = "pr view" ]; then [ -n "${STUB_PR_VIEW:-}" ] || exit 1; echo "$STUB_PR_VIEW"; exit 0; fi
 printf '%s\n' "$@" >"$STUB_LOG.gh"
+[ -z "${STUB_OWNER:-}" ] || cat "$STUB_OWNER" >"$STUB_LOG.owner" 2>/dev/null
+[ -z "${STUB_PR_FAIL:-}" ] || { echo "boom" >&2; exit 1; }
 while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$STUB_LOG.body"; shift; done
 echo "https://github.com/o/r/pull/7"
 STUB
@@ -298,6 +301,78 @@ assert_equals "#61's work is in what it ships" "$(ls "$WORK/orch8x/f61")" "$WORK
 echo "test: bad usage fails loud"
 bash "$WF/end-run.sh" >/dev/null 2>&1; assert_equals "no runid" "$?" "1"
 bash "$WF/end-run.sh" nope >/dev/null 2>&1; assert_equals "unlaunched run" "$?" "1"
+
+echo "test: --adhoc skips the final review, titles the PR for the one issue and drops the run worktree"
+# one_issue_run <runid> <event> <payload> — a run whose branch carries one commit, issue #11 logged as <event>
+one_issue_run() {
+    git -C "$REPO" worktree add -q -b "orchestrate-$1" "$WORK/wt-$1" dev
+    mkrunenv "$1" "$WORK/wt-$1"
+    rl append "$1" admitted '{"n":11,"tier":"x"}'
+    rl append "$1" "$2" "$3"
+}
+one_issue_run a1 merged '{"n":11,"sha":"ddddddd4"}'
+: >"$WORK/wt-a1/adhoc"; git -C "$WORK/wt-a1" add adhoc; git -C "$WORK/wt-a1" -c user.email=t@t.t -c user.name=t commit -qm a
+: >"$STUB_LOG.followup"
+OUT="$(bash "$WF/end-run.sh" a1 --adhoc 2>&1)"; RC=$?
+assert_equals "exit 0" "$RC" "0"
+assert_equals "no final review" "$(cat "$STUB_LOG.followup")" ""
+assert_contains "and it says so" "$OUT" "integration review: skipped"
+assert_contains "titled for the issue" "$(cat "$STUB_LOG.gh")" "adhoc: one (#11)"
+assert_contains "Closes it" "$(cat "$STUB_LOG.body")" "Closes #11"
+if [ -e "$WORK/wt-a1" ]; then no "run worktree left behind"; else ok "run worktree removed once pushed"; fi
+if git -C "$REPO" show-ref --verify --quiet refs/heads/orchestrate-a1; then ok "its branch stays"; else no "run branch deleted"; fi
+
+one_issue_run a2 held '{"n":11,"why":"gave up"}'
+OUT="$(bash "$WF/end-run.sh" a2 --adhoc 2>&1)"
+if [ -e "$WORK/wt-a2" ]; then no "an abandoned run's empty worktree left"; else ok "a run with nothing merged drops its worktree too"; fi
+
+one_issue_run a3 merged '{"n":11,"sha":"eeeeeee5"}'
+: >"$WORK/wt-a3/adhoc3"; git -C "$WORK/wt-a3" add adhoc3; git -C "$WORK/wt-a3" -c user.email=t@t.t -c user.name=t commit -qm a
+git -C "$REPO" remote set-url origin "$WORK/no-such-remote.git"
+OUT="$(bash "$WF/end-run.sh" a3 --adhoc 2>&1)"
+git -C "$REPO" remote set-url origin "$UPSTREAM"
+assert_contains "the push failed" "$OUT" "pr: none — push failed"
+if [ -d "$WORK/wt-a3" ]; then ok "unpushed work keeps its worktree"; else no "unpushed work's worktree removed"; fi
+
+OUT="$(bash "$WF/end-run.sh" a3 --nope 2>&1)"; RC=$?
+assert_equals "an unknown flag is refused" "$RC" "1"
+assert_contains "with usage" "$OUT" "usage: end-run.sh <runid> [--adhoc]"
+
+echo "test: --adhoc removes a locked run worktree, and keeps the run owned until the PR is up"
+one_commit() { : >"$WORK/wt-$1/f-$1"; git -C "$WORK/wt-$1" add "f-$1"; git -C "$WORK/wt-$1" -c user.email=t@t.t -c user.name=t commit -qm "$1"; }
+one_issue_run a4 merged '{"n":11,"sha":"fffffff6"}'; one_commit a4
+git -C "$REPO" worktree lock "$WORK/wt-a4"
+echo sess-a >"$ORCH_RUN_ROOT/a4/owner"; : >"$STUB_LOG.owner"
+OUT="$(STUB_OWNER="$ORCH_RUN_ROOT/a4/owner" bash "$WF/end-run.sh" a4 --adhoc 2>&1)"
+if [ -e "$WORK/wt-a4" ]; then no "locked worktree left"; else ok "unlocked and removed"; fi
+assert_equals "still owned while the PR is being opened" "$(cat "$STUB_LOG.owner")" "sess-a"
+assert_equals "and no longer once ended" "$(cat "$ORCH_RUN_ROOT/a4/owner" 2>/dev/null)" ""
+
+one_issue_run a5 merged '{"n":11,"sha":"abababa7"}'; one_commit a5
+OUT="$(STUB_PR_FAIL=1 bash "$WF/end-run.sh" a5 --adhoc 2>&1)"
+assert_contains "gh pr create failed" "$OUT" "pr: none — gh pr create failed"
+if [ -d "$WORK/wt-a5" ]; then ok "no PR, so the worktree stays for a rerun"; else no "worktree removed with no PR"; fi
+OUT="$(STUB_PR_FAIL=1 STUB_PR_VIEW=https://github.com/o/r/pull/9 bash "$WF/end-run.sh" a5 --adhoc 2>&1)"
+assert_contains "a PR that is already open is the PR" "$OUT" "pr: https://github.com/o/r/pull/9"
+if [ -e "$WORK/wt-a5" ]; then no "worktree left though the PR is up"; else ok "and the worktree goes"; fi
+
+# a merger's conflict-stop: merge and revert on the run branch, nothing merged
+one_issue_run a6 held '{"n":11,"why":"conflict-stop"}'; one_commit a6
+git -C "$WORK/wt-a6" -c user.email=t@t.t -c user.name=t revert --no-edit HEAD >/dev/null
+OUT="$(bash "$WF/end-run.sh" a6 --adhoc 2>&1)"
+if [ -e "$WORK/wt-a6" ]; then no "a given-up run's worktree left"; else ok "given up after a reverted merge: removed"; fi
+
+one_issue_run a7 merged '{"n":11,"sha":"cdcdcdc8"}'; one_commit a7
+: >"$WORK/wt-a7/leftover"
+OUT="$(bash "$WF/end-run.sh" a7 --adhoc 2>&1)"
+assert_contains "a refused removal is reported" "$OUT" "run worktree removal FAILED, kept at $WORK/wt-a7"
+if [ -e "$WORK/wt-a7/leftover" ]; then ok "and nothing in it is lost"; else no "the leftover file is gone"; fi
+
+echo "test: an ended --adhoc run records its PR for a driver started late; one with no PR records nothing"
+assert_contains "recorded" "$(cat "$ORCH_RUN_ROOT/a4/ended" 2>/dev/null)" "pr: https://github.com/o/r/pull/7"
+one_issue_run a8 merged '{"n":11,"sha":"efefefe9"}'; one_commit a8
+STUB_PR_FAIL=1 bash "$WF/end-run.sh" a8 --adhoc >/dev/null 2>&1
+if [ -e "$ORCH_RUN_ROOT/a8/ended" ]; then no "a failed PR was recorded as the end"; else ok "a failed PR is not the end"; fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

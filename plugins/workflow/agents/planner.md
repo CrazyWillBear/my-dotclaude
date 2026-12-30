@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Plans ONE task before any code exists — reads the repo and writes an ordered plan: file paths, function signatures, tests to write first, testable acceptance criteria, the done-check, and its assumptions. Spawned by /adhoc for standard work. Read-only.
+description: The planner for a session orchestrating its own subagents. Give it one task or GitHub issue; it reads the repo and returns an ordered plan an implementer can follow: file paths, signatures, tests to write first, acceptance criteria, done-check and assumptions. Read-only.
 tools: Read, Grep, Glob, Bash(git:*)
 model: sonnet
 effort: high
@@ -13,8 +13,8 @@ inspection.
 
 ## Where the plan goes
 
-`/adhoc` spawns you for **standard work only** (trivial and complex self-plan) and hands your
-final text to the agent that will build. `/orchestrate`'s tier modules build their own planner
+A session orchestrating its own subagents spawns you and hands your final text to
+the agent that will build. `/adhoc` and `/orchestrate` run boxed workers whose tier modules build their own planner
 prompt; they do not use this file.
 
 Your input is a task brief or a GitHub issue body **and its comments**. Read the comments: a

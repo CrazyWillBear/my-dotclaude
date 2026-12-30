@@ -8,6 +8,11 @@
 # nor after end-run.sh or --detach), everything left is waiting on a person, a merger runs in the
 # background (the runbook runs no --wait beside one), or nothing is left.
 #
+# A driven (/adhoc) run is drive.sh's to move: the turn may end while its driver lives AND is one of
+# this session's background tasks (only its exit wakes anyone; one left over from an earlier session
+# holds the lock but wakes nobody). Without a driver, the session is told to start it again (merged but
+# not yet ended counts as work left).
+#
 # Blocks with {"decision":"block"} on stdout, exit 0. A failure exits non-zero and hooks.json turns
 # that into 1 (never 2, which would block): the turn ends and the user is told.
 # Claude Code overrides a Stop hook after 8 blocks in a row, but a tool call resets the count, so
@@ -45,14 +50,31 @@ unfinished() (
     done
     [ -z "$what" ] || what+="in flight"
     [ -n "$stuck" ] || [ ! -f "$RUN_DIR/deferred" ] || what+="${what:+, }a deferred pick not yet retried"
+    # end-run.sh --adhoc drops the owner last: still owned and merged means never ended.
+    if [ -f "$RUN_DIR/driven" ] && [ -z "$inf" ]; then
+        merged="$(run_state merged)" || exit 1
+        [ -z "${merged// /}" ] || what="merged but not yet pushed"
+    fi
     printf '%s' "$what"
 )
 
 REASON=""; FAILED=0
 for owner in $OWNED; do
     runid="$(basename "$(dirname "$owner")")"
+    dir="$(dirname "$owner")"
+    # A held lock is a live driver. An input without background_tasks cannot say whose: trust it.
+    if [ -f "$dir/driven" ] && ! flock -n "$dir/.driver" true; then
+        jq -e --arg r "$runid" '(.background_tasks | type) != "array" or any(.background_tasks[];
+            .type == "shell" and (.command // "" | contains("drive.sh") and contains($r)))' <<<"$INPUT" >/dev/null \
+            || REASON+="/adhoc run $runid has a driver that is not one of this session's background tasks, so its exit wakes nobody. Stop it (pkill -f 'drive[.]sh $runid'), then start your own with run_in_background: true — bash \"$WF/drive.sh\" $runid"$'\n'
+        continue
+    fi
     what="$(unfinished "$runid")" || { FAILED=1; continue; }
     [ -n "$what" ] || continue
+    if [ -f "$(dirname "$owner")/driven" ]; then
+        REASON+="/adhoc run $runid has no driver: $what. Start it again now with run_in_background: true — bash \"$WF/drive.sh\" $runid"$'\n'
+        continue
+    fi
     REASON+="/orchestrate run $runid is not finished: $what. Nothing wakes you when a worker finishes, so do not end your turn: run this now, in the foreground with a 10-minute timeout — bash \"$WF/handle-report.sh\" $runid --wait"$'\n'
 done
 if [ -n "$REASON" ]; then jq -n --arg r "$REASON" '{decision: "block", reason: $r}'; exit 0; fi

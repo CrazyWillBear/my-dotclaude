@@ -155,5 +155,39 @@ rm "$ORCH_RUN_ROOT/r1/run.env"
 stop s1
 assert_contains "r2 still blocks" "$(reason)" "r2 --wait"
 
+echo "test: a driven (/adhoc) run — a live driver holds it, so the turn ends"
+reset; mkrun r1 s1 11; : >"$ORCH_RUN_ROOT/r1/driven"
+exec 7>"$ORCH_RUN_ROOT/r1/.driver"; flock 7
+stop s1
+may_end "driver alive"
+mine="{\"background_tasks\": [{\"type\": \"shell\", \"command\": \"bash \\\"$PLUGIN_ROOT/scripts/drive.sh\\\" r1\"}]}"
+stop s1 "$PLUGIN_ROOT" "$mine"
+may_end "driver alive and this session's own"
+stop s1 "$PLUGIN_ROOT" '{"background_tasks": []}'
+assert_contains "a driver that is not this session's wakes nobody" "$(reason)" "pkill -f 'drive[.]sh r1'"
+stop s1 "$PLUGIN_ROOT" '{"background_tasks": [{"type": "shell", "command": "bash drive.sh r9"}]}'
+assert_contains "another run's driver is not this one's" "$(reason)" "r1"
+exec 7>&-
+
+echo "test: a driven run whose driver died with work left — restart the driver, in the background"
+stop s1
+assert_contains "the driver command" "$(reason)" "bash \"$PLUGIN_ROOT/scripts/drive.sh\" r1"
+assert_contains "in the background" "$(reason)" "run_in_background"
+assert_not_contains "never a foreground --wait" "$(reason)" "r1 --wait"
+paused r1 11 needs-human "needs-human #11 which?"
+stop s1
+may_end "driven, waiting on a person"
+
+echo "test: a driven run that merged but was never ended (its driver died first) blocks"
+reset; mkrun r1 s1 11; : >"$ORCH_RUN_ROOT/r1/driven"; rl append r1 merged '{"n":11}'
+stop s1
+assert_contains "restart the driver" "$(reason)" "drive.sh\" r1"
+assert_contains "names what is left" "$(reason)" "not yet pushed"
+
+echo "test: a driven run with only a held issue waits on the user"
+reset; mkrun r1 s1 11; : >"$ORCH_RUN_ROOT/r1/driven"; rl append r1 held '{"n":11}'
+stop s1
+may_end "driven, held"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

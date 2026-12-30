@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Tests for agents/implementer.md — /orchestrate's implementer, both lanes.
+# Tests for agents/implementer.md — the builder for a session orchestrating its own subagents.
 #
 # The agent is prose — not executable code — so we validate the two input shapes
 # and, above all, that the obligations the run depends on are all still stated
@@ -70,6 +70,10 @@ assert_contains "issue branch naming" "$content" "issue-<N>"
 assert_contains "absolute worktree path input" "$content" "absolute worktree path"
 
 # ---------------------------------------------------------------------------
+echo "test: described for a session orchestrating its own subagents, not as a lane's part"
+assert_contains "says who it is for" "$agent" "orchestrating its own subagents"
+assert_not_contains "no /adhoc claim" "$agent" "Used by /adhoc"
+
 echo "test: work order input shape present"
 assert_contains "work order shape named" "$content" "Work order"
 assert_contains "plan text input" "$content" "plan text"

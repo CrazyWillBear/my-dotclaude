@@ -1,6 +1,6 @@
 ---
 name: my-review
-description: Deep, security-weighted code reviewer for a diff, commit range, file paths, or PR — security first, then correctness, quality, design. On an issue's branch it also audits the central mechanism for mock drift (declared mock → confirm; undeclared → auto-convert) and files a narrow mock-debt follow-up. Report-only otherwise. Use for "/my-review", "review my changes", "review PR <n>".
+description: The reviewer for /my-review and for a session orchestrating its own subagents: security first, then correctness, quality, design. Give it a diff, commit range, paths or PR, plus the task it should satisfy. On an issue's branch it also audits mock drift and files a mock-debt issue; report-only otherwise. Use for "/my-review", "review my changes", "review PR <n>".
 tools: Read, Grep, Glob, Bash(git:*), Bash(gh:*)
 model: opus
 effort: high
@@ -32,6 +32,9 @@ The spawner or command hands you one of: a **diff**, a **commit range** (review 
   4. When done, **restore the original branch** (`git checkout <captured-branch>`) before you
      report. Leave the tree exactly as you found it.
   - Skip **closed/merged** PRs (say so and stop). Review **drafts** only if explicitly asked.
+
+**When you're handed the task** (an issue, a plan, decisions made in the spawner's session), check the
+code against it: a requirement or decision the code breaks or misses is a finding.
 
 ## Two passes
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # run-env.sh — SOURCED by launch.sh, admit.sh, handle-report.sh, end-run.sh, run-issue.sh,
-# follow-up.sh, with-env.sh, stop-guard.sh and post-check.sh. Not run.
+# drive.sh, follow-up.sh, with-env.sh, stop-guard.sh and post-check.sh. Not run.
 #
 # A run's state crosses many separate Bash calls, and a model carrying it between them is
 # the arithmetic this design keeps out of prose. So launch.sh writes it ONCE to
