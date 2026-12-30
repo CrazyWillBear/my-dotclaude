@@ -184,5 +184,28 @@ drive
 assert_contains "locked" "$(git -C "$REPO" worktree list --porcelain)" "locked"
 if git -C "$REPO" worktree remove "$WORK/runwt" >/dev/null 2>&1; then no "a plain remove took it"; else ok "a plain remove is refused"; fi
 
+echo "test: a driver started on an ended run reports its PR and does not touch it"
+fresh
+rm "$ORCH_RUN_ROOT/r1/owner"
+printf 'pr: https://example.test/pull/3\n' >"$ORCH_RUN_ROOT/r1/ended"
+drive
+assert_equals "exit 0" "$RC" "0"
+assert_contains "the PR" "$OUT" "pr: https://example.test/pull/3"
+assert_equals "no wait, no second end" "$(calls)$(cat "$LOG.end" 2>/dev/null)" "0"
+assert_equals "not claimed again" "$(cat "$ORCH_RUN_ROOT/r1/owner" 2>/dev/null)" ""
+# the run ends while this driver is waiting (an orphaned end-run.sh finishing)
+fresh
+step 1 "$ADMIT"
+step 2 'printf "pr: https://example.test/pull/4\n" >"$ORCH_RUN_ROOT/r1/ended"; rl append r1 merged "{\"n\":7,\"sha\":\"abc\"}"; echo "merged #7 abc"'
+drive
+assert_contains "reported" "$OUT" "pr: https://example.test/pull/4"
+assert_equals "not ended twice" "$(cat "$LOG.end" 2>/dev/null)" ""
+
+echo "test: the lines the driver stops on are the ones the scripts print"
+SCRIPTS="$(cat "$REAL_WF/handle-report.sh" "$REAL_WF/admit.sh" "$REAL_WF/run-env.sh")"
+for p in '"needs-human #$n ' '"conflict #$n ' '"unchecked #$1 ' '"merging #$1 ' 'echo "paused: ${PAUSED' 'echo "paused: no new work' 'echo "waiting: ' 'echo "error: $*"'; do
+    assert_contains "$p" "$SCRIPTS" "$p"
+done
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

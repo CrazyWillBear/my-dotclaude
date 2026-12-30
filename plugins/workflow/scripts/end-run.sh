@@ -204,10 +204,13 @@ done
 # Ended: the owner goes before the worktree, so a cut-off here never asks for a driver with nowhere to run.
 WTNOTE=""
 if [ -n "$ADHOC" ]; then
+    # Over when nothing merged or the PR is up, recorded for a driver started late (drive.sh ended);
+    # anything else keeps the worktree for a rerun. A plain `remove`: git refuses a dirty one, which
+    # is then said.
+    OVER=""; { [ -n "${MERGED// /}" ] && [[ $PR != "pr: http"* ]]; } || OVER=1
+    [ -z "$OVER" ] || printf '%s\n' ${NOCLOSE:+"$NOCLOSE"} "$PR" >"$RUN_DIR/ended"
     rm -f "$RUN_DIR/owner"
-    # Nothing merged, or its PR is up; anything else keeps the worktree for a rerun. A plain `remove`:
-    # git refuses a dirty one, which is then said.
-    if [ -z "${MERGED// /}" ] || [[ $PR == "pr: http"* ]]; then
+    if [ -n "$OVER" ]; then
         cd "$BASE_REPO" || die "no base repo at $BASE_REPO"
         git worktree unlock "$ORCH_WT" >/dev/null 2>&1
         git worktree remove "$ORCH_WT" >"$TMP/wt.err" 2>&1 9>&- \

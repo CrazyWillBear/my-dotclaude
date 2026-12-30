@@ -8,8 +8,10 @@
 # nor after end-run.sh or --detach), everything left is waiting on a person, a merger runs in the
 # background (the runbook runs no --wait beside one), or nothing is left.
 #
-# A driven (/adhoc) run is drive.sh's to move: the turn may end while its driver lives. Without one,
-# the session is told to start it again (merged but not yet ended counts as work left).
+# A driven (/adhoc) run is drive.sh's to move: the turn may end while its driver lives AND is one of
+# this session's background tasks (only its exit wakes anyone; one left over from an earlier session
+# holds the lock but wakes nobody). Without a driver, the session is told to start it again (merged but
+# not yet ended counts as work left).
 #
 # Blocks with {"decision":"block"} on stdout, exit 0. A failure exits non-zero and hooks.json turns
 # that into 1 (never 2, which would block): the turn ends and the user is told.
@@ -36,8 +38,6 @@ OWNED="$(grep -lxF -- "$SID" "$RUNROOT"/*/owner)"
 # subshell: load_run sources run.env, and one broken run must not hide the others.
 unfinished() (
     load_run "$1"
-    # A free lock means no live driver.
-    [ ! -f "$RUN_DIR/driven" ] || flock -n "$RUN_DIR/.driver" true || exit 0
     inf="$(run_state in_flight)" || exit 1
     stuck="$(held_by unchecked)"
     what=""
@@ -61,6 +61,14 @@ unfinished() (
 REASON=""; FAILED=0
 for owner in $OWNED; do
     runid="$(basename "$(dirname "$owner")")"
+    dir="$(dirname "$owner")"
+    # A held lock is a live driver. An input without background_tasks cannot say whose: trust it.
+    if [ -f "$dir/driven" ] && ! flock -n "$dir/.driver" true; then
+        jq -e --arg r "$runid" '(.background_tasks | type) != "array" or any(.background_tasks[];
+            .type == "shell" and (.command // "" | contains("drive.sh") and contains($r)))' <<<"$INPUT" >/dev/null \
+            || REASON+="/adhoc run $runid has a driver that is not one of this session's background tasks, so its exit wakes nobody. Stop it (pkill -f 'drive[.]sh $runid'), then start your own with run_in_background: true — bash \"$WF/drive.sh\" $runid"$'\n'
+        continue
+    fi
     what="$(unfinished "$runid")" || { FAILED=1; continue; }
     [ -n "$what" ] || continue
     if [ -f "$(dirname "$owner")/driven" ]; then

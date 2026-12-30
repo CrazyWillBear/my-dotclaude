@@ -160,6 +160,13 @@ reset; mkrun r1 s1 11; : >"$ORCH_RUN_ROOT/r1/driven"
 exec 7>"$ORCH_RUN_ROOT/r1/.driver"; flock 7
 stop s1
 may_end "driver alive"
+mine="{\"background_tasks\": [{\"type\": \"shell\", \"command\": \"bash \\\"$PLUGIN_ROOT/scripts/drive.sh\\\" r1\"}]}"
+stop s1 "$PLUGIN_ROOT" "$mine"
+may_end "driver alive and this session's own"
+stop s1 "$PLUGIN_ROOT" '{"background_tasks": []}'
+assert_contains "a driver that is not this session's wakes nobody" "$(reason)" "pkill -f 'drive[.]sh r1'"
+stop s1 "$PLUGIN_ROOT" '{"background_tasks": [{"type": "shell", "command": "bash drive.sh r9"}]}'
+assert_contains "another run's driver is not this one's" "$(reason)" "r1"
 exec 7>&-
 
 echo "test: a driven run whose driver died with work left — restart the driver, in the background"

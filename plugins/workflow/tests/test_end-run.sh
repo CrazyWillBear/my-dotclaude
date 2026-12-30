@@ -368,5 +368,11 @@ OUT="$(bash "$WF/end-run.sh" a7 --adhoc 2>&1)"
 assert_contains "a refused removal is reported" "$OUT" "run worktree removal FAILED, kept at $WORK/wt-a7"
 if [ -e "$WORK/wt-a7/leftover" ]; then ok "and nothing in it is lost"; else no "the leftover file is gone"; fi
 
+echo "test: an ended --adhoc run records its PR for a driver started late; one with no PR records nothing"
+assert_contains "recorded" "$(cat "$ORCH_RUN_ROOT/a4/ended" 2>/dev/null)" "pr: https://github.com/o/r/pull/7"
+one_issue_run a8 merged '{"n":11,"sha":"efefefe9"}'; one_commit a8
+STUB_PR_FAIL=1 bash "$WF/end-run.sh" a8 --adhoc >/dev/null 2>&1
+if [ -e "$ORCH_RUN_ROOT/a8/ended" ]; then no "a failed PR was recorded as the end"; else ok "a failed PR is not the end"; fi
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

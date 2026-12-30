@@ -29,9 +29,19 @@ flock -n 8 || die "run $RUNID already has a driver"
 # when already locked (a restart).
 [ -z "${ORCH_WT:-}" ] || git -C "$BASE_REPO" worktree lock --reason "run $RUNID" "$ORCH_WT" >/dev/null 2>&1
 
+# ended — end-run.sh --adhoc finished this run (an earlier driver's, or one still running when this one
+# started): say how, and touch it no further. Its worktree is gone.
+ended() {
+    [ -f "$RUN_DIR/ended" ] || return 0
+    echo "drive: run $RUNID already ended"; tr -d '\r\033' <"$RUN_DIR/ended"
+    rm -f "$RUN_DIR/owner"
+    exit 0
+}
+
 # 8>&- on every child, inside the $(...) too: neither a module it starts nor a wait that outlives a
 # killed driver may keep its lock.
 while :; do
+    ended
     OUT="$(exec 8>&-; bash "$WF/handle-report.sh" "$RUNID" --wait 2>&1)"; RC=$?
     printf '%s\n' "$OUT" | grep -v '^waiting: '
     [ "$RC" -eq 0 ] || exit 1
@@ -45,6 +55,7 @@ while :; do
     ! grep -q '^waiting: ' <<<"$OUT" || continue
     MERGED="$(run_state merged)" || exit 1
     if [ -n "${MERGED// /}" ]; then
+        ended
         # Not exec: the lock stays held, so stop-guard.sh sees a live driver until the run is ended.
         bash "$WF/end-run.sh" "$RUNID" --adhoc 8>&-
         exit

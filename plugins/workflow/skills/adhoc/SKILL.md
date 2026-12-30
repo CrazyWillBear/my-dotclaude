@@ -15,7 +15,8 @@ One unit of work, built by `/orchestrate`'s workers while the session stays free
 
 1. **Base** — the run builds on the current branch and its PR goes back into it.
    `git ls-remote --exit-code --heads origin <branch>` must find it; if not, stop and say so.
-   Uncommitted changes are not in the run: say so if the tree is dirty.
+   Uncommitted changes are not in the run: say so if the tree is dirty. Unpushed commits are, and
+   the PR publishes them: if `git log --oneline origin/<branch>..HEAD` lists any, show them and ask.
 2. **Tier** — the issue's `tier:*` label if it has one. Else classify by the `/classify-task`
    rubric, with no Explore fan-out. Never prompt to confirm it; say what you picked. A
    `not routable:` rationale stops here.
@@ -42,7 +43,7 @@ Several can run at once, each its own run: name the issue in everything you rela
 
 | its output has | you do |
 |---|---|
-| `pr: <url>` | the run is over: paste its table and `pr:` line, and any cleanup it says FAILED |
+| `pr: <url>` | the run is over: paste its table and `pr:` line, any `NOTE:` line, and any cleanup it says FAILED |
 | `pr: none — … failed` | the work is merged but no PR is up: relay why; once fixed, `bash "$S/end-run.sh" <runid> --adhoc` |
 | `needs-human`, `conflict`, `unchecked` or `merging` | follow that line's row in the loop table of `${CLAUDE_PLUGIN_ROOT}/skills/orchestrate/SKILL.md`; after its `handle-report.sh` command, start `drive.sh` again instead of looping (never run `--wait` yourself) |
 | `drive: #N is held` | relay why, and any `work kept on` branch; ask: retry (`--retry`, then start `drive.sh` again) or give up (`bash "$S/end-run.sh" <runid> --adhoc`) |

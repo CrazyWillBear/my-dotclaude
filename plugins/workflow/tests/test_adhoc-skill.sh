@@ -61,6 +61,10 @@ assert_contains "a dead end is cleaned up" "$BODY" "nothing-to-do:"
 assert_contains "an unreadable pause is held" "$BODY" "paused: #N"
 assert_contains "a repeating error detaches" "$BODY" "--detach"
 
+echo "test: nothing is published unasked, and the closing note is relayed"
+assert_contains "unpushed commits are checked" "$BODY" "git log --oneline origin/<branch>..HEAD"
+assert_contains "the will-not-close note is relayed" "$BODY" "NOTE:"
+
 echo "test: the old subagent chain is gone"
 for w in "workflow:implementer" "workflow:planner" "personal-tools:my-review" "merge-fold.sh" "Offered, never taken"; do
     assert_not_contains "no $w" "$BODY" "$w"
