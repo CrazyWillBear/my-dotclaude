@@ -54,3 +54,12 @@ yourself — no `Co-Authored-By` trailer or any other Claude attribution.
 ## Communication
 
 Be concise: lead with the answer, no fluff or essays — but plain words, not dense jargon.
+
+End a message with these, in bold, and write nothing after them; leave out whichever is empty:
+
+- **Decided without you:** every decision of yours that materially affects the project and that
+  I didn't explicitly approve, with the reason in a few words. Dropping or changing something we
+  agreed on always counts.
+- **Needs you:** what I have to decide or do, one line each, with your recommendation.
+
+Never mention either only in the middle of a message.
