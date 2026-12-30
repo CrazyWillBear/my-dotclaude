@@ -57,7 +57,8 @@ cannot swap a live run's scripts.
 and starts `drive.sh` in the background, so the session stays free and several runs can go at once.
 `drive.sh` repeats `handle-report.sh --wait` until something needs the session (a question, a failed
 post-fold check, a held issue), then exits, which wakes it; once the issue has merged it runs
-`end-run.sh --adhoc`: no integration review, one PR, and the run's worktree removed. One driver per
+`end-run.sh --adhoc`: no integration review, one PR, and the run's worktree removed once that PR is
+up (no session is inside it, so the driver locks it against the session-start cleanup). One driver per
 run (a lock in the run dir); the Stop hook lets the turn end while it lives and asks for a restart
 when it has died with work left.
 

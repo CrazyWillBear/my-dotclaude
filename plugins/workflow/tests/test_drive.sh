@@ -37,6 +37,8 @@ STUB
 cat >"$WF/end-run.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >>"$LOG.end"
+( : >&8 ) 2>/dev/null && echo "fd 8 leaked" >>"$LOG.fd8"
+flock -n "$ORCH_RUN_ROOT/r1/.driver" true && echo free >>"$LOG.endlock" || echo held >>"$LOG.endlock"
 echo "pr: https://example.test/pull/1"
 exit "${STUB_END_RC:-0}"
 STUB
@@ -71,7 +73,8 @@ assert_contains "what happened is shown" "$OUT" "merged #7"
 assert_contains "and the PR line" "$OUT" "pr: https://example.test/pull/1"
 assert_not_contains "the waiting chatter is not" "$OUT" "waiting:"
 if [ -f "$ORCH_RUN_ROOT/r1/driven" ]; then ok "the run is marked driven"; else no "no driven marker"; fi
-assert_equals "the driver lock is not handed to the wait" "$(cat "$LOG.fd8" 2>/dev/null)" ""
+assert_equals "the driver lock is handed to neither the wait nor the end" "$(cat "$LOG.fd8" 2>/dev/null)" ""
+assert_equals "the lock is held while the run is ended" "$(cat "$LOG.endlock")" "held"
 
 for line in "needs-human #7 which one?" "conflict #7 post-fold — spawn workflow:merger" "unchecked #7 timed out" "merging #7 since 10:00"; do
     echo "test: '${line%% *}' stops the driver for the session to act"
@@ -97,17 +100,16 @@ assert_contains "why" "$OUT" "held #7 failed: x"
 assert_contains "how to retry" "$OUT" "--retry 7"
 assert_contains "how to give up" "$OUT" "end-run.sh\" r1 --adhoc"
 assert_equals "the run is not ended" "$(cat "$LOG.end" 2>/dev/null)" ""
-assert_equals "detached: no turn is held open for a held run" "$(cat "$ORCH_RUN_ROOT/r1/owner" 2>/dev/null)" ""
+assert_equals "still owned: a --retry must be seen by the Stop hook" "$(cat "$ORCH_RUN_ROOT/r1/owner" 2>/dev/null)" "sess-a"
 
-echo "test: nothing admissible (a blocked or hitl issue) stops it, detached"
+echo "test: nothing admissible (an e2e-gate hold) stops it"
 fresh
 echo sess-a >"$ORCH_RUN_ROOT/r1/owner"
-step 1 'echo "nothing-to-do: blocked"'
+step 1 'echo "nothing-to-do: e2e-gate held by open mock-debt"'
 drive
 assert_equals "exit 0" "$RC" "0"
 assert_equals "one wait" "$(calls)" "1"
 assert_equals "no end" "$(cat "$LOG.end" 2>/dev/null)" ""
-assert_equals "detached" "$(cat "$ORCH_RUN_ROOT/r1/owner" 2>/dev/null)" ""
 
 echo "test: an error line or a failing wait is a failure, not a loop"
 fresh; step 1 'echo "error: no scoped issue is READY"'; drive
@@ -148,6 +150,39 @@ fresh
 step 1 'sleep 30 >/dev/null 2>&1 & echo "needs-human #7 q"'
 drive
 if flock -n "$ORCH_RUN_ROOT/r1/.driver" true; then ok "the lock is free once the driver exits"; else no "a child kept the driver lock"; fi
+
+echo "test: a paused issue with no readable line stops the driver instead of spinning"
+fresh
+step 1 "$ADMIT"
+step 2 'echo "paused: #7 (needs-human)"; echo "in-flight: 7"'
+drive
+assert_equals "exit 0" "$RC" "0"
+assert_equals "no further wait" "$(calls)" "2"
+fresh
+step 1 "$ADMIT"
+step 2 'echo "paused: no new work while #7 post-fold check has not passed"; echo "in-flight: 7"'
+step 3 'rl append r1 merged "{\"n\":7,\"sha\":\"abc\"}"; echo "merged #7 abc"'
+drive
+assert_equals "a running check is not a stop" "$(calls)" "3"
+
+echo "test: a killed driver's lock is free even while its wait runs on"
+fresh
+step 1 'sleep 3; echo "needs-human #7 q"'
+(cd "$REPO" && exec bash "$WF/drive.sh" r1 >/dev/null 2>&1) & BG=$!
+for _ in $(seq 1 50); do [ -s "$LOG.calls" ] && break; sleep 0.1; done
+kill -9 "$BG"; wait "$BG" 2>/dev/null
+if flock -n "$ORCH_RUN_ROOT/r1/.driver" true; then ok "lock free"; else no "the orphaned wait keeps the lock"; fi
+sleep 3
+
+echo "test: the run's worktree is locked, so the session-start cleanup cannot take it"
+fresh
+git -C "$REPO" -c user.email=t@t.t -c user.name=t commit -q --allow-empty -m init
+git -C "$REPO" worktree add -q -b orchestrate-r1 "$WORK/runwt"
+printf 'ORCH_WT=%s\n' "$WORK/runwt" >>"$ORCH_RUN_ROOT/r1/run.env"
+step 1 'echo "needs-human #7 q"'
+drive
+assert_contains "locked" "$(git -C "$REPO" worktree list --porcelain)" "locked"
+if git -C "$REPO" worktree remove "$WORK/runwt" >/dev/null 2>&1; then no "a plain remove took it"; else ok "a plain remove is refused"; fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

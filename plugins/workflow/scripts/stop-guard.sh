@@ -50,7 +50,7 @@ unfinished() (
     done
     [ -z "$what" ] || what+="in flight"
     [ -n "$stuck" ] || [ ! -f "$RUN_DIR/deferred" ] || what+="${what:+, }a deferred pick not yet retried"
-    # end-run.sh and a held stop both drop the owner: still owned and merged means never ended.
+    # end-run.sh --adhoc drops the owner last: still owned and merged means never ended.
     if [ -f "$RUN_DIR/driven" ] && [ -z "$inf" ]; then
         merged="$(run_state merged)" || exit 1
         [ -z "${merged// /}" ] || what="merged but not yet pushed"

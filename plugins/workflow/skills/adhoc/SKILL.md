@@ -8,7 +8,8 @@ allowed-tools: Read, Grep, Bash, Agent, Skill, AskUserQuestion
 One unit of work, built by `/orchestrate`'s workers while the session stays free. **What**,
 **Where** and **Done** are all in the message or in the issue it names (if one is missing, discuss
 — build nothing). Scripts run it; you file the issue, launch, and act when the driver exits.
-`$S` below is `${CLAUDE_PLUGIN_ROOT}/scripts`.
+`$S` below is `${CLAUDE_PLUGIN_ROOT}/scripts`. Call `handle-report.sh` with a 10-minute Bash timeout
+(`timeout: 600000`), and run `end-run.sh` with `run_in_background: true`: both can outlast the default.
 
 # Start
 
@@ -21,7 +22,7 @@ One unit of work, built by `/orchestrate`'s workers while the session stays free
 3. **Issue** — the workers read only the issue, its maintainers' comments and its PRD, never this
    conversation.
    - **One was named:** `gh issue view <N> --json title,body,labels,state`. A closed one, or one
-     labelled `hitl` or `prd`, is not built. Add anything decided here that it does not say with
+     labelled `hitl` or `prd`, or one with an open `## Blocked by` issue, is not built. Add anything decided here that it does not say with
      `gh issue comment`, and the tier label if missing.
    - **Else file one**, with every decision made here:
      `gh issue create --title "<title>" --label tier:<t> --body-file <tmp>`, the body being
@@ -41,10 +42,13 @@ Several can run at once, each its own run: name the issue in everything you rela
 
 | its output has | you do |
 |---|---|
-| `pr: …` | the run is over: paste its table and `pr:` line, and any cleanup it says FAILED |
+| `pr: <url>` | the run is over: paste its table and `pr:` line, and any cleanup it says FAILED |
+| `pr: none — … failed` | the work is merged but no PR is up: relay why; once fixed, `bash "$S/end-run.sh" <runid> --adhoc` |
 | `needs-human`, `conflict`, `unchecked` or `merging` | follow that line's row in the loop table of `${CLAUDE_PLUGIN_ROOT}/skills/orchestrate/SKILL.md`; after its `handle-report.sh` command, start `drive.sh` again instead of looping (never run `--wait` yourself) |
 | `drive: #N is held` | relay why, and any `work kept on` branch; ask: retry (`--retry`, then start `drive.sh` again) or give up (`bash "$S/end-run.sh" <runid> --adhoc`) |
-| `error: …`, or it was killed | relay it verbatim. A killed driver loses nothing: start `drive.sh` again |
+| `paused: #N` with no line above | its stored question is unreadable: `handle-report.sh <runid> --hold <N>`, then start `drive.sh` again |
+| `nothing-to-do:`, or an `error:` with nothing admitted | relay it, then clean up: `bash "$S/end-run.sh" <runid> --adhoc` |
+| any other `error: …`, or it was killed | relay it verbatim and start `drive.sh` again (a killed driver loses nothing). The same error twice: `handle-report.sh <runid> --detach`, then stop |
 
 To cancel or redirect a run whose driver is running, stop that background task first, then
 `handle-report.sh <runid> --hold <N>`; give up as above.

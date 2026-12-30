@@ -11,7 +11,7 @@
 #
 # It exits
 #   0  after end-run.sh (the issue merged); or on a line to act on (needs-human, conflict, unchecked,
-#      merging); or on a held issue / nothing admissible, detached
+#      merging, an unreadable pause); or on a held issue / nothing admissible
 #   1  on `error:`, a failed call, or a run that already has a driver
 
 set -uo pipefail
@@ -24,13 +24,20 @@ exec 8>"$RUN_DIR/.driver" || die "cannot open $RUN_DIR/.driver"
 flock -n 8 || die "run $RUNID already has a driver"
 : >"$RUN_DIR/driven" || die "cannot mark run $RUNID as driven"
 
-# 8>&- on every child: a module it starts must not keep the driver's lock.
+# No session is inside the run's worktree, so worktree-gc.sh would take it for garbage while the branch
+# has no commits yet; git refuses to remove a locked one. end-run.sh --adhoc unlocks it. Fails only
+# when already locked (a restart).
+[ -z "${ORCH_WT:-}" ] || git -C "$BASE_REPO" worktree lock --reason "run $RUNID" "$ORCH_WT" >/dev/null 2>&1
+
+# 8>&- on every child, inside the $(...) too: neither a module it starts nor a wait that outlives a
+# killed driver may keep its lock.
 while :; do
-    OUT="$(bash "$WF/handle-report.sh" "$RUNID" --wait 2>&1 8>&-)"; RC=$?
+    OUT="$(exec 8>&-; bash "$WF/handle-report.sh" "$RUNID" --wait 2>&1)"; RC=$?
     printf '%s\n' "$OUT" | grep -v '^waiting: '
     [ "$RC" -eq 0 ] || exit 1
     ! grep -q '^error: ' <<<"$OUT" || exit 1
-    ! grep -qE '^(needs-human|conflict|unchecked|merging) ' <<<"$OUT" || exit 0
+    # `paused: #N` alone: the pause's stored line is unreadable, and --wait would return at once forever.
+    ! grep -qE '^((needs-human|conflict|unchecked|merging) |paused: #)' <<<"$OUT" || exit 0
     INF="$(run_state in_flight)" || exit 1
     [ -z "${INF// /}" ] || continue
     # Nothing in flight: a pick not yet admitted is waited out, anything else is the end.
@@ -38,9 +45,10 @@ while :; do
     ! grep -q '^waiting: ' <<<"$OUT" || continue
     MERGED="$(run_state merged)" || exit 1
     if [ -n "${MERGED// /}" ]; then
-        exec bash "$WF/end-run.sh" "$RUNID" --adhoc 8>&-
+        # Not exec: the lock stays held, so stop-guard.sh sees a live driver until the run is ended.
+        bash "$WF/end-run.sh" "$RUNID" --adhoc 8>&-
+        exit
     fi
-    rm -f "$RUN_DIR/owner"   # a person's call now: stop-guard.sh must not hold the turn
     HELD="$(run_state held)" || exit 1
     for n in $HELD; do
         echo "drive: #$n is held. Retry: bash \"$WF/handle-report.sh\" $RUNID --retry $n, then drive.sh again. Give up: bash \"$WF/end-run.sh\" $RUNID --adhoc"

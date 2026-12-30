@@ -52,6 +52,15 @@ assert_contains "the driver is restarted after acting" "$BODY" "start \`drive.sh
 assert_contains "giving up cleans up" "$BODY" "end-run.sh\" <runid> --adhoc"
 assert_contains "a live driver is stopped before acting on its run" "$BODY" "stop that background task first"
 
+echo "test: long calls, failures and dead ends"
+assert_contains "script calls get the long timeout" "$BODY" "timeout: 600000"
+assert_contains "giving up runs in the background" "$BODY" "\`end-run.sh\` with \`run_in_background: true\`"
+assert_contains "a blocked issue is not launched" "$BODY" "open \`## Blocked by\`"
+assert_contains "a failed push or PR is rerun" "$BODY" "pr: none"
+assert_contains "a dead end is cleaned up" "$BODY" "nothing-to-do:"
+assert_contains "an unreadable pause is held" "$BODY" "paused: #N"
+assert_contains "a repeating error detaches" "$BODY" "--detach"
+
 echo "test: the old subagent chain is gone"
 for w in "workflow:implementer" "workflow:planner" "personal-tools:my-review" "merge-fold.sh" "Offered, never taken"; do
     assert_not_contains "no $w" "$BODY" "$w"

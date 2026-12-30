@@ -47,7 +47,10 @@ BIN="$WORK/bin"; mkdir -p "$BIN"
 cat >"$BIN/gh" <<'STUB'
 #!/usr/bin/env bash
 if [ "$1" = repo ]; then echo "${STUB_DEFAULT:-dev}"; exit 0; fi
+if [ "$1 $2" = "pr view" ]; then [ -n "${STUB_PR_VIEW:-}" ] || exit 1; echo "$STUB_PR_VIEW"; exit 0; fi
 printf '%s\n' "$@" >"$STUB_LOG.gh"
+[ -z "${STUB_OWNER:-}" ] || cat "$STUB_OWNER" >"$STUB_LOG.owner" 2>/dev/null
+[ -z "${STUB_PR_FAIL:-}" ] || { echo "boom" >&2; exit 1; }
 while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$STUB_LOG.body"; shift; done
 echo "https://github.com/o/r/pull/7"
 STUB
@@ -334,6 +337,36 @@ if [ -d "$WORK/wt-a3" ]; then ok "unpushed work keeps its worktree"; else no "un
 OUT="$(bash "$WF/end-run.sh" a3 --nope 2>&1)"; RC=$?
 assert_equals "an unknown flag is refused" "$RC" "1"
 assert_contains "with usage" "$OUT" "usage: end-run.sh <runid> [--adhoc]"
+
+echo "test: --adhoc removes a locked run worktree, and keeps the run owned until the PR is up"
+one_commit() { : >"$WORK/wt-$1/f-$1"; git -C "$WORK/wt-$1" add "f-$1"; git -C "$WORK/wt-$1" -c user.email=t@t.t -c user.name=t commit -qm "$1"; }
+one_issue_run a4 merged '{"n":11,"sha":"fffffff6"}'; one_commit a4
+git -C "$REPO" worktree lock "$WORK/wt-a4"
+echo sess-a >"$ORCH_RUN_ROOT/a4/owner"; : >"$STUB_LOG.owner"
+OUT="$(STUB_OWNER="$ORCH_RUN_ROOT/a4/owner" bash "$WF/end-run.sh" a4 --adhoc 2>&1)"
+if [ -e "$WORK/wt-a4" ]; then no "locked worktree left"; else ok "unlocked and removed"; fi
+assert_equals "still owned while the PR is being opened" "$(cat "$STUB_LOG.owner")" "sess-a"
+assert_equals "and no longer once ended" "$(cat "$ORCH_RUN_ROOT/a4/owner" 2>/dev/null)" ""
+
+one_issue_run a5 merged '{"n":11,"sha":"abababa7"}'; one_commit a5
+OUT="$(STUB_PR_FAIL=1 bash "$WF/end-run.sh" a5 --adhoc 2>&1)"
+assert_contains "gh pr create failed" "$OUT" "pr: none — gh pr create failed"
+if [ -d "$WORK/wt-a5" ]; then ok "no PR, so the worktree stays for a rerun"; else no "worktree removed with no PR"; fi
+OUT="$(STUB_PR_FAIL=1 STUB_PR_VIEW=https://github.com/o/r/pull/9 bash "$WF/end-run.sh" a5 --adhoc 2>&1)"
+assert_contains "a PR that is already open is the PR" "$OUT" "pr: https://github.com/o/r/pull/9"
+if [ -e "$WORK/wt-a5" ]; then no "worktree left though the PR is up"; else ok "and the worktree goes"; fi
+
+# a merger's conflict-stop: merge and revert on the run branch, nothing merged
+one_issue_run a6 held '{"n":11,"why":"conflict-stop"}'; one_commit a6
+git -C "$WORK/wt-a6" -c user.email=t@t.t -c user.name=t revert --no-edit HEAD >/dev/null
+OUT="$(bash "$WF/end-run.sh" a6 --adhoc 2>&1)"
+if [ -e "$WORK/wt-a6" ]; then no "a given-up run's worktree left"; else ok "given up after a reverted merge: removed"; fi
+
+one_issue_run a7 merged '{"n":11,"sha":"cdcdcdc8"}'; one_commit a7
+: >"$WORK/wt-a7/leftover"
+OUT="$(bash "$WF/end-run.sh" a7 --adhoc 2>&1)"
+assert_contains "a refused removal is reported" "$OUT" "run worktree removal FAILED, kept at $WORK/wt-a7"
+if [ -e "$WORK/wt-a7/leftover" ]; then ok "and nothing in it is lost"; else no "the leftover file is gone"; fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

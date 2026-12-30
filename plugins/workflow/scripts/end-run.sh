@@ -6,7 +6,8 @@
 #
 # --adhoc ends a one-issue run (drive.sh): no integration review (the issue was reviewed as it was
 # built), the PR is titled for the issue, and the orchestration worktree — no session is in it — is
-# removed once its work is pushed, or when there is none. Its branch stays.
+# removed once the PR is up, or when nothing merged. Its branch stays. The run stays owned until then,
+# so stop-guard.sh still sees an end that was cut off.
 #
 # In order, under the run lock (strict: a busy run is an error — run end-run.sh again):
 #   0. every in-flight issue's live module, group-killed (run-env.sh group_kill), and leftover
@@ -42,7 +43,8 @@ load_run "$1"
 # The run lock, held to the end: no admit.sh or handle-report.sh (one that outlived its Bash call
 # included) may start, admit or fold while the run is reviewed, pushed and torn down.
 run_lock strict
-rm -f "$RUN_DIR/owner"   # the run is over: stop-guard.sh holds no turn open for it
+# the run is over: stop-guard.sh holds no turn open for it (--adhoc: only once it has ended, below)
+[ -n "$ADHOC" ] || rm -f "$RUN_DIR/owner"
 cd "$ORCH_WT" || die "no orchestration worktree at $ORCH_WT"
 TMP="$(mktemp -d)" || die "cannot create a temp dir"
 trap 'rm -rf "${TMP:?}"' EXIT
@@ -133,18 +135,18 @@ fi
 
 # --- 3. push and the one PR ----------------------------------------------------------
 PR="pr: none — nothing merged"
-PUSHED=""
 if [ -n "${MERGED// /}" ]; then
     if ! git remote get-url origin >/dev/null 2>&1; then
         PR="pr: none — no origin remote; the work is on $ORCH_BRANCH"
     elif ! git push -q -u origin "$ORCH_BRANCH" >"$TMP/push.out" 2>&1 9>&-; then
         PR="pr: none — push failed: $(tail -1 "$TMP/push.out")"
     else
-        PUSHED=1
         TITLE="orchestrate $RUNID: ${PRD:+PRD #$PRD, }$(printf '%s' "$MERGED" | xargs | sed 's/[0-9][0-9]*/#&/g; s/ /, /g')"
         [ -z "$ADHOC" ] || TITLE="adhoc: $(jq -r --argjson n "${MERGED%% *}" '.issues[] | select(.n == $n) | "\(.title) (#\(.n))"' "$GRAPH")"
         if URL="$(gh pr create --base "$BASE_BRANCH" --head "$ORCH_BRANCH" --title "$TITLE" --body-file "$TMP/body.md" 2>"$TMP/pr.err" 9>&-)"; then
             PR="pr: $(printf '%s' "$URL" | tail -1)"
+        elif URL="$(gh pr view "$ORCH_BRANCH" --json url -q .url 2>/dev/null 9>&-)" && [ -n "$URL" ]; then
+            PR="pr: $URL"   # a rerun: an earlier end already opened it
         else
             PR="pr: none — gh pr create failed: $(tail -1 "$TMP/pr.err")"
         fi
@@ -199,15 +201,24 @@ for sid in $(cat "$RUN_DIR"/issue-*/*.jsonl 2>/dev/null \
     done < <(find "$BOXES" -path '*/projects/*' \( -name "$sid.jsonl" -o -name "$sid" \) -prune -print 2>/dev/null)
 done
 
-# Plain `remove`: git refuses a dirty worktree, which then stays.
-if [ -n "$ADHOC" ] && { [ -n "$PUSHED" ] || [ "$HEAD" = "$BASE_SHA" ]; }; then
-    cd "$BASE_REPO" && git worktree remove "$ORCH_WT" >/dev/null 2>&1 9>&-
+# Ended: the owner goes before the worktree, so a cut-off here never asks for a driver with nowhere to run.
+WTNOTE=""
+if [ -n "$ADHOC" ]; then
+    rm -f "$RUN_DIR/owner"
+    # Nothing merged, or its PR is up; anything else keeps the worktree for a rerun. A plain `remove`:
+    # git refuses a dirty one, which is then said.
+    if [ -z "${MERGED// /}" ] || [[ $PR == "pr: http"* ]]; then
+        cd "$BASE_REPO" || die "no base repo at $BASE_REPO"
+        git worktree unlock "$ORCH_WT" >/dev/null 2>&1
+        git worktree remove "$ORCH_WT" >"$TMP/wt.err" 2>&1 9>&- \
+            || WTNOTE="; run worktree removal FAILED, kept at $ORCH_WT: $(tail -1 "$TMP/wt.err")"
+    fi
 fi
 
 cat "$TMP/table.md"
 echo
 echo "$INTEG"
 echo "$PREVIEW"
-echo "cleanup: $STOPPED module(s) stopped${STUCK:+, could NOT stop$STUCK}; ${REAPED:-reap.sh gave no output}; env files removed; ${TEARDOWN}worktrees/branches: $TIDIED removed, $KEPT kept (unmerged work); $GONE worker transcript path(s) removed"
+echo "cleanup: $STOPPED module(s) stopped${STUCK:+, could NOT stop$STUCK}; ${REAPED:-reap.sh gave no output}; env files removed; ${TEARDOWN}worktrees/branches: $TIDIED removed, $KEPT kept (unmerged work); $GONE worker transcript path(s) removed$WTNOTE"
 [ -z "$NOCLOSE" ] || echo "$NOCLOSE"
 echo "$PR"
