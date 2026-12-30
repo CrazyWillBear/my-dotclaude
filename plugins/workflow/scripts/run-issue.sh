@@ -102,6 +102,7 @@ PY
 finish() {
     [ -z "${FINISHED:-}" ] || exit 0
     FINISHED=1
+    rm -rf "$RD/review-checkout" "$RD/review-scratch"   # the clone never outlives the module
     local line="${1//$'\n'/ }"
     case "$line" in done|"failed "*) telemetry "${line%% *}" >/dev/null 2>>"$RD/stderr.log" \
         || echo "telemetry failed" >>"$RD/stderr.log" ;; esac
@@ -151,9 +152,9 @@ base_argv() {
 # call's rc; 124 = stall. With WORKER_ENV set, the call gets worker-env.sh and the provisioned
 # pairs — nobody else does. An API error (sign-in, usage limit) ends the module as `failed`: no
 # other tier or second pass would get further.
-# RESULT = the last result event THIS call appended (a resumed session appends to the same file)
-# that satisfies WANT (jq), else its last: a session can take one more turn after its answer (a
-# background task's notification), and that turn must not hide the answer.
+# A session can take one more turn after its answer (a background task's notification), and that
+# turn must not hide the answer. TURNS = every result event THIS call appended (a resumed session
+# appends to the same file); RESULT = the last of them that satisfies WANT (jq), else the last.
 run_claude() {
     local out="$1" cwd="$2" in="$3" off=0 rc; shift 3
     [ ! -f "$out" ] || off="$(wc -c <"$out")"
@@ -176,9 +177,9 @@ run_claude() {
     ) >>"$out" 2>>"$RD/stderr.log" <"$in"
     rc=$?
     bash "$INFRA/reap.sh" "$RUNID/$ISSUE" >/dev/null 2>&1   # timeout --foreground spares grandchildren
-    RESULT="$(tail -c +"$((off + 1))" "$out" \
-        | jq -cR 'fromjson? | select(type == "object" and .type == "result")' 2>/dev/null \
-        | jq -cs "(map(select((.is_error | not) and (${WANT:-true}))) | last) // last // empty" 2>/dev/null)"
+    TURNS="$(tail -c +"$((off + 1))" "$out" \
+        | jq -cR 'fromjson? | select(type == "object" and .type == "result")' 2>/dev/null)"
+    RESULT="$(jq -cs "(map(select((.is_error | not) and (${WANT:-false}))) | last) // last // empty" <<<"$TURNS" 2>/dev/null)"
     local why role="${out##*/}"
     why="$(field 'select(.is_error == true and .terminal_reason == "api_error") | .result')"
     [ -z "$why" ] || finish "failed ${role%.jsonl} API error: $why"
@@ -326,14 +327,31 @@ impl_turn() {
     local r=() rc
     [ "${2:-}" != --resume ] || r=(--resume "$(cat "$RD/session")")
     WANT=.structured_output implementer "$1" --json-schema "$SCHEMA" ${r[@]+"${r[@]}"}; rc=$?
-    KIND=""; NOTE=""
+    # A report stands however the call ended: a later turn of the session can fail or hang.
+    KIND="$(field .structured_output.status)"; NOTE="$(field .structured_output.note)"
+    [ -z "$KIND" ] || return 0
     if [ "$rc" -eq 124 ]; then KIND=stall
-    elif [ "$rc" -eq 0 ]; then KIND="$(field .structured_output.status)"; NOTE="$(field .structured_output.note)"
+    else KIND=crash; NOTE="no report (exit $rc): $(tail -1 "$RD/stderr.log" 2>/dev/null)"
     fi
-    [ -n "$KIND" ] || { KIND=crash; NOTE="no report (exit $rc): $(tail -1 "$RD/stderr.log" 2>/dev/null)"; }
 }
 
-open_items() { awk '/^- \[/ { keep = /^- \[P[0-2]\]/ } keep' "$RD/review.txt" 2>/dev/null; }
+# read_review <prior args> — the reviewer's answer need not be its last turn: review.txt becomes the
+# newest of TURNS that review-counts.sh can read, one with findings before a clean one. Sets counts;
+# fails when no turn can be read.
+read_review() {
+    local turn c why="" clean="0 high, 0 medium, 0 low"
+    counts=""
+    while IFS= read -r turn; do
+        jq -r 'select(.is_error | not) | .result // ""' <<<"$turn" >"$RD/turn.txt"
+        if ! c="$(bash "$INFRA/review-counts.sh" "$RD/turn.txt" "$@" 2>&1)"; then why="${why:-$c}"; continue; fi
+        [ -n "$counts" ] && { [ "$counts" != "$clean" ] || [ "$c" = "$clean" ]; } && continue
+        counts="$c"; mv -f "$RD/turn.txt" "$RD/review.txt"
+    done < <(tac <<<"$TURNS")
+    rm -f "$RD/turn.txt"
+    [ -n "$counts" ] || { echo "$why" >>"$RD/stderr.log"; return 1; }
+}
+
+open_items() { awk '/^[ \t]*[-*][ \t]*\[/ { keep = /^[ \t]*[-*][ \t]*\[P[0-2]\]/ } keep' "$RD/review.txt" 2>/dev/null; }
 
 # review_pass — the independent review, from a disposable clone of the issue-N branch; sets H M
 review_pass() {
@@ -349,11 +367,10 @@ review_pass() {
         mkdir -p "$RD/review-scratch" || continue
         git clone --quiet --shared --branch "issue-$ISSUE" -- "$WT" "$RD/review-checkout" >/dev/null 2>>"$RD/stderr.log" || continue
         # Never the provisioned env pairs (run_claude tags and reaps every call).
-        WANT='(.result // "") | test("(^|\n)([-*][ \t]*\\[(P[0-9]|fixed)\\]|No findings\\.)")' \
         run_claude "$RD/reviewer.jsonl" "$RD/review-checkout" "$RD/prompt.md" \
             env "TMPDIR=$RD/review-scratch" "${cmd[@]}"
-        printf '%s\n' "$(field .result)" >"$RD/review.txt"
-        counts="$(bash "$INFRA/review-counts.sh" "$RD/review.txt" ${prior[@]+"${prior[@]}"} 2>>"$RD/stderr.log")" \
+        printf '%s\n' "$(field .result)" >"$RD/review.txt"   # kept when no turn can be read
+        read_review ${prior[@]+"${prior[@]}"} \
             && git -C "$RD/review-checkout" rev-parse HEAD >"$RD/reviewed-head" && break
         counts=""
     done

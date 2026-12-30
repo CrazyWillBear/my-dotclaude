@@ -455,6 +455,7 @@ run trivial 12 "$WT" "$RD"
 assert_equals "named as what it is" "$(status)" "failed reviewer API error: Failed to authenticate: OAuth session expired"
 assert_equals "not reviewed twice" "$(calls)" "2"
 assert_equals "no escalation" "$(cat "$RD/escalations" 2>/dev/null)" ""
+assert_equals "the reviewer's clone does not outlive it" "$(ls -d "$RD/review-checkout" "$RD/review-scratch" 2>/dev/null)" ""
 assert_equals "the build is marked as awaiting review" "$(head -1 "$RD/built" 2>/dev/null)" "$(git -C "$WT" rev-parse HEAD)"
 reset
 say 1 S "$AUTH"
@@ -464,6 +465,35 @@ reset
 say 1 P "$AUTH"
 run standard 12 "$WT" "$RD"
 assert_equals "and the planner's" "$(status)" "failed planner API error: Failed to authenticate: OAuth session expired"
+
+echo "test 8b2: a report stands however the later turn ends"
+reset
+impl 1 built "REPORTED"; then_says 1 "$AUTH"; echo 1 >"$STUB_Q/1.rc"
+text 2 "$CLEAN"
+run trivial 12 "$WT" "$RD"
+assert_equals "an API error after the report: done" "$(status)" "done"
+reset
+impl 1 built "REPORTED"; echo 'cat "$STUB_Q/1.out"; rm "$STUB_Q/1.out"; sleep 5' >>"$STUB_Q/1.sh"
+text 2 "$CLEAN"
+RUN_ISSUE_CALL_TIMEOUT=1 run trivial 12 "$WT" "$RD"
+assert_equals "a hang after the report: done" "$(status)" "done"
+
+echo "test 8b3: the review is the turn review-counts.sh can read, findings before a clean one"
+reset
+impl 1 built "x"
+text 2 "  - [P1] Indented thing — work.txt:1"; then_says 2 '{}'
+impl 3 built "fixed"
+text 4 "- [fixed] Indented thing — work.txt:1"; then_says 4 '{"result":"No findings. changed by the test run."}'
+run trivial 12 "$WT" "$RD"
+assert_equals "done after the fix" "$(status)" "done"
+assert_contains "the indented finding was acted on" "$(argv 3)" "Indented thing"
+reset
+impl 1 built "x"
+text 2 "$P1"; then_says 2 "$(jq -cn --arg r "$CLEAN" '{result:$r}')"
+impl 3 built "fixed"
+text 4 "- [fixed] Broken thing — work.txt:1"
+run trivial 12 "$WT" "$RD"
+assert_contains "a later clean turn does not erase findings" "$(argv 3)" "Broken thing"
 
 echo "test 8c: a build that was never reviewed is resumed at the review, not rebuilt"
 reset
