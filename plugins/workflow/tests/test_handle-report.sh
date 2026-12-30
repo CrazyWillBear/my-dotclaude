@@ -485,6 +485,15 @@ assert_equals "the provisioned env is carried to the fresh admission" "$(tr '\0'
 assert_equals "and nothing else (no stale status to be re-read)" "$(ls "$(rdir 13)")" "env"
 run --retry; assert_equals "--retry needs an issue" "$RC" "1"
 
+echo "test: --retry carries a build that was never reviewed over, with what its review needs"
+rl append r1 held '{"n":18,"why":"failed: reviewer API error"}' >/dev/null
+for f in built session base-sha plan.md tier-label; do echo "$f" >"$(rdir 18)/$f"; done
+echo old >"$(rdir 18)/status.acted"
+run --retry 18
+assert_contains "released" "$OUT" "released #18"
+assert_equals "carried, and nothing else" "$(ls "$(rdir 18)" | grep -vxE 'pid|run.log|paused' | paste -sd' ')" \
+    "base-sha built plan.md session tier-label"
+
 echo "test: --hold refuses what is not in flight"
 run --hold 13; assert_equals "refused" "$RC" "1"
 assert_contains "and says so" "$ERR" "not in flight"
