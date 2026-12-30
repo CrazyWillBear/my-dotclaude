@@ -46,7 +46,7 @@ Several can run at once, each its own run: name the issue in everything you rela
 | `pr: <url>` | the run is over: paste its table and `pr:` line, any `NOTE:` line, and any cleanup it says FAILED |
 | `pr: none — … failed` | the work is merged but no PR is up: relay why; once fixed, `bash "$S/end-run.sh" <runid> --adhoc` |
 | `needs-human`, `conflict`, `unchecked` or `merging` | follow that line's row in the loop table of `${CLAUDE_PLUGIN_ROOT}/skills/orchestrate/SKILL.md`; after its `handle-report.sh` command, start `drive.sh` again instead of looping (never run `--wait` yourself) |
-| `drive: #N is held` | relay why, and any `work kept on` branch; ask: retry (`--retry`, then start `drive.sh` again) or give up (`bash "$S/end-run.sh" <runid> --adhoc`) |
+| `drive: #N is held` | relay why, and any `work kept on` branch; ask: retry (`--retry`, then start `drive.sh` again; after a review that never ran, e.g. an expired sign-in, it starts at the review) or give up (`bash "$S/end-run.sh" <runid> --adhoc`) |
 | `paused: #N` with no line above | its stored question is unreadable: `handle-report.sh <runid> --hold <N>`, then start `drive.sh` again |
 | `nothing-to-do:`, or an `error:` with nothing admitted | relay it, then clean up: `bash "$S/end-run.sh" <runid> --adhoc` |
 | any other `error: …`, or it was killed | relay it verbatim and start `drive.sh` again (a killed driver loses nothing). The same error twice: `handle-report.sh <runid> --detach`, then stop |

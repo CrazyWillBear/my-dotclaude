@@ -86,7 +86,7 @@ provision() {
 # start <N> — prepare, then start the module. 0 started, 1 held instead (a held pick must not use
 # up a slot), 2 deferred.
 start() {
-    local n="$1" rc
+    local n="$1" rc tier to
     prepare "$n" || return
     # The run branch moves while other issues fold: a clean reused worktree catches up here so the
     # worker never needs `git merge` (its permission layer denies it). Diverged/dirty: left alone.
@@ -95,13 +95,19 @@ start() {
     # Recorded until a --next pass retries it: stop-guard.sh keeps the session on the run meanwhile.
     [ "$rc" -ne 2 ] || { : >"$RUN_DIR/deferred"; echo "deferred #$n no time left in this call to provision its env; admitted on the next pass"; return 2; }
     [ "$rc" -eq 0 ] || { hold "$n" "$(tail -1 "$TMP/prov-$n.msg")"; return 1; }
+    tier="$(tier_of "$n")"; to=""
+    # A carried-over unreviewed build keeps the tier that built it (and so its reviewer).
+    if [ -f "$(issue_dir "$n")/built" ]; then
+        tier="$(current_tier "$n")" || die "cannot read the run log — #$n was not started"
+        to=",\"to\":\"$tier\""
+    fi
     # Write-ahead: `admitted` before the module starts. A crash between the two leaves an in-flight
     # issue with no module, which --wait holds; the other order could admit it twice.
-    runlog append "$RUNID" admitted "{\"n\":$n,\"tier\":\"$(tier_of "$n")\"}" >/dev/null \
+    runlog append "$RUNID" admitted "{\"n\":$n,\"tier\":\"$tier\"$to}" >/dev/null \
         || die "cannot write the run log — #$n was not started"
-    start_module "$n" "$(tier_of "$n")" 2>"$TMP/start-$n.err" \
+    start_module "$n" "$tier" 2>"$TMP/start-$n.err" \
         || { hold "$n" "module failed to start: $(tail -1 "$TMP/start-$n.err")"; return 1; }
-    echo "admitted #$n tier=$(tier_of "$n")"
+    echo "admitted #$n tier=$tier"
 }
 
 final_line() {

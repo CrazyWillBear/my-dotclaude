@@ -432,6 +432,68 @@ RUN_ISSUE_CALL_TIMEOUT=1 run trivial 12 "$WT" "$RD"
 assert_equals "stall escalates" "$(status)" "escalate stall"
 
 # ---------------------------------------------------------------------------
+# then <n> <result fields json> — call n's session takes one more turn after its result (a
+# background task's notification wakes it), and that turn has no report
+then_says() { jq -cn --argjson f "$2" '{type:"result",session_id:"S",result:"nothing new to commit",total_cost_usd:0.25,usage:{},modelUsage:{}} + $f' >>"$STUB_Q/$1.out"; }
+AUTH='{"is_error":true,"terminal_reason":"api_error","result":"Failed to authenticate: OAuth session expired"}'
+
+echo "test 8a: a later turn does not hide the report, the plan or the review"
+reset
+text 1 "$GOODPLAN"; then_says 1 '{}'
+impl 2 built "REPORTED"; then_says 2 '{}'
+text 3 "$CLEAN"; then_says 3 '{}'
+run standard 12 "$WT" "$RD"
+assert_equals "done, not escalated" "$(status)" "done"
+assert_contains "the plan is the plan" "$(cat "$RD/plan.md")" "PLAN-MARKER"
+assert_contains "the note is the report's" "$(comments)" "REPORTED"
+
+echo "test 8b: an API error fails the issue as one — no escalation, no format complaint"
+reset
+impl 1 built "x"
+say 2 R "$AUTH"
+run trivial 12 "$WT" "$RD"
+assert_equals "named as what it is" "$(status)" "failed reviewer API error: Failed to authenticate: OAuth session expired"
+assert_equals "not reviewed twice" "$(calls)" "2"
+assert_equals "no escalation" "$(cat "$RD/escalations" 2>/dev/null)" ""
+assert_equals "the build is marked as awaiting review" "$(head -1 "$RD/built" 2>/dev/null)" "$(git -C "$WT" rev-parse HEAD)"
+reset
+say 1 S "$AUTH"
+run trivial 12 "$WT" "$RD"
+assert_equals "the implementer's too" "$(status)" "failed implementer API error: Failed to authenticate: OAuth session expired"
+reset
+say 1 P "$AUTH"
+run standard 12 "$WT" "$RD"
+assert_equals "and the planner's" "$(status)" "failed planner API error: Failed to authenticate: OAuth session expired"
+
+echo "test 8c: a build that was never reviewed is resumed at the review, not rebuilt"
+reset
+impl 1 built "FIRST-BUILD"
+say 2 R "$AUTH"
+run trivial 12 "$WT" "$RD"
+rm -rf "$STUB_Q"; mkdir "$STUB_Q"   # the same run dir, a fresh call count
+text 1 "$P1"
+impl 2 built "fixed"
+text 3 "- [fixed] Broken thing — work.txt:1"
+run trivial 12 "$WT" "$RD"
+assert_equals "done" "$(status)" "done"
+assert_contains "the first call is the review" "$(cat "$STUB_Q/env.1")" "CLAUDE_CONFIG_DIR=$BOXES/reviewer"
+assert_equals "a finding resumes the build's session" "$(after --resume "$(argv 2)")" "S"
+assert_equals "the mark is gone once reviewed" "$(ls "$RD/built" 2>/dev/null)" ""
+
+echo "test 8d: a branch that moved since is built again"
+reset
+impl 1 built "FIRST-BUILD"
+say 2 R "$AUTH"
+run trivial 12 "$WT" "$RD"
+rm -rf "$STUB_Q"; mkdir "$STUB_Q"   # the same run dir, a fresh call count
+git -C "$WT" commit -q --allow-empty -m moved
+impl 1 built "again"
+text 2 "$CLEAN"
+run trivial 12 "$WT" "$RD"
+assert_contains "the first call is the build" "$(cat "$STUB_Q/env.1")" "CLAUDE_CONFIG_DIR=$BOXES/implementer"
+assert_equals "done" "$(status)" "done"
+
+# ---------------------------------------------------------------------------
 echo "test 9: built with nothing committed escalates without a review"
 reset
 impl 1 built "all done" nocommit

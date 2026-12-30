@@ -361,5 +361,18 @@ run r15 --next
 assert_contains "an uncommitted conflict keeps admitting" "$OUT" "admitted #43"
 REPO="$REPO_MAIN"
 
+echo "test: an unreviewed build is re-admitted at the tier that built it, and says so in the run log"
+git -C "$REPO" branch -f orchestrate-r1 HEAD >/dev/null
+GRAPH="$WORK/graph.json"; mkenv r16 3; : >"$STUB_LOG.run"
+for e in 'admitted {"n":14,"tier":"standard"}' 'escalated {"n":14,"from":"standard","to":"complex"}' \
+         'held {"n":14,"why":"x"}' 'released {"n":14}'; do
+    (cd "$REPO" && bash "$RUNLOG" append r16 "${e%% *}" "${e#* }" >/dev/null)
+done
+mkdir -p "$ORCH_RUN_ROOT/r16/issue-14"; echo sha >"$ORCH_RUN_ROOT/r16/issue-14/built"
+run r16 14
+assert_contains "at complex, not the label's standard" "$OUT" "admitted #14 tier=complex"
+assert_equals "the log carries it, so escalation and resume see it too" \
+    "$(cd "$REPO" && bash "$RUNLOG" replay r16 | jq -r 'select(.event == "admitted") | .to // "none"' | tail -1)" "complex"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

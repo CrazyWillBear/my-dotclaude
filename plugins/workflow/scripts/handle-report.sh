@@ -429,7 +429,7 @@ case "$MODE" in
     # A hold is the run's judgment, not the issue's: once its cause is fixed (a stale branch
     # deleted, a prerequisite landed) this lifts it. A retry is a FRESH admission, so the old
     # module's run dir (status, review ledger) is kept aside, not reused; only the human's
-    # provisioned env pairs carry over. The worktree and branch are reused by admit.sh.
+    # provisioned env pairs carry over, and an unreviewed build (run-issue.sh's `built`). The worktree and branch are reused by admit.sh.
     [ $# -eq 1 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     HELD="$(run_state held)" || exit 1
@@ -447,7 +447,12 @@ case "$MODE" in
         old="$d.held-$(date +%s)-$$"
         mv "$d" "$old" || die "cannot set #$N's run dir aside"
         mkdir -p "$d" || die "cannot recreate $d"
-        [ ! -f "$old/env" ] || cp -p "$old/env" "$d/env" || die "cannot carry #$N's env over"
+        carry=(env)
+        # A build never reviewed: the fresh module starts at its review, with what that needs.
+        [ ! -f "$old/built" ] || carry+=(built session base-sha plan.md tier-label)
+        for f in "${carry[@]}"; do
+            [ ! -f "$old/$f" ] || cp -p "$old/$f" "$d/$f" || die "cannot carry #$N's $f over"
+        done
     fi
     runlog append "$RUNID" released "{\"n\":$N}" >/dev/null || die "cannot write the run log — #$N is still held; run --retry $N again"
     echo "released #$N"
