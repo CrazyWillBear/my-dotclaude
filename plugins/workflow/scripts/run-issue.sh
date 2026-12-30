@@ -150,8 +150,7 @@ base_argv() {
 
 # run_claude <stream-file> <cwd> <prompt-file> <argv…> — the prompt goes in on stdin. Returns the
 # call's rc; 124 = stall. With WORKER_ENV set, the call gets worker-env.sh and the provisioned
-# pairs — nobody else does. An API error (sign-in, usage limit) ends the module as `failed`: no
-# other tier or second pass would get further.
+# pairs — nobody else does.
 # A session can take one more turn after its answer (a background task's notification), and that
 # turn must not hide the answer. TURNS = every result event THIS call appended (a resumed session
 # appends to the same file); RESULT = the last of them that satisfies WANT (jq), else the last.
@@ -180,12 +179,16 @@ run_claude() {
     TURNS="$(tail -c +"$((off + 1))" "$out" \
         | jq -cR 'fromjson? | select(type == "object" and .type == "result")' 2>/dev/null)"
     RESULT="$(jq -cs "(map(select((.is_error | not) and (${WANT:-false}))) | last) // last // empty" <<<"$TURNS" 2>/dev/null)"
-    local why role="${out##*/}"
-    why="$(field 'select(.is_error == true and .terminal_reason == "api_error") | .result')"
-    [ -z "$why" ] || finish "failed ${role%.jsonl} API error: $why"
+    ROLE="${out##*/}"; ROLE="${ROLE%.jsonl}"
     return "$rc"
 }
 field() { jq -r "$1 // empty" <<<"$RESULT" 2>/dev/null; }
+# api_check — for a call that left no answer: an API error (sign-in, usage limit) ends the module as
+# `failed`, since no other tier or second attempt would get further.
+api_check() {
+    local why; why="$(field 'select(.is_error == true and .terminal_reason == "api_error") | .result')"
+    [ -z "$why" ] || finish "failed $ROLE API error: $why"
+}
 
 # post <file> — a comment on the issue; a failure is logged, never fatal
 post() { gh_ issue comment "$ISSUE" --body-file "$1" >/dev/null 2>>"$RD/stderr.log" \
@@ -269,7 +272,7 @@ PLANNED='(.result // "") | contains("## Acceptance criteria")'   # WANT for a pl
 take_plan() {
     local text h
     text="$(field .result)"
-    for h in "$@"; do case "$text" in *"$h"*) ;; *) finish "failed planner gave no usable plan" ;; esac; done
+    for h in "$@"; do case "$text" in *"$h"*) ;; *) api_check; finish "failed planner gave no usable plan" ;; esac; done
     printf '%s\n' "$text" >"$RD/plan.md"
     printf '**Plan**\n\n%s\n' "$text" >"$RD/comment.md"; post "$RD/comment.md"
 }
@@ -330,6 +333,7 @@ impl_turn() {
     # A report stands however the call ended: a later turn of the session can fail or hang.
     KIND="$(field .structured_output.status)"; NOTE="$(field .structured_output.note)"
     [ -z "$KIND" ] || return 0
+    api_check
     if [ "$rc" -eq 124 ]; then KIND=stall
     else KIND=crash; NOTE="no report (exit $rc): $(tail -1 "$RD/stderr.log" 2>/dev/null)"
     fi
@@ -372,6 +376,7 @@ review_pass() {
         printf '%s\n' "$(field .result)" >"$RD/review.txt"   # kept when no turn can be read
         read_review ${prior[@]+"${prior[@]}"} \
             && git -C "$RD/review-checkout" rev-parse HEAD >"$RD/reviewed-head" && break
+        api_check
         counts=""
     done
     rm -rf "$RD/review-checkout" "$RD/review-scratch"

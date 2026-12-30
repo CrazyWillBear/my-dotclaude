@@ -478,6 +478,13 @@ text 2 "$CLEAN"
 RUN_ISSUE_CALL_TIMEOUT=1 run trivial 12 "$WT" "$RD"
 assert_equals "a hang after the report: done" "$(status)" "done"
 
+reset
+impl 1 built "x"
+text 2 "$CLEAN"; then_says 2 "$AUTH"; echo 1 >"$STUB_Q/2.rc"
+run trivial 12 "$WT" "$RD"
+assert_equals "an API error after the review: done" "$(status)" "done"
+assert_equals "and no second review" "$(calls)" "2"
+
 echo "test 8b3: the review is the turn review-counts.sh can read, findings before a clean one"
 reset
 impl 1 built "x"
