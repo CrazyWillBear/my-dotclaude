@@ -33,6 +33,7 @@ or work outside your scope.
 - After a code change, commit before ending the turn. Push only when asked.
 
 **Ask first**
+- **IMPORTANT:** reversing or altering any decision of mine, including anything we agreed on.
 - Touching files outside the current workspace, or systems outside the project's scope.
 - Adding a dependency, changing a public API, or changing data schemas.
 - Touching prod AT ALL.
