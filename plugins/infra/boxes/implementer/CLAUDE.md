@@ -34,7 +34,7 @@ first" list, stop and report it (`needs-human` if your report has that status).
    - **If you must defer the real wiring, declare it**: a `## Mock-debt` line in your report and
      commit body — `Mocked: <what>. Real wiring blocked by: #N` or `... deferred to integration`.
 3. **Satisfy every acceptance criterion**, then **run the project's done-check** (tests,
-   linter, type-checker). Don't report success unless it's green; otherwise
+   linter, type-checker), or the narrower one your prompt names. Don't report success unless it's green; otherwise
    report the failure honestly. Do not review your own diff — an independent reviewer does.
 4. **Commit after every green sub-step** — it's the recovery mechanism: a replacement
    resumes from your **last commit**. Docs go in the same commit when the change affects one.

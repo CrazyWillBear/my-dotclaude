@@ -24,7 +24,7 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 | `done` | built and the last review is clean | fold-merge |
 | `escalate <reason>` | the tier could not finish (see Escalation) | rerun at the next tier on the same worktree |
 | `needs-human <question>` | a human answer or a resource is needed; the whole question is also posted as a `**Question**` comment (the status cuts it at 200 characters) | relay; resume with `--resume` |
-| `failed <why>` | crash, escalation from the top tier, or an API error (sign-in, usage limit: never escalated) | hold the issue; `--retry` restarts an unreviewed build at its review, and keeps the plan after an API error |
+| `failed <why>` | crash, escalation from the top tier, or an API error (sign-in, usage limit: never escalated) | hold the issue; `--retry` restarts an unreviewed build at its review, and a standard one cut off by an API error keeps its plan |
 
 - Pausing on a human question = the module **exits** and is resumed with the answer. No
   long-lived waiting process.
@@ -50,6 +50,10 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
   changes between two calls of a session throws its prompt cache away. Until 2026-12-31 the complex plan
   turn had no schema, so each build re-sent ~150k tokens. It now reports `planned` with the plan as its note.
 - Fable never runs in a module.
+
+- **Who runs the full suite.** In a repo with `.orchestrate/post-fold.sh`, which runs the full check after
+  each fold, builders run only the tests for what they changed and what relies on it, plus the linter,
+  formatter and type-checker. Without that hook they run the whole done-check.
 
 ## Review loop and escalation
 

@@ -171,6 +171,7 @@ assert_equals "haiku" "$(after --model "$A")" "haiku"
 assert_equals "xhigh" "$(after --effort "$A")" "xhigh"
 assert_not_contains "no advisor: Claude Code turns it off" "$A" "advisor"
 assert_equals "only the tools a build needs" "$(after --tools "$A")" "Bash,Edit,Read,Write"
+assert_not_contains "only a complex issue can report a plan" "$(after --json-schema "$A")" '"planned"'
 assert_equals "autocompact 200000" "$(after --autocompact "$A")" "200000"
 assert_arg "schema'd report" "$A" "--json-schema"
 assert_arg "stream-json" "$A" "stream-json"
@@ -267,6 +268,29 @@ assert_equals "no planner call" "$(calls)" "2"
 assert_contains "the builder has the plan" "$(argv 1)" "PLAN-MARKER"
 assert_contains "and is told to go on from the earlier commits" "$(argv 1)" "already has commits from an earlier attempt"
 assert_not_contains "the plan is not posted twice" "$(comments)" "**Plan**"
+
+# ---------------------------------------------------------------------------
+echo "test: the builder runs the full check only where no post-fold check will"
+reset
+impl 1 built "first"; text 2 "$P1"; impl 3 built "fixed"; text 4 "- [fixed] Broken thing — work.txt:1"
+run trivial 12 "$WT" "$RD"
+for n in 1 3; do
+    assert_contains "no hook, call $n: the whole done-check" "$(argv $n)" "Run the project's full done-check"
+    assert_not_contains "no hook, call $n: nothing narrower" "$(argv $n)" "Do NOT run the project's full test suite"
+done
+# the hook counts as of the launch commit, like every repo hook
+git -C "$REPO" checkout -q --detach "$TIP"; mkdir -p "$REPO/.orchestrate"; echo true >"$REPO/.orchestrate/post-fold.sh"
+git -C "$REPO" add .orchestrate; git -C "$REPO" commit -qm hook; HOOKED="$(git -C "$REPO" rev-parse HEAD)"; git -C "$REPO" checkout -q dev
+cp "$ORCH_RUN_ROOT/r1/run.env" "$WORK/run.env.bak"; sed -i "s/^BASE_SHA=.*/BASE_SHA=$HOOKED/" "$ORCH_RUN_ROOT/r1/run.env"
+reset
+impl 1 built "first"; text 2 "$P1"; impl 3 built "fixed"; text 4 "- [fixed] Broken thing — work.txt:1"
+run trivial 12 "$WT" "$RD"
+assert_equals "done" "$(status)" "done"
+for n in 1 3; do
+    assert_contains "hook, call $n: only the tests the change touches" "$(argv $n)" "Do NOT run the project's full test suite"
+    assert_not_contains "hook, call $n: not the whole one" "$(argv $n)" "Run the project's full done-check"
+done
+mv "$WORK/run.env.bak" "$ORCH_RUN_ROOT/r1/run.env"
 
 # ---------------------------------------------------------------------------
 echo "test: without ponytail the worker still runs, and the log says so"
@@ -366,6 +390,45 @@ impl 1 planned "no headings" nocommit
 run complex 12 "$WT" "$RD"
 assert_equals "an unusable plan fails" "$(status)" "failed planner gave no usable plan"
 assert_equals "before any build" "$(calls)" "1"
+
+echo "test 6a: a complex issue answered while planning goes on to its plan, then the build"
+tier_log() { (cd "$REPO" && bash "$SCRIPT_DIR/../scripts/run-log.sh" append r1 admitted "{\"n\":12,\"to\":\"$1\"}" >/dev/null); }
+reset
+impl 1 needs-human "which db?" nocommit
+run complex 12 "$WT" "$RD"
+tier_log complex
+impl 2 planned "$GOODPLAN" nocommit
+impl 3 built "done"
+text 4 "$CLEAN"
+run --resume "$RD" "postgres"
+assert_equals "done" "$(status)" "done"
+assert_contains "the answer reaches it" "$(argv 2)" "postgres"
+assert_contains "and it is told a plan is still wanted" "$(argv 2)" 'status "planned"'
+assert_contains "the plan is saved" "$(cat "$RD/plan.md" 2>/dev/null)" "PLAN-MARKER"
+assert_contains "and posted" "$(comments)" "**Plan**"
+assert_contains "then built, with the build's own instructions" "$(argv 3)" "Now build your plan. You implement issue #12"
+assert_contains "the reviewer sees the plan" "$(argv 4)" "PLAN-MARKER"
+reset
+impl 1 planned "$GOODPLAN" nocommit
+impl 2 planned "$GOODPLAN" nocommit
+run complex 12 "$WT" "$RD"
+assert_equals "a second plan instead of a build does not loop" "$(calls)" "2"
+assert_contains "it fails" "$(status)" "failed failed: "
+rm -f "$(cd "$REPO" && bash "$SCRIPT_DIR/../scripts/run-log.sh" path r1)"   # test 7 starts with no run log
+
+echo "test 6b: a plan whose tier gave up is never built again"
+reset
+text 1 "$GOODPLAN"
+impl 2 failed "cannot" nocommit
+run standard 12 "$WT" "$RD"
+assert_equals "escalated" "$(status)" "escalate failed: cannot"
+assert_equals "the plan is dropped" "$(ls "$RD/plan.md" 2>/dev/null)" ""
+reset
+printf '%s\n' "$GOODPLAN" >"$RD/plan.md"
+impl 1 built "done"
+text 2 "$CLEAN"
+run trivial 12 "$WT" "$RD"
+assert_not_contains "trivial never planned: a carried plan is not its reviewer's" "$(argv 2)" "PLAN-MARKER"
 reset
 impl 1 planned "$GOODPLAN" nocommit
 impl 2 built "b"

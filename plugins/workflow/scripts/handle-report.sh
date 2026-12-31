@@ -450,7 +450,7 @@ case "$MODE" in
         carry=(env)
         # A build never reviewed: the fresh module starts at its review, with what that needs.
         [ ! -f "$old/built" ] || carry+=(built session base-sha plan.md tier-label)
-        # An API error (sign-in, usage limit) says nothing against the plan: don't pay for it again.
+        # An API error (sign-in, usage limit) says nothing against a standard plan: build it, don't plan again.
         ! grep -q '^failed [a-z]* API error' "$old/status.acted" 2>/dev/null || carry+=(plan.md)
         for f in "${carry[@]}"; do
             [ ! -f "$old/$f" ] || cp -p "$old/$f" "$d/$f" || die "cannot carry #$N's $f over"
