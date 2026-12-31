@@ -295,6 +295,16 @@ printf 'DB=x\0' >"$RD/env"
 impl 1 built "done"; text 2 "$CLEAN"
 run trivial 12 "$WT" "$RD"
 assert_contains "provisioned env, which the hook does not get: the whole done-check" "$(argv 1)" "Run the project's full done-check"
+reset
+impl 1 needs-human "infra: postgres" nocommit
+run trivial 12 "$WT" "$RD"
+assert_contains "no env yet: the narrow rule" "$(argv 1)" "Do NOT run the project's full test suite"
+printf 'DB=x\0' >"$RD/env"   # what --resource does
+(cd "$REPO" && bash "$SCRIPT_DIR/../scripts/run-log.sh" append r1 admitted '{"n":12}' >/dev/null)
+impl 2 built "done"; text 3 "$CLEAN"
+run --resume "$RD" "Provisioned: DB"
+assert_contains "env provided mid-run: the resume corrects the rule" "$(argv 2)" "Run the project's full done-check"
+rm -f "$(cd "$REPO" && bash "$SCRIPT_DIR/../scripts/run-log.sh" path r1)"
 mv "$WORK/run.env.bak" "$ORCH_RUN_ROOT/r1/run.env"
 
 # ---------------------------------------------------------------------------

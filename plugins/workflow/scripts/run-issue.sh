@@ -432,7 +432,7 @@ if [ -n "$ANSWER" ]; then
     impl_turn "A human answered your question: $ANSWER
 Continue from where you stopped. $([ "$TIER" != complex ] || [ -s "$RD/plan.md" ] || printf '%s' "You have no saved plan \
 yet: report status \"planned\" with the whole plan as the note, as asked before.")
-$REPORT" --resume
+$CHECKS $REPORT" --resume
 else
     echo 0 >"$RD/passes"
     # A --retry of a build that was never reviewed: review it, don't build it again. A branch that
