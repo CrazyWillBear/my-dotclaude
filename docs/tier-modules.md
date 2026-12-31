@@ -53,7 +53,8 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 
 - **Who runs the full suite.** In a repo with `.orchestrate/post-fold.sh`, which runs the full check after
   each fold, builders run only the tests for what they changed and what relies on it, plus the linter,
-  formatter and type-checker. Without that hook they run the whole done-check.
+  formatter and type-checker. Without that hook, or with provisioned env (which the hook doesn't get),
+  they run the whole done-check.
 
 ## Review loop and escalation
 

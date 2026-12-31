@@ -290,6 +290,11 @@ for n in 1 3; do
     assert_contains "hook, call $n: only the tests the change touches" "$(argv $n)" "Do NOT run the project's full test suite"
     assert_not_contains "hook, call $n: not the whole one" "$(argv $n)" "Run the project's full done-check"
 done
+reset
+printf 'DB=x\0' >"$RD/env"
+impl 1 built "done"; text 2 "$CLEAN"
+run trivial 12 "$WT" "$RD"
+assert_contains "provisioned env, which the hook does not get: the whole done-check" "$(argv 1)" "Run the project's full done-check"
 mv "$WORK/run.env.bak" "$ORCH_RUN_ROOT/r1/run.env"
 
 # ---------------------------------------------------------------------------
@@ -408,6 +413,11 @@ assert_contains "the plan is saved" "$(cat "$RD/plan.md" 2>/dev/null)" "PLAN-MAR
 assert_contains "and posted" "$(comments)" "**Plan**"
 assert_contains "then built, with the build's own instructions" "$(argv 3)" "Now build your plan. You implement issue #12"
 assert_contains "the reviewer sees the plan" "$(argv 4)" "PLAN-MARKER"
+reset
+echo OLD-PLAN >"$RD/plan.md"   # a --retry carried it; complex plans afresh
+impl 1 needs-human "which db?" nocommit
+run complex 12 "$WT" "$RD"
+assert_equals "a carried plan is not taken for this session's" "$(ls "$RD/plan.md" 2>/dev/null)" ""
 reset
 impl 1 planned "$GOODPLAN" nocommit
 impl 2 planned "$GOODPLAN" nocommit

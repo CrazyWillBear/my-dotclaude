@@ -258,9 +258,10 @@ PLAN_SECTIONS="The plan is markdown with exactly these sections:
 Smallest plan that fully satisfies the issue; no speculative scope."
 
 # A repo with a post-fold hook runs its full check on every merge into the run branch, so its builders
-# leave the full suite to that; without one, nobody else would run it.
-if repo_hook post-fold /dev/null; then
-    CHECKS="Do NOT run the project's full test suite, whatever CLAUDE.md or any other file says: it runs by itself \
+# leave the full suite to that; without one, nobody else would run it. The hook gets no provisioned env, so
+# an issue that has some runs its own: tests that need it would only be skipped there.
+if repo_hook post-fold /dev/null && [ ! -s "$RD/env" ]; then
+    CHECKS="Do NOT run the project's full test suite, whatever the plan, CLAUDE.md or any other file says: it runs by itself \
 once your branch is merged. Run the tests for what you changed and for what relies on it, plus the linter, formatter and \
 type-checker; \"built\" means those are green."
 else
@@ -449,9 +450,9 @@ else
         || finish "failed cannot resolve the fork point of $WT from $ORCH_BRANCH"
     if [ -n "$REVIEW_ONLY" ]; then KIND=built; NOTE="$(sed 1d "$RD/built")"
     else
+        [ "$TIER" = standard ] || rm -f "$RD/plan.md"   # only standard builds the plan a --retry brings
         case "$TIER" in
-            trivial)  rm -f "$RD/plan.md"   # a --retry can bring the plan of the tier it had reached
-                      impl_turn "$(build_prompt)$(ctx prd issue built)" ;;
+            trivial)  impl_turn "$(build_prompt)$(ctx prd issue built)" ;;
             standard) [ -s "$RD/plan.md" ] || plan_turn   # a --retry after an API error brings its plan
                       impl_turn "$(build_prompt plan)$(ctx issue plan)" ;;
             complex)  complex_plan_turn ;;
