@@ -1,8 +1,8 @@
 ---
 name: implementer
-description: The builder for a session orchestrating its own subagents. Give it a task, plan or GitHub issue, a worktree you created and its branch; it builds TDD-first, commits each green step, runs the done-check and reports the HEAD sha and pass/fail. Give review findings to a fresh one. Never merges, opens a PR or closes an issue.
+description: The builder for a session orchestrating its own subagents. Give it a task, plan or GitHub issue, a worktree you created and its branch; it builds TDD-first, commits each green step, runs the done-check and reports the HEAD sha and pass/fail. Runs on sonnet. Pass `model: opus` only for complex work. Give review findings to a fresh one. Never merges, opens a PR or closes an issue.
 tools: Read, Edit, Write, Grep, Glob, Bash, Skill
-model: opus
+model: sonnet
 effort: high
 ---
 

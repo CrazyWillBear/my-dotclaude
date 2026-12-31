@@ -318,6 +318,7 @@ assert_equals "exit 0" "$RC" "0"
 assert_equals "no final review" "$(cat "$STUB_LOG.followup")" ""
 assert_contains "and it says so" "$OUT" "integration review: skipped"
 assert_contains "titled for the issue" "$(cat "$STUB_LOG.gh")" "adhoc: one (#11)"
+assert_contains "says the run worktree went and its branch stays" "$OUT" "; run worktree $WORK/wt-a1 removed (branch orchestrate-a1 stays)"
 assert_contains "Closes it" "$(cat "$STUB_LOG.body")" "Closes #11"
 if [ -e "$WORK/wt-a1" ]; then no "run worktree left behind"; else ok "run worktree removed once pushed"; fi
 if git -C "$REPO" show-ref --verify --quiet refs/heads/orchestrate-a1; then ok "its branch stays"; else no "run branch deleted"; fi

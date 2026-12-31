@@ -84,7 +84,9 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    and `.orchestrate/teardown.sh` (same args, run per issue by `end-run.sh` with that issue's env
    exported); both are read from the launch commit, never a worktree. A third,
    `.orchestrate/post-fold.sh`, runs in the orchestration worktree after every clean fold (args
-   `<runid> <issue> <worktree>`, no provisioned env). It runs detached (`post-check.sh`), so it may
+   `<runid> <issue> <worktree>`, no provisioned env). **It must run the project's full check, or CI must
+   run it on the run's PR**: having this hook tells builders to run only the tests their change touches (an issue with provisioned env still
+   runs them all). It runs detached (`post-check.sh`), so it may
    take longer than any Bash call: one that ends inside the fold's call reports at once, a slower one
    is `checking` until a `--wait` picks up its verdict. Until it passes, nothing else is folded or
    admitted. Non-zero hands the already-committed merge to the merger. No verdict (still running after
@@ -96,7 +98,7 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    itself), builds, has an independent reviewer check the branch, and runs fix rounds, then writes
    **one status**: `done`, `escalate <reason>` (two review passes still carrying findings, a
    failed build, a stall, or nothing committed), `needs-human <question>`, or `failed <why>`.
-   Trivial and standard implementers are haiku with the built-in sonnet advisor.
+   Trivial and standard implementers are haiku.
 4. **`handle-report.sh --wait`** — acts on the first module that has exited, by table: `done` →
    fold it in; `escalate` → the next tier on the same branch (past complex: held); `needs-human`
    → printed for the human, then `--answer` resumes the module; `failed` → held. A merge

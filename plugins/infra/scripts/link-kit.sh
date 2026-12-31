@@ -118,6 +118,10 @@ if command -v jq >/dev/null 2>&1; then
         rm -f "$CFG/.credentials.json.box-sync.$$"
     fi
 fi
+# What every box's settings.json holds. The account's claude.ai plugins and skills sync into any config dir
+# unless told not to, and the bundled skills load too: thousands of tokens on every call that no worker uses. A worker is one run of
+# calls minutes apart, so it takes the five-minute cache (1.25x to write) over a subscription's one-hour one (2x).
+BOX_SETTINGS='"autoMemoryEnabled":false,"syncClaudeAiPlugins":false,"syncClaudeAiSkills":false,"env":{"FORCE_PROMPT_CACHING_5M":"1","CLAUDE_CODE_DISABLE_BUNDLED_SKILLS":"1"}'
 for role in implementer planner reviewer; do
     box="$BOX_ROOT/$role"
     mkdir -p "$box" || continue
@@ -131,10 +135,10 @@ for role in implementer planner reviewer; do
     if [ "$role" = implementer ]; then
         # The primary-checkout guard every interactive session has, so a boxed worker that
         # wanders out of its worktree is stopped the same way.
-        printf '{"autoMemoryEnabled":false,"hooks":{"PreToolUse":[{"matcher":"Edit|Write|NotebookEdit","hooks":[{"type":"command","command":"bash \\"%s\\""}]}]}}\n' \
-            "$PT_LINK/scripts/worktree-guard.sh" >"$box/settings.json"
+        printf '{%s,"hooks":{"PreToolUse":[{"matcher":"Edit|Write|NotebookEdit","hooks":[{"type":"command","command":"bash \\"%s\\""}]}]}}\n' \
+            "$BOX_SETTINGS" "$PT_LINK/scripts/worktree-guard.sh" >"$box/settings.json"
     else
-        printf '{"autoMemoryEnabled":false}\n' >"$box/settings.json"
+        printf '{%s}\n' "$BOX_SETTINGS" >"$box/settings.json"
     fi
     # Box transcripts are scratch: a run deletes its own at the end; this catches the rest.
     [ -d "$box/projects" ] && find "$box/projects" -type f -mtime +7 -delete 2>/dev/null

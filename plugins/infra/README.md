@@ -40,7 +40,8 @@ relink the shared link mid-run.
 ## Boxes
 
 A box is a per-role `CLAUDE_CONFIG_DIR` at `~/.claude/kit/boxes/<role>`, built by `link-kit.sh`:
-the user's credentials (symlinked), a `CLAUDE.md`, and a `settings.json` with auto-memory off —
+the user's credentials (symlinked), a `CLAUDE.md`, and a `settings.json` with auto-memory off,
+the account's synced claude.ai plugins and skills off, and the five-minute prompt cache on —
 none of the user's MCP servers, plugins, skills or memory. The implementer box also runs
 personal-tools' worktree guard.
 

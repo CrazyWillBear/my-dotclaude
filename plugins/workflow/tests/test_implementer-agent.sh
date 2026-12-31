@@ -6,7 +6,7 @@
 # and, above all, that the obligations the run depends on are all still stated
 # (this test is the structural regression lock for the issue contract):
 #
-#   1. File exists at the expected discovery path; model pins to opus (the
+#   1. File exists at the expected discovery path; model pins to sonnet (the
 #      fallback for a spawn that omits an override) and effort is high.
 #   2. Both input shapes are described: issue (number + body + worktree +
 #      issue-<N> branch) and work order (plan text + worktree + branch).
@@ -55,10 +55,10 @@ echo "test: the agent points at the box contract by its stable kit path"
 assert_contains "reads the box file first" "$agent" "~/.claude/kit/infra/boxes/implementer/CLAUDE.md"
 
 # ---------------------------------------------------------------------------
-echo "test: frontmatter — name, model: opus pin, and high effort"
+echo "test: frontmatter — name, model: sonnet pin, and high effort"
 assert_contains "name field present" "$content" "name: implementer"
-assert_contains "model pinned to opus" "$content" "model: opus"
-assert_not_contains "no sonnet fallback" "$content" "model: sonnet"
+assert_contains "model pinned to sonnet" "$content" "model: sonnet"
+assert_contains "the spawner is told when to use opus" "$content" "Pass \`model: opus\` only for complex work"
 assert_contains "effort is high" "$content" "effort: high"
 assert_not_contains "never max" "$content" "effort: max"
 
@@ -128,7 +128,7 @@ assert_not_contains "no consult" "$content" "Consult"
 assert_not_contains "no deviation" "$content" "Deviation"
 assert_not_contains "no Report heading in the box" "$(cat "$BOX_FILE" 2>/dev/null)" "## Report"
 assert_contains "the prompt carries the issue, context and report shape" "$content" "Your prompt carries the issue"
-assert_contains "the advisor is the one to ask" "$content" "Ask your advisor if you have one"
+assert_not_contains "no advisor: Claude Code turns it off" "$content" "advisor"
 
 echo "test: the context map is gone"
 assert_not_contains "no CONTEXT-MAP.md" "$content" "CONTEXT-MAP"

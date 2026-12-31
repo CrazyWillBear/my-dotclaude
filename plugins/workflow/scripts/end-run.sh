@@ -213,6 +213,7 @@ if [ -n "$ADHOC" ]; then
     if [ -n "$OVER" ]; then
         cd "$BASE_REPO" || die "no base repo at $BASE_REPO"
         git worktree unlock "$ORCH_WT" >/dev/null 2>&1
+        WTNOTE="; run worktree $ORCH_WT removed (branch $ORCH_BRANCH stays)"
         git worktree remove "$ORCH_WT" >"$TMP/wt.err" 2>&1 9>&- \
             || WTNOTE="; run worktree removal FAILED, kept at $ORCH_WT: $(tail -1 "$TMP/wt.err")"
     fi

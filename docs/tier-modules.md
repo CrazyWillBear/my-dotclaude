@@ -24,7 +24,7 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 | `done` | built and the last review is clean | fold-merge |
 | `escalate <reason>` | the tier could not finish (see Escalation) | rerun at the next tier on the same worktree |
 | `needs-human <question>` | a human answer or a resource is needed; the whole question is also posted as a `**Question**` comment (the status cuts it at 200 characters) | relay; resume with `--resume` |
-| `failed <why>` | crash, escalation from the top tier, or an API error (sign-in, usage limit: never escalated) | hold the issue; `--retry` restarts an unreviewed build at its review |
+| `failed <why>` | crash, escalation from the top tier, or an API error (sign-in, usage limit: never escalated) | hold the issue; `--retry` restarts an unreviewed build at its review, and a standard one cut off by an API error keeps its plan |
 
 - Pausing on a human question = the module **exits** and is resumed with the answer. No
   long-lived waiting process.
@@ -37,17 +37,24 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 
 | tier | flow | review |
 |---|---|---|
-| **trivial** | haiku `xhigh` implements, with `--advisor sonnet` | sonnet `high` |
-| **standard** | sonnet `high` planner explores and writes the plan, then exits → haiku `xhigh` implements with `--advisor sonnet` | sonnet `high` |
+| **trivial** | haiku `xhigh` implements | sonnet `high` |
+| **standard** | sonnet `high` planner explores and writes the plan, then exits → haiku `xhigh` implements | sonnet `high` |
 | **complex** | opus `medium` gets the whole issue, plans first, then builds in one context | opus `high` |
 
-- **Advisor** = Claude Code's built-in advisor (`claude -p --model haiku --advisor sonnet`,
-  verified headless). It sees the implementer's whole conversation and cannot run tools, so
-  the planner writes everything it learned into the plan's **Context notes** (files, who
-  consumes what, pitfalls). The planner explores freely, posts the plan, and is closed — it is
-  not kept alive. After a review with findings, the implementer reads the code involved
-  and the advisor writes the fix plan, or names what else to read first. Complex has no advisor.
+- **No advisor** (removed 2026-12-31): Claude Code turns `--advisor` off on 2027-01-05, and each call
+  re-sent the implementer's whole conversation uncached. The planner writes everything it learned into
+  the plan's **Context notes** (files, who consumes what, pitfalls), posts the plan, and is closed — it
+  is not kept alive. After a review with findings, the implementer reads the code involved and fixes
+  the root cause.
+- **One report schema on every implementer call.** `--json-schema` adds a tool, and a tool list that
+  changes between two calls of a session throws its prompt cache away. Until 2026-12-31 the complex plan
+  turn had no schema, so each build re-sent ~150k tokens. It now reports `planned` with the plan as its note.
 - Fable never runs in a module.
+
+- **Who runs the full suite.** In a repo with `.orchestrate/post-fold.sh`, the full check runs after
+  each fold, or once on the run's PR if CI does it there. So builders run only the tests for what they changed and what relies on it, plus the linter,
+  formatter and type-checker. Without that hook, or with provisioned env (which the hook doesn't get),
+  they run the whole done-check.
 
 ## Review loop and escalation
 
@@ -68,7 +75,7 @@ further as needed.
 |---|---|---|---|---|---|
 | trivial implementer | ✅ | ✅ | ✅ | — | — |
 | standard planner | ✅ | ✅ | ✅ | ✅ | writes it |
-| standard implementer | — | ✅ | — | — | ✅ (+ advisor) |
+| standard implementer | — | ✅ | — | — | ✅ |
 | complex (opus) | ✅ | ✅ | ✅ | ✅ | writes its own |
 | reviewer (all tiers) | ✅ | ✅ | — | — | ✅ when one exists |
 
@@ -92,8 +99,9 @@ Telemetry's `peak_context` tells us whether these are ever hit; tune from data.
 
 Each box carries only what its role needs: a short role `CLAUDE.md` followed by the user's global
 one (minus `## Worktrees`), no MCP servers, no plugins/skills it does not use (planner and
-implementer load ponytail), no auto-memory, and a tool allowlist per role (planner and
-reviewer read-only plus `gh`; implementer full edit in its worktree). Prompts are built by the
+implementer load ponytail; the account's synced claude.ai plugins and skills are switched off), no
+auto-memory, the five-minute prompt cache, and a tool allowlist per role (planner and
+reviewer read-only plus `gh`; implementer Bash, Edit, Read and Write in its worktree). Prompts are built by the
 module, not by skill prose.
 
 ## Routing
@@ -128,14 +136,13 @@ On its terminal status, `run-issue.sh` appends one JSON line to the global
 {"ts":…, "repo":…, "run":…, "issue":412, "prd":400,
  "tier_label":"standard", "tier_final":"complex", "status":"done",
  "escalations":[{"from":"standard","reason":"review-cap"}],
- "review_rounds":3, "advisor_questions":2,
+ "review_rounds":3,
  "diff_lines":184, "files":6, "slices_in_prd":7,
  "cost_usd":{"planner":0.21,"implementer":0.40,"reviewer":0.33,"total":0.94},
  "tokens":{…}, "peak_context":{"implementer":142000}, "wall_s":611}
 ```
 
-Sources: each `claude -p` stream's final `result` event (`total_cost_usd`, `modelUsage` — the
-advisor shows as its own model entry), the run dir, the run log. `total_cost_usd` is cumulative
+Sources: each `claude -p` stream's final `result` event (`total_cost_usd`, `modelUsage`), the run dir, the run log. `total_cost_usd` is cumulative
 per session across `--resume` calls, so each role adds only its increase per `session_id`;
 `usage` tokens are per call and sum. `slices_in_prd` is the PRD's full child count, saved by `launch.sh --prd`
 in `run.env` as `PRD_SLICES`; `null` for an `--issues` run. `costUSD` is list price, fine
@@ -173,7 +180,7 @@ The tier modules are **not a sandbox**. These gaps are known and accepted; each 
   `spawn.sh peer`, `session-status.sh --peers`.
 - **codex backend**: `codex exec`, sandbox/`writable_roots` narrowing, codex failure parsing,
   the implementer chain, `--output-schema` paths that only codex needed.
-- **consult.sh / planner-as-consult**: the advisor replaces it.
+- **consult.sh / planner-as-consult**, and the advisor that replaced it.
 
 `/adhoc` (the subagent lane) stays; it only loses any codex reference. (Superseded 2026-12-30:
 `/adhoc` is now a one-issue run of these modules, driven by `drive.sh`; no subagent chain.)

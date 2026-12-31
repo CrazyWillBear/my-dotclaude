@@ -429,7 +429,7 @@ case "$MODE" in
     # A hold is the run's judgment, not the issue's: once its cause is fixed (a stale branch
     # deleted, a prerequisite landed) this lifts it. A retry is a FRESH admission, so the old
     # module's run dir (status, review ledger) is kept aside, not reused; only the human's
-    # provisioned env pairs carry over, and an unreviewed build (run-issue.sh's `built`). The worktree and branch are reused by admit.sh.
+    # provisioned env pairs carry over, and an unreviewed build (run-issue.sh's `built`) and the plan of one an API error cut off. The worktree and branch are reused by admit.sh.
     [ $# -eq 1 ] || die "$USAGE"
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     HELD="$(run_state held)" || exit 1
@@ -450,6 +450,8 @@ case "$MODE" in
         carry=(env)
         # A build never reviewed: the fresh module starts at its review, with what that needs.
         [ ! -f "$old/built" ] || carry+=(built session base-sha plan.md tier-label)
+        # An API error (sign-in, usage limit) says nothing against a standard plan: build it, don't plan again.
+        ! grep -q '^failed [a-z]* API error' "$old/status.acted" 2>/dev/null || carry+=(plan.md)
         for f in "${carry[@]}"; do
             [ ! -f "$old/$f" ] || cp -p "$old/$f" "$d/$f" || die "cannot carry #$N's $f over"
         done

@@ -21,7 +21,7 @@ You are the main-thread launcher for the `my-review` agent. Pick the reviewer mo
    - **complex** → **opus** by default (cheaper, faster). Reach for **fable** only when the diff
      is both large and subtle enough that depth beats turnaround.
    - **not complex** (trivial / standard) → **opus**.
-   - **Effort:** trivial → `medium`, standard → `high`, complex → `xhigh`.
+   - **Effort:** trivial → `medium`, standard → `medium`, complex → `xhigh`.
 
    State the picks and the one-line reason as a statement, then spawn. Will's standing rule: the
    tier and the model are yours to decide.
@@ -31,5 +31,5 @@ You are the main-thread launcher for the `my-review` agent. Pick the reviewer mo
 
 `/orchestrate` does **not** invoke this skill — there the issue's complexity tier decides the
 reviewer model directly, and the review is spawned by the agent that built the slice. The
-`agents/my-review.md` frontmatter pins `model: opus` / `effort: high` as the fallback for any direct spawn that
+`agents/my-review.md` frontmatter pins `model: opus` / `effort: medium` as the fallback for any direct spawn that
 omits an override.
