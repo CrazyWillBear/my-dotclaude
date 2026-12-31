@@ -18,7 +18,7 @@
 #      never the word "explorer".
 #   7. The rubric (docs/tier-modules.md § Rubric): routability gate, complex if any
 #      of five, the pinned-decision exemption, trivial if all hold, else standard,
-#      when unsure → standard, the traps, pitfalls are planner checklist items.
+#      when unsure → standard, the traps, pitfalls are builder checklist items.
 #   8. An AskUserQuestion confirm/override outside batch mode.
 #   9. The load-bearing output contract is now two lines — tier= + rationale= —
 #      and the old planner=/implementer=/reviewer= lines are gone.
@@ -120,7 +120,7 @@ assert_contains "otherwise standard" "$content" "Otherwise standard"
 assert_contains "when unsure → standard" "$content" "When unsure"
 assert_contains "tier by how a miss shows up" "$content" "how a miss would show up"
 assert_contains "the traps" "$content" "Traps"
-assert_contains "pitfalls are planner checklist items" "$content" "planner checklist"
+assert_contains "pitfalls are builder checklist items" "$content" "builder checklist"
 assert_not_contains "old seam-move rubric gone" "$content" "seams move"
 assert_not_contains "old under-tiering bias gone" "$content" "under-tiering is the expensive"
 

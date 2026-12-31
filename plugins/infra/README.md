@@ -9,7 +9,6 @@ plugins/infra/
 ├── hooks/hooks.json             # SessionStart → scripts/link-kit.sh
 ├── boxes/
 │   ├── implementer/CLAUDE.md    # the implementer contract
-│   ├── planner/CLAUDE.md        # read-only, one-shot: writes the **Plan**
 │   └── reviewer/CLAUDE.md       # read-only, one-shot: runs as my-review
 ├── scripts/
 │   ├── link-kit.sh              # SessionStart: the kit links and the boxes
@@ -46,7 +45,7 @@ none of the user's MCP servers, plugins, skills or memory. The implementer box a
 personal-tools' worktree guard.
 
 The box `CLAUDE.md` is the role's contract from `boxes/<role>/` followed by the user's global
-`~/.claude/CLAUDE.md` minus its `## Worktrees` section. The planner and implementer also load the
+`~/.claude/CLAUDE.md` minus its `## Worktrees` section. The implementer also loads the
 [ponytail](https://github.com/DietrichGebert/ponytail) plugin, linked at `~/.claude/kit/ponytail`;
 without it or `node` they run without it and say so in the run dir's `run.log`.
 

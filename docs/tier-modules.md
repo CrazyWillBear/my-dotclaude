@@ -24,7 +24,7 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 | `done` | built and the last review is clean | fold-merge |
 | `escalate <reason>` | the tier could not finish (see Escalation) | rerun at the next tier on the same worktree |
 | `needs-human <question>` | a human answer or a resource is needed; the whole question is also posted as a `**Question**` comment (the status cuts it at 200 characters) | relay; resume with `--resume` |
-| `failed <why>` | crash, escalation from the top tier, or an API error (sign-in, usage limit: never escalated) | hold the issue; `--retry` restarts an unreviewed build at its review, and a standard one cut off by an API error keeps its plan |
+| `failed <why>` | crash, escalation from the top tier, or an API error (sign-in, usage limit: never escalated) | hold the issue; `--retry` restarts an unreviewed build at its review |
 
 - Pausing on a human question = the module **exits** and is resumed with the answer. No
   long-lived waiting process.
@@ -37,15 +37,19 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 
 | tier | flow | review |
 |---|---|---|
-| **trivial** | haiku `xhigh` implements | sonnet `high` |
-| **standard** | sonnet `high` planner explores and writes the plan, then exits → haiku `xhigh` implements | sonnet `high` |
-| **complex** | opus `medium` gets the whole issue, plans first, then builds in one context | opus `high` |
+| **trivial** | haiku `xhigh` implements | sonnet `medium` |
+| **standard** | sonnet `medium` gets the whole issue, plans, then builds in the same session | sonnet `high` |
+| **complex** | opus `medium` gets the whole issue, plans first, then builds in one context | opus `medium` |
 
 - **No advisor** (removed 2026-12-31): Claude Code turns `--advisor` off on 2027-01-05, and each call
-  re-sent the implementer's whole conversation uncached. The planner writes everything it learned into
-  the plan's **Context notes** (files, who consumes what, pitfalls), posts the plan, and is closed — it
-  is not kept alive. After a review with findings, the implementer reads the code involved and fixes
-  the root cause.
+  re-sent the implementer's whole conversation uncached.
+- **No separate planner** (removed 2026-12-31). A standard tier where sonnet planned and haiku built gave way
+  to one sonnet `medium` session, which in a three-issue trial passed review most often at the lowest cost
+  among those that passed.
+- **Fresh sessions for fixes and reviews.** Every review is a new session, and so is every fix after it: the
+  fixer gets what the builder got, the open findings and the builder's summary, never its conversation. It
+  reads the code involved and fixes the root cause. Only a human's answer (and complex's plan → build)
+  resumes a session.
 - **One report schema on every implementer call.** `--json-schema` adds a tool, and a tool list that
   changes between two calls of a session throws its prompt cache away. Until 2026-12-31 the complex plan
   turn had no schema, so each build re-sent ~150k tokens. It now reports `planned` with the plan as its note.
@@ -58,7 +62,7 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 
 ## Review loop and escalation
 
-implement → review → (findings) fix → review → (findings still) **escalate**. I.e. escalate
+implement → review → (findings) fix in a fresh session → review → (findings still) **escalate**. I.e. escalate
 after **2 review passes that still carry findings** (high/medium). Also escalate on a `failed`
 worker report or a stall. Escalation goes trivial → standard → complex; from complex it is
 `failed`. The next tier starts on the **same worktree branch**; a `**Handoff**` comment on the
@@ -74,9 +78,9 @@ further as needed.
 | agent | PRD | issue + comments | blockers' Built comments | sibling list | plan |
 |---|---|---|---|---|---|
 | trivial implementer | ✅ | ✅ | ✅ | — | — |
-| standard planner | ✅ | ✅ | ✅ | ✅ | writes it |
-| standard implementer | — | ✅ | — | — | ✅ |
+| standard implementer | ✅ | ✅ | ✅ | — | — |
 | complex (opus) | ✅ | ✅ | ✅ | ✅ | writes its own |
+| fixer (all tiers) | ✅ | ✅ | ✅ | — | ✅ when one exists |
 | reviewer (all tiers) | ✅ | ✅ | — | — | ✅ when one exists |
 
 - **Built comment**: on `done`, the module posts a short `**Built**` comment: what landed
@@ -89,18 +93,18 @@ further as needed.
 
 | role | autocompact |
 |---|---|
-| planner, reviewer | 350000 (effectively never) |
+| reviewer | 350000 (effectively never) |
 | haiku implementer | 200000 |
-| complex opus | 300000 |
+| sonnet and opus implementers | 300000 |
 
 Telemetry's `peak_context` tells us whether these are ever hit; tune from data.
 
 ## Per-agent configuration: minimal
 
 Each box carries only what its role needs: a short role `CLAUDE.md` followed by the user's global
-one (minus `## Worktrees`), no MCP servers, no plugins/skills it does not use (planner and
-implementer load ponytail; the account's synced claude.ai plugins and skills are switched off), no
-auto-memory, the five-minute prompt cache, and a tool allowlist per role (planner and
+one (minus `## Worktrees`), no MCP servers, no plugins/skills it does not use (the
+implementer loads ponytail; the account's synced claude.ai plugins and skills are switched off), no
+auto-memory, the five-minute prompt cache, and a tool allowlist per role (the
 reviewer read-only plus `gh`; implementer Bash, Edit, Read and Write in its worktree). Prompts are built by the
 module, not by skill prose.
 
@@ -115,10 +119,10 @@ Rubric: see § Rubric. Defaults:
   migrations, big refactors, features spanning many directories/layers) OR **security-sensitive**
   (secrets, auth, sandboxing, credential handling) OR **concurrency/ordering correctness** OR
   **performance work with an unknown root cause**. Wide-but-mechanical (renames, codemods) is
-  not complex. Locally hard design is standard (the sonnet planner handles it). Complex is rare.
+  not complex. Locally hard design is standard (its builder plans first). Complex is rare.
 - **trivial** = mechanical, no design decisions, touches no contract/interface.
 - Implementation pitfalls (bash portability, a format read by another file, silent overwrite)
-  are **planner checklist** items, not tier bumps.
+  are **builder checklist** items, not tier bumps.
 - **Split or keep whole** (in `/to-issues`): a feature that would become a chain of **≤ ~3
   tightly coupled slices touching the same area** becomes **one complex issue**; otherwise
   split. A complex core with mechanical edges = one complex slice + cheap slices after it. Tune

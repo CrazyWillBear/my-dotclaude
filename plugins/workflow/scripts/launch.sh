@@ -71,7 +71,7 @@ GAPS=()
 for c in claude gh jq git python3 flock timeout nohup; do command -v "$c" >/dev/null 2>&1 || GAPS+=("$c not on PATH"); done
 [ -f "$INFRA/review-cmd.sh" ] || GAPS+=("infra scripts missing: no $INFRA/review-cmd.sh (start a session so link-kit.sh links ~/.claude/kit/infra)")
 [ -d "$KIT/personal-tools/agents" ] || GAPS+=("$KIT/personal-tools missing — the reviewer box loads my-review from it")
-for role in implementer planner reviewer; do
+for role in implementer reviewer; do
     [ -f "$BOXES/$role/CLAUDE.md" ] || GAPS+=("worker box missing: $BOXES/$role")
 done
 [ "${#GAPS[@]}" -eq 0 ] || die "$(printf '%s; ' "${GAPS[@]}")"

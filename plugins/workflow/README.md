@@ -94,11 +94,11 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    `--recheck` or `--hold`. Giving an issue up while its merge has not passed (`--hold`, `end-run.sh`)
    takes the merge off the run branch. Whatever that or a restart would discard (commits, uncommitted files) is kept on `prev/unchecked-N-<runid>`. `provision.sh`'s stdout is reserved for
    `NAME=VALUE` lines.
-3. **`run-issue.sh`** — the tier module. It plans (standard: a sonnet planner; complex: opus plans
-   itself), builds, has an independent reviewer check the branch, and runs fix rounds, then writes
+3. **`run-issue.sh`** — the tier module. It builds (standard and complex plan first, in the
+   same session), has an independent reviewer check the branch, and runs fix rounds in fresh sessions, then writes
    **one status**: `done`, `escalate <reason>` (two review passes still carrying findings, a
    failed build, a stall, or nothing committed), `needs-human <question>`, or `failed <why>`.
-   Trivial and standard implementers are haiku.
+   Implementers: trivial haiku, standard sonnet, complex opus.
 4. **`handle-report.sh --wait`** — acts on the first module that has exited, by table: `done` →
    fold it in; `escalate` → the next tier on the same branch (past complex: held); `needs-human`
    → printed for the human, then `--answer` resumes the module; `failed` → held. A merge
@@ -118,8 +118,8 @@ the count, so waiting for hours is fine.
 
 **A worker is a process, not a session.** Every call is `claude -p` in a per-role **box**
 (`~/.claude/kit/boxes/<role>`: the role's `CLAUDE.md` plus the user's global one, ponytail for the
-planner and implementer, and none of the user's other plugins, skills, memory or MCP servers). The module's run dir holds each role's event stream, the review ledger
-and the status. Fix rounds resume the implementer's session with the review's findings.
+implementer, and none of the user's other plugins, skills, memory or MCP servers). The module's run dir holds each role's event stream, the review ledger
+and the status. Each fix round is a fresh implementer session given the review's findings.
 
 **The issue thread is the bus.** The module posts the `**Plan**`, each `**Review round**`, a
 `**Handoff**` on escalation and a `**Built**` comment on `done`; dependents receive their

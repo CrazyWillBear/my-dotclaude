@@ -78,7 +78,7 @@ rm -rf "$LINK"
 run
 assert_equals "boxes: exit 0" "$RC" "0"
 assert_equals "boxes: stdout empty" "$OUT" ""
-for role in implementer planner reviewer; do
+for role in implementer reviewer; do
     assert_equals "$role: credentials symlinked to the user's" \
         "$(readlink "$BOXES/$role/.credentials.json")" "$HOME/.claude/.credentials.json"
     if cmp -s "$BOXES/$role/CLAUDE.md" "$ROOT_P/boxes/$role/CLAUDE.md"; then
@@ -91,13 +91,12 @@ assert_equals "implementer: worktree-guard hook on Edit|Write|NotebookEdit" \
 assert_contains "implementer: the hook runs worktree-guard through the kit link" \
     "$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$BOXES/implementer/settings.json")" \
     '.claude/kit/personal-tools/scripts/worktree-guard.sh'
-for role in implementer planner reviewer; do
+for role in implementer reviewer; do
     assert_equals "$role: auto-memory off" "$(jq -c '.autoMemoryEnabled' "$BOXES/$role/settings.json")" "false"
 done
-for role in planner reviewer; do
-    assert_equals "$role: no hooks" "$(jq -c '.hooks' "$BOXES/$role/settings.json")" "null"
-done
-for role in implementer planner reviewer; do
+assert_equals "reviewer: no hooks" "$(jq -c '.hooks' "$BOXES/reviewer/settings.json")" "null"
+assert_equals "no planner box: no tier runs a separate planner" "$(ls -d "$BOXES/planner" 2>/dev/null)" ""
+for role in implementer reviewer; do
     assert_equals "$role: the account's synced plugins and skills stay out" \
         "$(jq -c '[.syncClaudeAiPlugins, .syncClaudeAiSkills]' "$BOXES/$role/settings.json")" "[false,false]"
     assert_equals "$role: five-minute cache, no bundled skills" "$(jq -c '.env' "$BOXES/$role/settings.json")" \
@@ -105,37 +104,36 @@ for role in implementer planner reviewer; do
 done
 
 echo "test: the box CLAUDE.md files are minimal — no consult, deviation or report machinery"
-for role in implementer planner reviewer; do
+for role in implementer reviewer; do
     md="$(cat "$BOXES/$role/CLAUDE.md" 2>/dev/null)"
     assert_not_contains "$role: no Consult" "$md" "Consult"
     assert_not_contains "$role: no Deviation" "$md" "Deviation"
     assert_not_contains "$role: no Report heading" "$md" "## Report"
 done
-assert_contains "planner: records what it learned" "$(cat "$BOXES/planner/CLAUDE.md")" '`## Context notes`'
 
 echo "test: a box that refreshed its token hands the newer file back, then is re-linked"
 cred() { printf '{"claudeAiOauth":{"accessToken":"a","refreshToken":"%s","expiresAt":%s}}\n' "$1" "$2"; }
 printf '{"claudeAiOauth":{"accessToken":"a","refreshToken":"main","expiresAt":1000},"mcpOAuth":{"srv":"user-newest"}}\n' >"$HOME/.claude/.credentials.json"
-rm -f "$BOXES/planner/.credentials.json"; cred planner 2000 >"$BOXES/planner/.credentials.json"
+rm -f "$BOXES/implementer/.credentials.json"; cred implementer 2000 >"$BOXES/implementer/.credentials.json"
 rm -f "$BOXES/reviewer/.credentials.json"; cred reviewer 3000 >"$BOXES/reviewer/.credentials.json"
 run
 assert_contains "the LATEST expiry across the boxes wins, whatever the box order" "$(cat "$HOME/.claude/.credentials.json")" '"refreshToken":"reviewer"'
 assert_contains "the user's MCP tokens are kept, not reverted to the box snapshot" "$(cat "$HOME/.claude/.credentials.json")" '"srv":"user-newest"'
 assert_equals "the user's file stays private" "$(stat -c %a "$HOME/.claude/.credentials.json")" "600"
-for role in planner reviewer; do
+for role in implementer reviewer; do
     assert_equals "$role is a symlink again" "$(readlink "$BOXES/$role/.credentials.json")" "$HOME/.claude/.credentials.json"
 done
-rm -f "$BOXES/planner/.credentials.json"; cred planner 2500 >"$BOXES/planner/.credentials.json"
+rm -f "$BOXES/implementer/.credentials.json"; cred implementer 2500 >"$BOXES/implementer/.credentials.json"
 run
 assert_contains "an OLDER box file never overwrites the user's" "$(cat "$HOME/.claude/.credentials.json")" '"refreshToken":"reviewer"'
-rm -f "$BOXES/planner/.credentials.json"; printf '{"claudeAiOauth":{"accessToken":"","expiresAt":9999}}\n' >"$BOXES/planner/.credentials.json"
+rm -f "$BOXES/implementer/.credentials.json"; printf '{"claudeAiOauth":{"accessToken":"","expiresAt":9999}}\n' >"$BOXES/implementer/.credentials.json"
 run
 assert_contains "a cleared box file (no refresh token) is never copied" "$(cat "$HOME/.claude/.credentials.json")" '"refreshToken":"reviewer"'
 
 echo "test: each box gets its contract plus the user's global CLAUDE.md, minus Worktrees"
 printf '# G\nINTRO-LINE\n\n## Kept\nKEPT-LINE\n\n## Worktrees\n\nWT-LINE\n```bash\n# a comment, not a heading\ngit worktree add WT-FENCED\n```\n### sub\nWT-SUB\n\n## After\nAFTER-LINE\n' >"$HOME/.claude/CLAUDE.md"
 run
-for role in implementer planner reviewer; do
+for role in implementer reviewer; do
     md="$(cat "$BOXES/$role/CLAUDE.md")"
     assert_contains "$role: contract first" "$(head -1 "$BOXES/$role/CLAUDE.md")" "$(head -1 "$ROOT_P/boxes/$role/CLAUDE.md")"
     assert_contains "$role: global intro" "$md" "INTRO-LINE"
@@ -147,7 +145,7 @@ for role in implementer planner reviewer; do
 done
 rm -f "$HOME/.claude/CLAUDE.md"
 run
-assert_not_contains "no global file: contract only" "$(cat "$BOXES/planner/CLAUDE.md")" "KEPT-LINE"
+assert_not_contains "no global file: contract only" "$(cat "$BOXES/implementer/CLAUDE.md")" "KEPT-LINE"
 
 # The box build drops the global section by this exact heading: a rename would leak it to workers.
 echo "test: the shipped global CLAUDE.md still has the heading the box build drops"
@@ -162,8 +160,7 @@ assert_contains "self-written plans" "$(cat "$ROOT_P/boxes/implementer/CLAUDE.md
 echo "test: the contracts translate ask-first and rank Ponytail below the quality rules"
 assert_contains "implementer: ask-first becomes needs-human" "$(cat "$ROOT_P/boxes/implementer/CLAUDE.md")" 'needs-human'
 assert_contains "implementer: issue/PRD counts as approval" "$(cat "$ROOT_P/boxes/implementer/CLAUDE.md")" 'counts as approved'
-assert_contains "planner: ask-first goes under Risks" "$(cat "$ROOT_P/boxes/planner/CLAUDE.md")" 'counts as approved'
-for role in implementer planner; do
+for role in implementer; do
     assert_contains "$role: ponytail is ranked" "$(cat "$ROOT_P/boxes/$role/CLAUDE.md")" 'pick clearer'
 done
 
@@ -174,7 +171,7 @@ jq -n --arg p "$WORK/cache/ponytail/1.0" '{plugins: {"ponytail@ponytail": [{inst
     >"$HOME/.claude/plugins/installed_plugins.json"
 run
 assert_equals "ponytail linked" "$(readlink "$PONY_LINK")" "$WORK/cache/ponytail/1.0"
-for role in implementer planner; do
+for role in implementer; do
     # Without this flag ponytail's SessionStart tells the worker to offer statusline setup.
     if [ -e "$BOXES/$role/.ponytail-statusline-nudged" ]; then ok "$role: statusline nudge off"; else no "$role: statusline nudge on"; fi
 done
