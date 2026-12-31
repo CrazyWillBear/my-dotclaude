@@ -75,17 +75,19 @@ worktree that is not on `issue-N` escalates (`failed: worktree not on issue-N`) 
 The module builds the context (fetches and injects it into the prompt); agents still explore
 further as needed.
 
-| agent | PRD | issue + comments | blockers' Built comments | sibling list | plan |
-|---|---|---|---|---|---|
-| trivial implementer | ✅ | ✅ | ✅ | — | — |
-| standard implementer | ✅ | ✅ | ✅ | — | — |
-| complex (opus) | ✅ | ✅ | ✅ | ✅ | writes its own |
-| fixer (all tiers) | ✅ | ✅ | ✅ | — | ✅ when one exists |
-| reviewer (all tiers) | ✅ | ✅ | — | — | ✅ when one exists |
+| agent | PRD | issue + comments | human answers | blockers' Built comments | sibling list | plan |
+|---|---|---|---|---|---|---|
+| trivial implementer | ✅ | ✅ | ✅ when any | ✅ | — | — |
+| standard implementer | ✅ | ✅ | ✅ when any | ✅ | — | — |
+| complex (opus) | ✅ | ✅ | ✅ when any | ✅ | ✅ | writes its own |
+| fixer (all tiers) | ✅ | ✅ | ✅ when any | ✅ | — | ✅ when one exists |
+| reviewer (all tiers) | ✅ | ✅ | ✅ when any | — | — | ✅ when one exists |
 
 - **Built comment**: on `done`, the module posts a short `**Built**` comment: what landed
   (files; interfaces/signatures others will use) and deviations from the plan/PRD. Dependents
   receive their blockers' Built comments. The PRD is never edited during a run.
+- **Human answers**: each `--resume` text is appended to the run dir's `answers`, since only the
+  resumed session sees that prompt. Never deleted; `--retry` carries it over.
 - **Sibling list**: one line per other slice of the PRD (`#12 Add export endpoint — open`).
 - Issue template is unchanged.
 
@@ -168,7 +170,7 @@ The tier modules are **not a sandbox**. These gaps are known and accepted; each 
   control characters stripped. The tier comes from the run log (`current_tier`); a `--resume`
   derives its tier and worktree, never reading them from the run dir.
 - **A deliberately hostile worker is out of scope.** Against a worker that forges its run-dir
-  files (`pid`, `passes`, `paused`, `base-sha`, `reviewed-head`, `rounds`), the review cap,
+  files (`pid`, `passes`, `paused`, `answers`, `base-sha`, `reviewed-head`, `rounds`), the review cap,
   fold-once and review guarantees do not hold: it is unsandboxed on the host. The defenses target
   an honest-but-fallible worker and prompt injection (the author filter).
 - **The commondir residual.** A worker can rewrite its worktree's `commondir`.
