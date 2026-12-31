@@ -494,6 +494,17 @@ assert_contains "released" "$OUT" "released #18"
 assert_equals "carried, and nothing else" "$(ls "$(rdir 18)" | grep -vxE 'pid|run.log|paused' | paste -sd' ')" \
     "base-sha built plan.md session tier-label"
 
+echo "test: --retry keeps the plan of a build an API error cut off, and only then"
+rl append r1 held '{"n":18,"why":"x"}' >/dev/null
+mkdir -p "$(rdir 18)"; rm -f "$(rdir 18)/built"
+echo plan >"$(rdir 18)/plan.md"; echo "failed implementer API error: usage limit" >"$(rdir 18)/status.acted"
+run --retry 18
+assert_equals "the plan is carried" "$(cat "$(rdir 18)/plan.md" 2>/dev/null)" "plan"
+rl append r1 held '{"n":18,"why":"x"}' >/dev/null
+echo "failed review-cap" >"$(rdir 18)/status.acted"
+run --retry 18
+assert_equals "a plan that did not work out is not" "$(ls "$(rdir 18)" | grep -c plan.md)" "0"
+
 echo "test: --hold refuses what is not in flight"
 run --hold 13; assert_equals "refused" "$RC" "1"
 assert_contains "and says so" "$ERR" "not in flight"

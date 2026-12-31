@@ -128,7 +128,7 @@ assert_not_contains "no consult" "$content" "Consult"
 assert_not_contains "no deviation" "$content" "Deviation"
 assert_not_contains "no Report heading in the box" "$(cat "$BOX_FILE" 2>/dev/null)" "## Report"
 assert_contains "the prompt carries the issue, context and report shape" "$content" "Your prompt carries the issue"
-assert_contains "the advisor is the one to ask" "$content" "Ask your advisor if you have one"
+assert_not_contains "no advisor: Claude Code turns it off" "$content" "advisor"
 
 echo "test: the context map is gone"
 assert_not_contains "no CONTEXT-MAP.md" "$content" "CONTEXT-MAP"

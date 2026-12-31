@@ -94,8 +94,15 @@ assert_contains "implementer: the hook runs worktree-guard through the kit link"
 for role in implementer planner reviewer; do
     assert_equals "$role: auto-memory off" "$(jq -c '.autoMemoryEnabled' "$BOXES/$role/settings.json")" "false"
 done
-assert_equals "planner: auto-memory off, no hooks" "$(jq -c . "$BOXES/planner/settings.json")" '{"autoMemoryEnabled":false}'
-assert_equals "reviewer: auto-memory off, no hooks" "$(jq -c . "$BOXES/reviewer/settings.json")" '{"autoMemoryEnabled":false}'
+for role in planner reviewer; do
+    assert_equals "$role: no hooks" "$(jq -c '.hooks' "$BOXES/$role/settings.json")" "null"
+done
+for role in implementer planner reviewer; do
+    assert_equals "$role: the account's synced plugins and skills stay out" \
+        "$(jq -c '[.syncClaudeAiPlugins, .syncClaudeAiSkills]' "$BOXES/$role/settings.json")" "[false,false]"
+    assert_equals "$role: five-minute cache, no bundled skills" "$(jq -c '.env' "$BOXES/$role/settings.json")" \
+        '{"FORCE_PROMPT_CACHING_5M":"1","CLAUDE_CODE_DISABLE_BUNDLED_SKILLS":"1"}'
+done
 
 echo "test: the box CLAUDE.md files are minimal — no consult, deviation or report machinery"
 for role in implementer planner reviewer; do

@@ -160,7 +160,7 @@ reset
 PONY="$HOME/.claude/kit/ponytail"; mkdir -p "$PONY"
 printf '#!/bin/sh\n' >"$BIN/node"; chmod +x "$BIN/node"
 impl 1 built "BUILT-NOTE added work.txt"
-jq -cn '{type:"assistant",message:{content:[{type:"server_tool_use",name:"advisor"}],
+jq -cn '{type:"assistant",message:{content:[],
          usage:{input_tokens:1000,cache_read_input_tokens:2000,cache_creation_input_tokens:300}}}' >>"$STUB_Q/1.out"
 text 2 "$CLEAN"
 run trivial 12 "$WT" "$RD"
@@ -169,7 +169,8 @@ assert_equals "status is exactly done" "$(status)" "done"
 A="$(argv 1)"
 assert_equals "haiku" "$(after --model "$A")" "haiku"
 assert_equals "xhigh" "$(after --effort "$A")" "xhigh"
-assert_equals "advisor sonnet" "$(after --advisor "$A")" "sonnet"
+assert_not_contains "no advisor: Claude Code turns it off" "$A" "advisor"
+assert_equals "only the tools a build needs" "$(after --tools "$A")" "Bash,Edit,Read,Write"
 assert_equals "autocompact 200000" "$(after --autocompact "$A")" "200000"
 assert_arg "schema'd report" "$A" "--json-schema"
 assert_arg "stream-json" "$A" "stream-json"
@@ -215,7 +216,6 @@ assert_equals "telemetry ledger fields" "$(stat '[.escalations, .review_rounds, 
 assert_equals "telemetry cost per role" "$(stat '.cost_usd')" '{"planner":0,"implementer":0.25,"reviewer":0.25,"total":0.5}'
 assert_equals "telemetry tokens sum result usage" "$(stat '.tokens.implementer.input_tokens')" "100"
 assert_equals "telemetry peak context" "$(stat '.peak_context')" '{"planner":0,"implementer":3300,"reviewer":155}'
-assert_equals "telemetry advisor questions" "$(stat '.advisor_questions')" "1"
 assert_equals "telemetry wall time and ts" "$(stat '[(.wall_s | type), (.ts | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))]')" '["number",true]'
 
 # ---------------------------------------------------------------------------
@@ -255,6 +255,20 @@ assert_contains "planner has the blocker's Built" "$(argv 1)" "BLOCKER-BUILT-MAR
 untrusted_out standard
 
 # ---------------------------------------------------------------------------
+echo "test: a standard module handed a plan (a --retry after an API error) builds it instead of planning again"
+reset
+printf '%s\n' "$GOODPLAN" >"$RD/plan.md"
+git -C "$WT" commit -q --allow-empty -m earlier-attempt
+impl 1 built "done"
+text 2 "$CLEAN"
+run standard 12 "$WT" "$RD"
+assert_equals "done" "$(status)" "done"
+assert_equals "no planner call" "$(calls)" "2"
+assert_contains "the builder has the plan" "$(argv 1)" "PLAN-MARKER"
+assert_contains "and is told to go on from the earlier commits" "$(argv 1)" "already has commits from an earlier attempt"
+assert_not_contains "the plan is not posted twice" "$(comments)" "**Plan**"
+
+# ---------------------------------------------------------------------------
 echo "test: without ponytail the worker still runs, and the log says so"
 reset
 rmdir "$PONY"
@@ -292,8 +306,7 @@ assert_equals "escalate review-cap" "$(status)" "escalate review-cap"
 A="$(argv 3)"
 assert_equals "fix resumes the session" "$(after --resume "$A")" "S"
 assert_contains "fix prompt carries the finding" "$A" "Broken thing"
-assert_contains "the advisor plans the fix" "$A" "ask your advisor to write the fix plan"
-assert_contains "or says what else to read" "$A" "name what else you must read"
+assert_contains "the fix starts from the code and the root cause" "$A" "read the code each finding names and whatever depends on it"
 assert_arg "fix keeps the schema" "$A" "--json-schema"
 assert_contains "pass 2 is scoped" "$(argv 4)" "RE-REVIEW"
 C="$(comments)"
@@ -322,7 +335,7 @@ assert_equals "tokens still sum per call" "$(stat '.tokens.implementer.input_tok
 # ---------------------------------------------------------------------------
 echo "test 6: complex plans and builds in one opus context"
 reset
-text 1 "$GOODPLAN" S
+impl 1 planned "$GOODPLAN" nocommit
 impl 2 built "done"
 text 3 "$CLEAN"
 run complex 12 "$WT" "$RD"
@@ -331,25 +344,36 @@ A="$(argv 1)"
 assert_equals "opus" "$(after --model "$A")" "opus"
 assert_equals "medium" "$(after --effort "$A")" "medium"
 assert_equals "autocompact 300000" "$(after --autocompact "$A")" "300000"
-assert_not_contains "no advisor" "$A" "--advisor"
-assert_not_contains "no schema on the plan turn" "$A" "--json-schema"
+SCHEMA1="$(after --json-schema "$A")"
 assert_contains "has the siblings" "$A" "SIBLING-TITLE"
 assert_contains "implementer box" "$(cat "$STUB_Q/env.1")" "CLAUDE_CONFIG_DIR=$BOXES/implementer"
 assert_contains "Plan posted" "$(comments)" "**Plan**"
+assert_contains "plan.md saved" "$(cat "$RD/plan.md" 2>/dev/null)" "PLAN-MARKER"
 A="$(argv 2)"
 assert_equals "build resumes the plan session" "$(after --resume "$A")" "S"
-assert_arg "build has the schema" "$A" "--json-schema"
+# A schema on only one of the two calls changes the tool list, which throws away the plan's whole cache.
+assert_contains "the plan turn has a schema" "$SCHEMA1" '"planned"'
+assert_equals "and the build the same one" "$(after --json-schema "$A")" "$SCHEMA1"
+assert_equals "and the same tools" "$(after --tools "$A")" "$(after --tools "$(argv 1)")"
 assert_equals "reviewer opus" "$(after --model "$(argv 3)")" "opus"
 assert_equals "reviewer high" "$(after --effort "$(argv 3)")" "high"
 reset
-text 1 "$GOODPLAN" S
+impl 1 needs-human "which db?" nocommit
+run complex 12 "$WT" "$RD"
+assert_equals "a question while planning is asked, not a failed plan" "$(status)" "needs-human which db?"
+reset
+impl 1 planned "no headings" nocommit
+run complex 12 "$WT" "$RD"
+assert_equals "an unusable plan fails" "$(status)" "failed planner gave no usable plan"
+assert_equals "before any build" "$(calls)" "1"
+reset
+impl 1 planned "$GOODPLAN" nocommit
 impl 2 built "b"
 text 3 "$P1"
 impl 4 built "f"
 text 5 "$P1"
 run complex 12 "$WT" "$RD"
 assert_equals "complex review-cap fails" "$(status)" "failed review-cap"
-assert_not_contains "a tier with no advisor is not told to ask one" "$(argv 4)" "ask your advisor"
 assert_equals "and is ledgered" "$(cat "$RD/escalations")" '{"from":"complex","reason":"review-cap"}'
 assert_equals "a final failure writes telemetry" "$(stat '[.status, .tier_final, .escalations, .review_rounds]')" \
     '["failed","complex",[{"from":"complex","reason":"review-cap"}],2]'

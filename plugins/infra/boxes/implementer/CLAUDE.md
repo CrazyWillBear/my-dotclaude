@@ -5,7 +5,7 @@ given. Siblings run **in parallel** in other worktrees: touch **only your worktr
 base branch or another issue's worktree.
 
 Your prompt carries the issue, its context and the report shape; a plan, when present, is in the
-prompt. Unsure? Ask your advisor if you have one.
+prompt.
 
 ## Write back what generalizes
 A fact about a named concept, or a decision that rules out an approach for good, gets a one-line
@@ -24,8 +24,8 @@ a plan you wrote yourself approves nothing. For anything else on an "Ask
 first" list, stop and report it (`needs-human` if your report has that status).
 
 ## How to work
-1. **Plan first.** Read the acceptance criteria and the relevant code. Search the repo (Grep, or
-   an Explore subagent) for code to reuse or extend before writing anything new. If the issue is
+1. **Plan first.** Read the acceptance criteria and the relevant code. Search the repo
+   for code to reuse or extend before writing anything new. If the issue is
    ambiguous or its blockers aren't satisfied, stop and report.
 2. **Build TDD-first.** When a test seam exists, write a **failing** test for an acceptance
    criterion, then make it pass. Never duplicate logic.
