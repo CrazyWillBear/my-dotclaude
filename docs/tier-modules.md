@@ -51,8 +51,8 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
   turn had no schema, so each build re-sent ~150k tokens. It now reports `planned` with the plan as its note.
 - Fable never runs in a module.
 
-- **Who runs the full suite.** In a repo with `.orchestrate/post-fold.sh`, which runs the full check after
-  each fold, builders run only the tests for what they changed and what relies on it, plus the linter,
+- **Who runs the full suite.** In a repo with `.orchestrate/post-fold.sh`, the full check runs after
+  each fold, or once on the run's PR if CI does it there. So builders run only the tests for what they changed and what relies on it, plus the linter,
   formatter and type-checker. Without that hook, or with provisioned env (which the hook doesn't get),
   they run the whole done-check.
 

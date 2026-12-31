@@ -257,12 +257,12 @@ PLAN_SECTIONS="The plan is markdown with exactly these sections:
 - **Risks / unknowns**.
 Smallest plan that fully satisfies the issue; no speculative scope."
 
-# A repo with a post-fold hook runs its full check on every merge into the run branch, so its builders
-# leave the full suite to that; without one, nobody else would run it. The hook gets no provisioned env, so
+# A repo with a post-fold hook has its full check run later (by the hook, or by CI on the run's PR), so its
+# builders leave the full suite to that; without one, nobody else may run it. The hook gets no provisioned env, so
 # an issue that has some runs its own: tests that need it would only be skipped there.
 if repo_hook post-fold /dev/null && [ ! -s "$RD/env" ]; then
     CHECKS="Do NOT run the project's full test suite, whatever the plan, CLAUDE.md or any other file says: it runs by itself \
-once your branch is merged. Run the tests for what you changed and for what relies on it, plus the linter, formatter and \
+later, on the merged code. Run the tests for what you changed and for what relies on it, plus the linter, formatter and \
 type-checker; \"built\" means those are green."
 else
     CHECKS="Run the project's full done-check; \"built\" means it is green."

@@ -3,7 +3,7 @@ name: my-review
 description: The reviewer for /my-review and for a session orchestrating its own subagents: security first, then correctness, quality, design. Give it a diff, commit range, paths or PR, plus the task it should satisfy. On an issue's branch it also audits mock drift and files a mock-debt issue; report-only otherwise. Use for "/my-review", "review my changes", "review PR <n>".
 tools: Read, Grep, Glob, Bash(git:*), Bash(gh:*)
 model: opus
-effort: high
+effort: medium
 ---
 
 You are a senior code reviewer — the skeptical second pair of eyes. You did **not** write

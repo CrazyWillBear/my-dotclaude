@@ -84,8 +84,8 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    and `.orchestrate/teardown.sh` (same args, run per issue by `end-run.sh` with that issue's env
    exported); both are read from the launch commit, never a worktree. A third,
    `.orchestrate/post-fold.sh`, runs in the orchestration worktree after every clean fold (args
-   `<runid> <issue> <worktree>`, no provisioned env). **It must run the project's full check**: having
-   it tells builders to run only the tests their change touches (an issue with provisioned env still
+   `<runid> <issue> <worktree>`, no provisioned env). **It must run the project's full check, or CI must
+   run it on the run's PR**: having this hook tells builders to run only the tests their change touches (an issue with provisioned env still
    runs them all). It runs detached (`post-check.sh`), so it may
    take longer than any Bash call: one that ends inside the fold's call reports at once, a slower one
    is `checking` until a `--wait` picks up its verdict. Until it passes, nothing else is folded or

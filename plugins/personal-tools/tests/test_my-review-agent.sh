@@ -6,7 +6,7 @@
 # the content obligations the severity-routing contract depends on:
 #
 #   1. File exists at the expected discovery path.
-#   2. Frontmatter pins model: opus and effort: high — the fallback for any spawn
+#   2. Frontmatter pins model: opus and effort: medium — the fallback for any spawn
 #      that passes no model/effort (the /my-review launcher passes both by tier).
 #   3. The 4-tier severity taxonomy (critical/high/medium/low) is present and
 #      the old blocker/warning/nit vocabulary is gone.
@@ -61,8 +61,8 @@ assert_not_contains "model: fable is gone" "$content" "model: fable"
 assert_not_contains "model: inherit is gone" "$content" "model: inherit"
 
 # ---------------------------------------------------------------------------
-echo "test: frontmatter pins effort: high"
-assert_contains "effort pinned to high" "$content" "effort: high"
+echo "test: frontmatter pins effort: medium"
+assert_contains "effort pinned to medium" "$content" "effort: medium"
 assert_not_contains "effort: max is gone" "$content" "effort: max"
 
 # ---------------------------------------------------------------------------
