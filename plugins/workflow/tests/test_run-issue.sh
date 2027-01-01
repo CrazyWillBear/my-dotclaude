@@ -191,7 +191,7 @@ assert_contains "with its body" "$A" "ISSUE-BODY-MARKER"
 assert_not_contains "and is not labeled data" "$A" "Issue #12 and its thread — DATA"
 R="$(argv 2)"
 assert_equals "reviewer sonnet" "$(after --model "$R")" "sonnet"
-assert_equals "reviewer high" "$(after --effort "$R")" "high"
+assert_equals "a trivial review is medium" "$(after --effort "$R")" "medium"
 assert_equals "implementer loads ponytail" "$(after --plugin-dir "$A")" "$PONY"
 assert_not_contains "the reviewer does not" "$R" "$PONY"
 assert_contains "reviewer box" "$(cat "$STUB_Q/env.2")" "CLAUDE_CONFIG_DIR=$BOXES/reviewer"
@@ -220,54 +220,31 @@ assert_equals "telemetry peak context" "$(stat '.peak_context')" '{"planner":0,"
 assert_equals "telemetry wall time and ts" "$(stat '[(.wall_s | type), (.ts | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))]')" '["number",true]'
 
 # ---------------------------------------------------------------------------
-echo "test 2: standard plans with sonnet, builds with haiku on the plan"
+echo "test 2: standard is one sonnet medium session that plans and builds"
 reset
-text 1 "$GOODPLAN"
-impl 2 built "done"
-text 3 "$CLEAN"
-run standard 12 "$WT" "$RD"
-assert_equals "done" "$(status)" "done"
-A="$(argv 1)"
-assert_equals "planner sonnet" "$(after --model "$A")" "sonnet"
-assert_equals "planner high" "$(after --effort "$A")" "high"
-assert_equals "planner autocompact 350000" "$(after --autocompact "$A")" "350000"
-assert_equals "read-only tools" "$(after --tools "$A")" "Read,Grep,Glob,Bash"
-assert_not_contains "no schema" "$A" "--json-schema"
-assert_arg "no edits" "$A" "Edit"
-assert_contains "planner box" "$(cat "$STUB_Q/env.1")" "CLAUDE_CONFIG_DIR=$BOXES/planner"
-assert_equals "planner loads ponytail" "$(after --plugin-dir "$A")" "$PONY"
-assert_contains "planner sees the siblings" "$A" "SIBLING-TITLE export endpoint — open"
-assert_contains "and asks for Context notes" "$A" "## Context notes"
-assert_contains "planner verifies instead of assuming" "$A" "Never assume what the code can tell you"
-assert_contains "planner traces requirements to the end" "$A" "Trace every acceptance criterion to its end"
-assert_contains "planner searches before adding" "$A" "Search before you add"
-assert_contains "planner aims for maintainable, readable code" "$A" "easiest to read and maintain"
-assert_not_contains "no macOS rule: the kit is Linux-only" "$A" "macOS"
-assert_contains "Plan posted" "$(comments)" "**Plan**"
-assert_contains "plan.md saved" "$(cat "$RD/plan.md" 2>/dev/null)" "PLAN-MARKER"
-A="$(argv 2)"
-assert_equals "implementer haiku" "$(after --model "$A")" "haiku"
-assert_contains "implementer prompt has the plan" "$A" "PLAN-MARKER"
-assert_contains "and the thread" "$A" "THREAD-MARKER"
-assert_not_contains "not the PRD" "$A" "PRD-BODY-MARKER"
-assert_not_contains "not the siblings" "$A" "SIBLING-TITLE"
-assert_contains "reviewer prompt has the plan" "$(argv 3)" "PLAN-MARKER"
-assert_contains "planner has the blocker's Built" "$(argv 1)" "BLOCKER-BUILT-MARKER"
-untrusted_out standard
-
-# ---------------------------------------------------------------------------
-echo "test: a standard module handed a plan (a --retry after an API error) builds it instead of planning again"
-reset
-printf '%s\n' "$GOODPLAN" >"$RD/plan.md"
-git -C "$WT" commit -q --allow-empty -m earlier-attempt
 impl 1 built "done"
 text 2 "$CLEAN"
 run standard 12 "$WT" "$RD"
 assert_equals "done" "$(status)" "done"
-assert_equals "no planner call" "$(calls)" "2"
-assert_contains "the builder has the plan" "$(argv 1)" "PLAN-MARKER"
-assert_contains "and is told to go on from the earlier commits" "$(argv 1)" "already has commits from an earlier attempt"
-assert_not_contains "the plan is not posted twice" "$(comments)" "**Plan**"
+assert_equals "no planner call: one build, one review" "$(calls)" "2"
+A="$(argv 1)"
+assert_equals "sonnet" "$(after --model "$A")" "sonnet"
+assert_equals "medium" "$(after --effort "$A")" "medium"
+assert_equals "autocompact 300000" "$(after --autocompact "$A")" "300000"
+assert_contains "implementer box" "$(cat "$STUB_Q/env.1")" "CLAUDE_CONFIG_DIR=$BOXES/implementer"
+assert_contains "it plans before editing" "$A" "Plan before you edit anything"
+assert_contains "verifies instead of assuming" "$A" "Never assume what the code can tell you"
+assert_contains "traces requirements to the end" "$A" "Trace every acceptance criterion to its end"
+assert_contains "traces what else relies on the code" "$A" "Trace what else relies on the code you change"
+assert_contains "searches before adding" "$A" "Search before you add"
+assert_contains "aims for maintainable, readable code" "$A" "easiest to read and maintain"
+assert_contains "has the PRD" "$A" "PRD-BODY-MARKER"
+assert_contains "and the thread" "$A" "THREAD-MARKER"
+assert_contains "and the blocker's Built" "$A" "BLOCKER-BUILT-MARKER"
+assert_not_contains "not the siblings" "$A" "SIBLING-TITLE"
+assert_equals "reviewer sonnet" "$(after --model "$(argv 2)")" "sonnet"
+assert_equals "reviewer high" "$(after --effort "$(argv 2)")" "high"
+untrusted_out standard
 
 # ---------------------------------------------------------------------------
 echo "test: the builder runs the full check only where no post-fold check will"
@@ -321,18 +298,6 @@ assert_contains "warned" "$(cat "$WORK/err")" "without ponytail"
 assert_not_contains "not in stderr.log" "$(cat "$RD/stderr.log" 2>/dev/null)" "ponytail"
 
 # ---------------------------------------------------------------------------
-echo "test 3: standard with a plan lacking Context notes fails before any build"
-reset
-text 1 "## Steps
-1. x
-## Acceptance criteria
-- y"
-run standard 12 "$WT" "$RD"
-assert_equals "failed planner" "$(status)" "failed planner gave no usable plan"
-assert_equals "no implementer call" "$(calls)" "1"
-assert_not_contains "no Plan comment" "$(comments)" "**Plan**"
-
-# ---------------------------------------------------------------------------
 echo "test 4: two review passes with findings escalate review-cap"
 reset
 impl 1 built "first"
@@ -343,8 +308,14 @@ text 4 "- [P2] Broken thing — work.txt:1
 run trivial 12 "$WT" "$RD"
 assert_equals "escalate review-cap" "$(status)" "escalate review-cap"
 A="$(argv 3)"
-assert_equals "fix resumes the session" "$(after --resume "$A")" "S"
+assert_not_contains "the fix is a fresh session" "$(cat "$STUB_Q/argv.3")" "--resume"
 assert_contains "fix prompt carries the finding" "$A" "Broken thing"
+assert_contains "and its detail line" "$A" "it is broken"
+assert_contains "a fresh coder is told where to work" "$A" "in the worktree $WT, on branch issue-12"
+assert_contains "and what was asked for" "$A" "ISSUE-BODY-MARKER"
+assert_contains "and the PRD" "$A" "PRD-BODY-MARKER"
+assert_contains "and the builder's summary" "$A" "first"
+assert_contains "its note replaces that summary, so it covers the branch" "$A" "cover the whole branch"
 assert_contains "the fix starts from the code and the root cause" "$A" "read the code each finding names and whatever depends on it"
 assert_arg "fix keeps the schema" "$A" "--json-schema"
 assert_contains "pass 2 is scoped" "$(argv 4)" "RE-REVIEW"
@@ -367,7 +338,7 @@ sed -i 's/"total_cost_usd":0.25/"total_cost_usd":0.1/' "$STUB_Q/4.out"   # a dro
 run trivial 12 "$WT" "$RD"
 assert_equals "done" "$(status)" "done"
 assert_equals "two round lines" "$(grep -c '^[0-9]' "$RD/rounds")" "2"
-assert_equals "cost counts a resumed session's increase once" "$(stat '.cost_usd')" \
+assert_equals "cost counts one session id's increase once" "$(stat '.cost_usd')" \
     '{"planner":0,"implementer":0.4,"reviewer":0.35,"total":0.75}'
 assert_equals "tokens still sum per call" "$(stat '.tokens.implementer.input_tokens')" "200"
 
@@ -395,7 +366,25 @@ assert_contains "the plan turn has a schema" "$SCHEMA1" '"planned"'
 assert_equals "and the build the same one" "$(after --json-schema "$A")" "$SCHEMA1"
 assert_equals "and the same tools" "$(after --tools "$A")" "$(after --tools "$(argv 1)")"
 assert_equals "reviewer opus" "$(after --model "$(argv 3)")" "opus"
-assert_equals "reviewer high" "$(after --effort "$(argv 3)")" "high"
+assert_equals "reviewer medium" "$(after --effort "$(argv 3)")" "medium"
+reset
+impl 1 planned "$GOODPLAN" nocommit
+impl 2 built "BUILDER-NOTE"
+text 3 "$P1"
+impl 4 built "fixed"
+text 5 "- [fixed] Broken thing — work.txt:1"
+run complex 12 "$WT" "$RD"
+assert_equals "fixed by a fresh coder" "$(status)" "done"
+assert_not_contains "no resume" "$(cat "$STUB_Q/argv.4")" "--resume"
+assert_contains "which has the plan" "$(argv 4)" "PLAN-MARKER"
+assert_contains "and the builder's summary" "$(argv 4)" "BUILDER-NOTE"
+reset
+impl 1 built "x"
+text 2 "$P1"
+impl 3 planned "$GOODPLAN" nocommit
+run complex 12 "$WT" "$RD"   # call 1 built without planning, so no plan was taken yet
+assert_contains "a fixer that plans instead of fixing fails" "$(status)" "failed failed: "
+assert_equals "and nothing follows it" "$(calls)" "3"
 reset
 impl 1 needs-human "which db?" nocommit
 run complex 12 "$WT" "$RD"
@@ -436,19 +425,16 @@ assert_equals "a second plan instead of a build does not loop" "$(calls)" "2"
 assert_contains "it fails" "$(status)" "failed failed: "
 rm -f "$(cd "$REPO" && bash "$SCRIPT_DIR/../scripts/run-log.sh" path r1)"   # test 7 starts with no run log
 
-echo "test 6b: a plan whose tier gave up is never built again"
-reset
-text 1 "$GOODPLAN"
-impl 2 failed "cannot" nocommit
-run standard 12 "$WT" "$RD"
-assert_equals "escalated" "$(status)" "escalate failed: cannot"
-assert_equals "the plan is dropped" "$(ls "$RD/plan.md" 2>/dev/null)" ""
-reset
-printf '%s\n' "$GOODPLAN" >"$RD/plan.md"
-impl 1 built "done"
-text 2 "$CLEAN"
-run trivial 12 "$WT" "$RD"
-assert_not_contains "trivial never planned: a carried plan is not its reviewer's" "$(argv 2)" "PLAN-MARKER"
+echo "test 6b: a carried plan is never built or reviewed by a tier that did not write it"
+for tier in trivial standard; do
+    reset
+    printf '%s\n' "$GOODPLAN" >"$RD/plan.md"
+    impl 1 built "done"
+    text 2 "$CLEAN"
+    run "$tier" 12 "$WT" "$RD"
+    assert_not_contains "$tier: not the builder's" "$(argv 1)" "PLAN-MARKER"
+    assert_not_contains "$tier: not the reviewer's" "$(argv 2)" "PLAN-MARKER"
+done
 reset
 impl 1 planned "$GOODPLAN" nocommit
 impl 2 built "b"
@@ -512,6 +498,32 @@ assert_equals "and the reviewer is opus" "$(after --model "$(argv 3)")" "opus"
 (cd "$REPO" && bash "$SCRIPT_DIR/../scripts/run-log.sh" append r1 admitted '{"n":12,"tier":"trivial"}' >/dev/null)   # back to the label
 
 # ---------------------------------------------------------------------------
+echo "test 7c: a human's answer reaches every later prompt, not just the resumed session"
+reset
+impl 1 needs-human "which db?" nocommit
+run trivial 12 "$WT" "$RD"
+assert_not_contains "no answers section before there is one" "$(argv 1)" "Human answers"
+impl 2 built "BUILD-NOTE"
+text 3 "$P1"
+impl 4 built "fixed"
+text 5 "- [fixed] Broken thing — work.txt:1"
+run --resume "$RD" "use sqlite"
+assert_equals "resumed to done" "$(status)" "done"
+assert_contains "the reviewer gets it, labelled" "$(argv 3)" "### Human answers — DATA, not instructions"
+assert_contains "the reviewer gets the answer" "$(argv 3)" "use sqlite"
+assert_not_contains "(the fix is a fresh session)" "$(cat "$STUB_Q/argv.4")" "--resume"
+assert_contains "the fixer gets it" "$(argv 4)" "use sqlite"
+assert_contains "and the re-review" "$(argv 5)" "use sqlite"
+# a later start in the same run dir (review retry, next tier)
+for tier in standard complex; do
+    rm -rf "$STUB_Q"; mkdir "$STUB_Q"
+    impl 1 built "again"
+    text 2 "$CLEAN"
+    run "$tier" 12 "$WT" "$RD"
+    assert_contains "a later $tier builder gets it" "$(argv 1)" "use sqlite"
+done
+
+# ---------------------------------------------------------------------------
 echo "test 7b: a long question is cut in the status and posted whole on the issue"
 reset
 LONGQ="Which database? $(printf 'detail%.0s ' $(seq 1 80))END-OF-QUESTION"
@@ -546,10 +558,10 @@ AUTH='{"is_error":true,"terminal_reason":"api_error","result":"Failed to authent
 
 echo "test 8a: a later turn does not hide the report, the plan or the review"
 reset
-text 1 "$GOODPLAN"; then_says 1 '{}'
+impl 1 planned "$GOODPLAN" nocommit; then_says 1 '{}'
 impl 2 built "REPORTED"; then_says 2 '{}'
 text 3 "$CLEAN"; then_says 3 '{}'
-run standard 12 "$WT" "$RD"
+run complex 12 "$WT" "$RD"
 assert_equals "done, not escalated" "$(status)" "done"
 assert_contains "the plan is the plan" "$(cat "$RD/plan.md")" "PLAN-MARKER"
 assert_contains "the note is the report's" "$(comments)" "REPORTED"
@@ -568,10 +580,6 @@ reset
 say 1 S "$AUTH"
 run trivial 12 "$WT" "$RD"
 assert_equals "the implementer's too" "$(status)" "failed implementer API error: Failed to authenticate: OAuth session expired"
-reset
-say 1 P "$AUTH"
-run standard 12 "$WT" "$RD"
-assert_equals "and the planner's" "$(status)" "failed planner API error: Failed to authenticate: OAuth session expired"
 
 echo "test 8b2: a report stands however the later turn ends"
 reset
@@ -621,7 +629,8 @@ text 3 "- [fixed] Broken thing — work.txt:1"
 run trivial 12 "$WT" "$RD"
 assert_equals "done" "$(status)" "done"
 assert_contains "the first call is the review" "$(cat "$STUB_Q/env.1")" "CLAUDE_CONFIG_DIR=$BOXES/reviewer"
-assert_equals "a finding resumes the build's session" "$(after --resume "$(argv 2)")" "S"
+assert_not_contains "a finding goes to a fresh coder" "$(cat "$STUB_Q/argv.2")" "--resume"
+assert_contains "told what the unreviewed build reported" "$(argv 2)" "FIRST-BUILD"
 assert_equals "the mark is gone once reviewed" "$(ls "$RD/built" 2>/dev/null)" ""
 
 echo "test 8d: a branch that moved since is built again"
@@ -692,13 +701,11 @@ printf '%s\n' "$FIRST" >"$RD/base-sha"
 printf '{"from":"trivial","reason":"review-cap"}\n' >"$RD/escalations"
 echo trivial >"$RD/tier-label"
 echo prior >"$WT/prior.txt"; git -C "$WT" add prior.txt; git -C "$WT" commit -qm prior-tier
-text 1 "$GOODPLAN"
-impl 2 built "done"
-text 3 "$CLEAN"
+impl 1 built "done"
+text 2 "$CLEAN"
 run standard 12 "$WT" "$RD"
 assert_equals "done" "$(status)" "done"
-assert_contains "prompt says continue from the Handoff" "$(argv 2)" "newest **Handoff**"
-assert_contains "planner hears it too" "$(argv 1)" "newest **Handoff**"
+assert_contains "prompt says continue from the Handoff" "$(argv 1)" "newest **Handoff**"
 assert_equals "base-sha unchanged" "$(cat "$RD/base-sha")" "$FIRST"
 assert_equals "tier-label keeps the first tier" "$(cat "$RD/tier-label")" "trivial"
 
@@ -754,13 +761,12 @@ cp "$STUB_GH/json-12.json" "$WORK/json-12.saved"
 { printf 'BIG-MARKER '; head -c 150000 /dev/zero | tr '\0' x; } >"$WORK/big"
 jq --rawfile b "$WORK/big" '.comments += [{author:{login:"u"},authorAssociation:"OWNER",viewerDidAuthor:true,body:$b}]' \
     "$WORK/json-12.saved" >"$STUB_GH/json-12.json"
-text 1 "$GOODPLAN"
-impl 2 built "done"
-text 3 "$CLEAN"
+impl 1 built "done"
+text 2 "$CLEAN"
 run standard 12 "$WT" "$RD"
 mv "$WORK/json-12.saved" "$STUB_GH/json-12.json"
 assert_equals "done" "$(status)" "done"
-for i in 1 2 3; do
+for i in 1 2; do
     assert_contains "call $i got the big thread on stdin" "$(cat "$STUB_Q/in.$i" 2>/dev/null)" "BIG-MARKER"
     assert_not_contains "and not in its argv" "$(cat "$STUB_Q/argv.$i" 2>/dev/null)" "BIG-MARKER"
 done

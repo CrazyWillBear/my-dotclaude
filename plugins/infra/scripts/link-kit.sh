@@ -98,7 +98,7 @@ BOX_ROOT="${CLAUDE_BOX_ROOT:-$HOME_DIR/.claude/kit/boxes}"
 expires() { jq -r 'if (.claudeAiOauth.refreshToken // "") == "" then -1 else (.claudeAiOauth.expiresAt // 0) end' "$1" 2>/dev/null || echo -1; }
 if command -v jq >/dev/null 2>&1; then
     best=""; best_exp="$( [ -f "$CFG/.credentials.json" ] && expires "$CFG/.credentials.json" || echo -1)"
-    for role in implementer planner reviewer; do
+    for role in implementer reviewer; do
         f="$BOX_ROOT/$role/.credentials.json"
         [ -f "$f" ] && [ ! -L "$f" ] || continue
         e="$(expires "$f")"
@@ -122,7 +122,7 @@ fi
 # unless told not to, and the bundled skills load too: thousands of tokens on every call that no worker uses. A worker is one run of
 # calls minutes apart, so it takes the five-minute cache (1.25x to write) over a subscription's one-hour one (2x).
 BOX_SETTINGS='"autoMemoryEnabled":false,"syncClaudeAiPlugins":false,"syncClaudeAiSkills":false,"env":{"FORCE_PROMPT_CACHING_5M":"1","CLAUDE_CODE_DISABLE_BUNDLED_SKILLS":"1"}'
-for role in implementer planner reviewer; do
+for role in implementer reviewer; do
     box="$BOX_ROOT/$role"
     mkdir -p "$box" || continue
     creds="$box/.credentials.json"

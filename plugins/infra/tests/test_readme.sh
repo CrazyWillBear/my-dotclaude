@@ -38,7 +38,7 @@ assert_contains "never a relative path" "$BODY" "never by relative path"
 
 echo "test: boxes"
 assert_contains "boxes live under the kit" "$BODY" "~/.claude/kit/boxes/<role>"
-for r in implementer planner reviewer; do assert_contains "the $r box" "$BODY" "$r/CLAUDE.md"; done
+for r in implementer reviewer; do assert_contains "the $r box" "$BODY" "$r/CLAUDE.md"; done
 assert_contains "no user MCP servers, plugins or memory" "$BODY" "none of the user's MCP servers"
 
 echo "test: the reviewer"

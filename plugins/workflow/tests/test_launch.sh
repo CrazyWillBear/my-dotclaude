@@ -28,7 +28,7 @@ assert_not_contains() { case "$2" in *"$3"*) no "$1 (unexpected '$3')" ;; *) ok 
 export HOME="$WORK/home"
 mkdir -p "$HOME/.claude/kit/personal-tools/agents"
 export CLAUDE_BOX_ROOT="$WORK/boxes" ORCH_RUN_ROOT="$WORK/runs" ORCH_INFRA="$REAL_INFRA"
-for r in implementer planner reviewer; do mkdir -p "$CLAUDE_BOX_ROOT/$r"; printf '# %s\n' "$r" >"$CLAUDE_BOX_ROOT/$r/CLAUDE.md"; done
+for r in implementer reviewer; do mkdir -p "$CLAUDE_BOX_ROOT/$r"; printf '# %s\n' "$r" >"$CLAUDE_BOX_ROOT/$r/CLAUDE.md"; done
 unset CLAUDE_PROJECT_DIR
 
 

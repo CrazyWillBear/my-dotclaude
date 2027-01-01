@@ -9,7 +9,7 @@
 #   2. Frontmatter pins model: sonnet and effort: high, read-only tools: the
 #      fallback for a spawn that omits them.
 #   3. Its SCOPE is written down: nothing in the kit spawns it (/adhoc and
-#      /orchestrate's tier modules build their own planner prompt); there is no
+#      /orchestrate's tier modules plan inside their own build session); there is no
 #      fix-round mode.
 #   4. The output contract: ordered steps with file paths, function signatures and
 #      the test to write first, a verbatim '## Acceptance criteria' heading, the

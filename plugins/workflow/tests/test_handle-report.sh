@@ -474,6 +474,7 @@ assert_contains "and the log agrees" "$(state)" "merged=11,16,19,20,21,23,24"
 
 echo "test: --retry lifts a hold: the old run dir is kept aside, the env carried over"
 printf 'K=V\0' >"$(rdir 13)/env"
+echo "use sqlite" >"$(rdir 13)/answers"
 run --retry 11; assert_equals "a slice that is not held is refused" "$RC" "1"
 assert_contains "and says so" "$ERR" "not held"
 run --retry 13
@@ -482,7 +483,8 @@ case ",$(state | sed -n 's/^held=//p')," in *,13,*) no "13 is still held" ;; *) 
 assert_equals "the previous module's state is kept, not deleted" \
     "$(ls -d "$RUNS"/r1/issue-13.held-* 2>/dev/null | wc -l | tr -d ' ')" "1"
 assert_equals "the provisioned env is carried to the fresh admission" "$(tr '\0' '|' <"$(rdir 13)/env" 2>/dev/null)" "K=V|"
-assert_equals "and nothing else (no stale status to be re-read)" "$(ls "$(rdir 13)")" "env"
+assert_equals "and so are the human's answers" "$(cat "$(rdir 13)/answers" 2>/dev/null)" "use sqlite"
+assert_equals "and nothing else (no stale status to be re-read)" "$(ls "$(rdir 13)" | paste -sd' ')" "answers env"
 run --retry; assert_equals "--retry needs an issue" "$RC" "1"
 
 echo "test: --retry carries a build that was never reviewed over, with what its review needs"
@@ -493,17 +495,6 @@ run --retry 18
 assert_contains "released" "$OUT" "released #18"
 assert_equals "carried, and nothing else" "$(ls "$(rdir 18)" | grep -vxE 'pid|run.log|paused' | paste -sd' ')" \
     "base-sha built plan.md session tier-label"
-
-echo "test: --retry keeps the plan of a build an API error cut off, and only then"
-rl append r1 held '{"n":18,"why":"x"}' >/dev/null
-mkdir -p "$(rdir 18)"; rm -f "$(rdir 18)/built"
-echo plan >"$(rdir 18)/plan.md"; echo "failed implementer API error: usage limit" >"$(rdir 18)/status.acted"
-run --retry 18
-assert_equals "the plan is carried" "$(cat "$(rdir 18)/plan.md" 2>/dev/null)" "plan"
-rl append r1 held '{"n":18,"why":"x"}' >/dev/null
-echo "failed review-cap" >"$(rdir 18)/status.acted"
-run --retry 18
-assert_equals "a plan that did not work out is not" "$(ls "$(rdir 18)" | grep -c plan.md)" "0"
 
 echo "test: --hold refuses what is not in flight"
 run --hold 13; assert_equals "refused" "$RC" "1"

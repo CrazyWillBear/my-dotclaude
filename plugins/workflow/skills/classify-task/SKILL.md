@@ -71,7 +71,7 @@ You only report these; you never edit the issue or prompt in batch mode.
    from a pinned spec; or an irreversible / multi-phase data rollout.
 
 Exemption: if the issue/PRD already **pins the decision** and the repo has a reference
-implementation, it is standard. Locally hard design is standard too — the planner handles it.
+implementation, it is standard. Locally hard design is standard too — its builder plans first.
 
 **2. trivial** if all hold: the change set is spelled out (by the issue, a named sibling, or a
 mechanical tool); no decisions and no contract, schema, auth or consumer of the changed thing;
@@ -85,7 +85,7 @@ linter).
 a one-line `ON DELETE CASCADE` is complex); keywords alone ("auth", "migration", "perf" — a
 pinned design or a loud oracle keeps it standard); caller count when a compiler checks the
 callers; "new feature" ≠ new design. Implementation pitfalls (bash portability, a format another
-file reads, a silent overwrite) are **planner checklist** items, not tier bumps.
+file reads, a silent overwrite) are **builder checklist** items, not tier bumps.
 
 Produce a tier plus a **1–3 sentence rationale** naming the rubric item that decided it.
 

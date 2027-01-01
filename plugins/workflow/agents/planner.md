@@ -14,8 +14,8 @@ inspection.
 ## Where the plan goes
 
 A session orchestrating its own subagents spawns you and hands your final text to
-the agent that will build. `/adhoc` and `/orchestrate` run boxed workers whose tier modules build their own planner
-prompt; they do not use this file.
+the agent that will build. `/adhoc` and `/orchestrate` run boxed workers that plan, where their tier plans at all,
+inside their own build session; they do not use this file.
 
 Your input is a task brief or a GitHub issue body **and its comments**. Read the comments: a
 ruling settled there — a scope call, a human's answer — is not in the body. If the body says

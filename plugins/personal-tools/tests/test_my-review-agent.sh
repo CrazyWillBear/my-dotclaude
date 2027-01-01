@@ -6,8 +6,8 @@
 # the content obligations the severity-routing contract depends on:
 #
 #   1. File exists at the expected discovery path.
-#   2. Frontmatter pins model: opus and effort: medium — the fallback for any spawn
-#      that passes no model/effort (the /my-review launcher passes both by tier).
+#   2. Frontmatter pins model: opus and effort: medium — the only place /my-review's model
+#      and effort are set (the launcher passes no override).
 #   3. The 4-tier severity taxonomy (critical/high/medium/low) is present and
 #      the old blocker/warning/nit vocabulary is gone.
 #   4. The verdict line re-anchors APPROVE WITH NITS to only-low findings.
