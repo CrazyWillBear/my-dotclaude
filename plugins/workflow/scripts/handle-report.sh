@@ -320,6 +320,7 @@ case "$MODE" in
         now="$(current_tier "$n")" || runlog_fail "$n" read
         [ "$now" != complex ] || escalate "$n" standard complex "$why"
     done
+    INF="$(run_state in_flight)" || exit 1   # one that could not start was held just now
     paused_lines
     for n in $INF; do
         # An empty `paused` reads as NOT paused: acted on (a fold re-folds, an exited module is
