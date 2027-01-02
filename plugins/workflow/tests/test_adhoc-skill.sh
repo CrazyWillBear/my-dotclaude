@@ -48,6 +48,7 @@ assert_contains "several at once" "$BODY" "Several can run at once"
 
 echo "test: what wakes the session"
 assert_contains "one table, shared with /orchestrate" "$BODY" "skills/orchestrate/SKILL.md"
+assert_contains "the complex-tier question goes to the owner" "$BODY" "never answer it yourself"
 assert_contains "the driver is restarted after acting" "$BODY" "start \`drive.sh\` again"
 assert_contains "giving up cleans up" "$BODY" "end-run.sh\" <runid> --adhoc"
 assert_contains "a live driver is stopped before acting on its run" "$BODY" "stop that background task first"
