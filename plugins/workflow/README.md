@@ -100,7 +100,8 @@ and acts on three kinds of line. Every decision is a script's, with a real test.
    failed build, a stall, or nothing committed), `needs-human <question>`, or `failed <why>`.
    Implementers: trivial haiku, standard sonnet, complex opus.
 4. **`handle-report.sh --wait`** — acts on the first module that has exited, by table: `done` →
-   fold it in; `escalate` → the next tier on the same branch (past complex: held); `needs-human`
+   fold it in; `escalate` → the next tier on the same branch (standard → complex asks you first:
+   `--answer N yes`, or `--hold N`; past complex: held); `needs-human`
    → printed for the human, then `--answer` resumes the module; `failed` → held. A merge
    conflict goes to the `merger` agent. Then `admit.sh --next` refills the slot.
 5. **`end-run.sh`** — under the run lock, stops every live module first, then the integration review, the end-merge preview, a push and **one PR** into the

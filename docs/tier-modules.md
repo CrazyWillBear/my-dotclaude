@@ -22,7 +22,7 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 | status | meaning | orchestrator does |
 |---|---|---|
 | `done` | built and the last review is clean | fold-merge |
-| `escalate <reason>` | the tier could not finish (see Escalation) | rerun at the next tier on the same worktree |
+| `escalate <reason>` | the tier could not finish (see Escalation) | rerun at the next tier on the same worktree; standard → complex only on the owner's yes |
 | `needs-human <question>` | a human answer or a resource is needed; the whole question is also posted as a `**Question**` comment (the status cuts it at 200 characters) | relay; resume with `--resume` |
 | `failed <why>` | crash, escalation from the top tier, or an API error (sign-in, usage limit: never escalated) | hold the issue; `--retry` restarts an unreviewed build at its review |
 
@@ -65,7 +65,8 @@ file to `<run-dir>` (atomic: temp file + rename, written once):
 implement → review → (findings) fix in a fresh session → review → (findings still) **escalate**. I.e. escalate
 after **2 review passes that still carry findings** (high/medium). Also escalate on a `failed`
 worker report or a stall. Escalation goes trivial → standard → complex; from complex it is
-`failed`. The next tier starts on the **same worktree branch**; a `**Handoff**` comment on the
+`failed`. trivial → standard is automatic; standard → complex pauses as `needs-human` until the owner says
+yes (`--answer N yes`; `--hold N` refuses). An issue labelled `tier:complex` runs without asking. The next tier starts on the **same worktree branch**; a `**Handoff**` comment on the
 issue carries the open findings and what was tried, and the next tier's prompt includes it.
 The reviewer reviews the `issue-N` branch, the one the fold merges; a `built` report from a
 worktree that is not on `issue-N` escalates (`failed: worktree not on issue-N`) unreviewed.

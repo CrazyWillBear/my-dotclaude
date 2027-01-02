@@ -26,8 +26,9 @@
 #
 #   status              action
 #   done                fold it in (merge-fold.sh) → merged / checking / conflict / queued
-#   escalate <reason>   run-log `escalated`, start the module at the next tier (trivial → standard
-#                       → complex) on the same worktree; past complex → held
+#   escalate <reason>   trivial → standard: run-log `escalated`, start the next module on the same
+#                       worktree. standard → complex: PAUSE and ask the owner first: `--answer N yes`
+#                       does the same at complex, --hold refuses. Past complex → held
 #   needs-human <q>     PAUSE — printed for the human (--answer, or --resource for `infra:`)
 #   failed <why>        held (its work salvaged to prev/issue-N-<runid>)
 #   (none, pid dead)    held: the module exited without a status
@@ -103,11 +104,11 @@ restore_die() {
 }
 # runlog_fail <N> <read|write> — a step that cannot use the run log.
 runlog_fail() { restore_die "cannot $2 the run log — #$1 is left as it was; fix it, then call again"; }
-# pause <N> <state> <line> — park #N and print <line>, kept beside the state for paused_lines.
+# pause <N> <state> <line> [note] — park #N and print <line>, kept beside the state for paused_lines.
 # Temp file + rename: a crash mid-write never leaves an empty `paused` (which reads as not paused).
 pause() {
     local f; f="$(issue_dir "$1")/paused"
-    { printf '%s\n%s\n' "$2" "$3" >"$f.tmp" && mv -f "$f.tmp" "$f"; } 2>/dev/null \
+    { printf '%s\n' "$2" "$3" ${4+"$4"} >"$f.tmp" && mv -f "$f.tmp" "$f"; } 2>/dev/null \
         || restore_die "cannot pause #$1 (cannot write $f) — fix it, then call again"
     printf '%s\n' "$3"
 }
@@ -240,28 +241,47 @@ fold() {
     esac
 }
 
+# escalate <N> <from> <to> <reason> — log `escalated`, then start <to>'s module and lift any pause. Safe
+# to repeat after a call that died midway: nothing is logged twice (a tier skipped), and a module
+# that already runs or has written its status is not started again.
+escalate() {
+    local n="$1" now
+    now="$(current_tier "$n")" || runlog_fail "$n" read
+    if [ "$now" != "$3" ]; then
+        runlog append "$RUNID" escalated "$(jq -cn --argjson n "$n" --arg f "$2" --arg t "$3" --arg r "$4" \
+            '{n: $n, from: $f, to: $t, reason: $r}')" >/dev/null || {
+            # An append can write its line and still report failure: put the status back only
+            # when the tier did not move, or the next call escalates again and skips a tier.
+            now="$(current_tier "$n")" || { CONSUMED=""; runlog_fail "$n" read; }
+            [ "$now" != "$2" ] || runlog_fail "$n" write
+        }
+    fi
+    CONSUMED=""   # logged: put back now, the status would escalate a second time and skip a tier
+    if [ ! -s "$(issue_dir "$n")/status" ] && exited "$n"; then
+        start_module "$n" "$3" || { hold "$n" "could not start the $3 module"; return; }
+    fi
+    unpause "$n"
+    echo "escalated #$n $2→$3 ($4)"
+}
+# complex_ask <N> — why #N waits on the owner's yes for the complex tier (line 3 of `paused`, which a
+# worker's question never has); fails when it does not.
+complex_ask() {
+    local l; l="$(sed -n 3p "$(issue_dir "$1")/paused" 2>/dev/null)"
+    case "$l" in "escalate "*) printf '%s\n' "${l#escalate }" ;; *) return 1 ;; esac
+}
+
 # act <N> "<status line>" — the whole state machine: one line in, one action.
 act() {
-    local n="$1" line="$2" from to
+    local n="$1" line="$2" from
     case "${line%% *}" in
         done) fold "$n" ;;
         escalate)
             from="$(current_tier "$n")" || runlog_fail "$n" read
             case "$from" in
-                trivial) to=standard ;;
-                standard) to=complex ;;
-                *) hold "$n" "failed: escalate past complex"; return ;;
-            esac
-            runlog append "$RUNID" escalated "$(jq -cn --argjson n "$n" --arg f "$from" --arg t "$to" --arg r "${line#escalate }" \
-                '{n: $n, from: $f, to: $t, reason: $r}')" >/dev/null || {
-                # An append can write its line and still report failure: put the status back only
-                # when the tier did not move, or the next call escalates again and skips a tier.
-                local now; now="$(current_tier "$n")" || { CONSUMED=""; runlog_fail "$n" read; }
-                [ "$now" != "$from" ] || runlog_fail "$n" write
-            }
-            CONSUMED=""   # logged: put back now, the status would escalate a second time and skip a tier
-            start_module "$n" "$to" || { hold "$n" "could not start the $to module"; return; }
-            echo "escalated #$n $from→$to (${line#escalate })" ;;
+                trivial) escalate "$n" trivial standard "${line#escalate }" ;;
+                standard) pause "$n" needs-human "needs-human #$n the standard tier could not finish it (${line#escalate }; see the **Handoff** comment on #$n). Move it to the complex tier? Only the owner decides. Yes: handle-report.sh $RUNID --answer $n yes — no: handle-report.sh $RUNID --hold $n" "$line" ;;
+                *) hold "$n" "failed: escalate past complex" ;;
+            esac ;;
         needs-human)
             pause "$n" needs-human "needs-human #$n ${line#needs-human }" ;;
         failed) hold "$n" "failed: ${line#failed }" ;;
@@ -294,6 +314,12 @@ case "$MODE" in
     # is read AFTER it, so a fold it just landed is not acted on again in this call.
     drain_folds
     INF="$(run_state in_flight)" || exit 1
+    # A yes already logged, by a call that died before it lifted the question: finish it, never re-ask.
+    for n in $INF; do
+        why="$(complex_ask "$n")" || continue
+        now="$(current_tier "$n")" || runlog_fail "$n" read
+        [ "$now" != complex ] || escalate "$n" standard complex "$why"
+    done
     paused_lines
     for n in $INF; do
         # An empty `paused` reads as NOT paused: acted on (a fold re-folds, an exited module is
@@ -379,6 +405,11 @@ case "$MODE" in
     N="${1#\#}"; case "$N" in ''|*[!0-9]*) die "issue must be a number" ;; esac
     [ -n "${2//[[:space:]]/}" ] || die "the answer is empty"
     human_input "$N"
+    if why="$(complex_ask "$N")"; then
+        [ "${2,,}" = yes ] || die "#$N waits on the owner's yes for the complex tier: --answer $N yes starts it; for no, --hold $N"
+        escalate "$N" standard complex "$why"
+        exit 0
+    fi
     unpause "$N"
     start_module "$N" --resume "$2" || die "could not resume #$N"
     echo "resumed #$N" ;;
@@ -392,6 +423,7 @@ case "$MODE" in
     done
     bash "$INFRA/env-pairs.sh" "${PAIRS[@]}" || exit 1
     human_input "$N"
+    ! complex_ask "$N" >/dev/null || die "#$N waits on a yes for the complex tier, not on a resource: --answer $N yes, or --hold $N"
     ( umask 077; printf '%s\0' "${PAIRS[@]}" >"$(issue_dir "$N")/env" ) || die "cannot store the pairs"
     unpause "$N"
     # Names only: a value never leaves the 0600 env file (run-issue.sh exports it to the implementer).

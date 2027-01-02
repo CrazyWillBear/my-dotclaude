@@ -735,5 +735,80 @@ assert_not_contains "a run dir whose issue is not a number is skipped" "$OUT" "#
 assert_not_contains "merging record included" "$OUT" "#9y"
 rm -rf "$RUNS/r1/issue-9x" "$RUNS/r1/issue-9y"
 
+echo "test: standard → complex waits for the owner's yes"
+# at_standard <N> — #N running at standard, its module just escalated
+at_standard() {
+    mkbranch "$1"; rl append r1 admitted "{\"n\":$1,\"tier\":\"standard\"}" >/dev/null
+    rl append r1 escalated "{\"n\":$1,\"from\":\"trivial\",\"to\":\"standard\",\"reason\":\"fixture\"}" >/dev/null
+    reset; mkrun "$1" "escalate review-cap"
+}
+complex_starts() { sleep 0.5; grep -c "^complex $1 " "$STUB_LOG.run"; }
+complex_logged() { rl replay r1 | jq -cR --argjson n "$1" 'fromjson? | select(.event == "escalated" and .n == $n and .to == "complex") | [.from, .reason]'; }
+paused() { head -1 "$(rdir "$1")/paused" 2>/dev/null; }
+live_module 37   # left dead by an earlier test: --wait would act on it first
+
+at_standard 50
+run --wait
+assert_contains "says which issue and why" "$OUT" "needs-human #50 the standard tier could not finish it (review-cap"
+assert_contains "how to say yes" "$OUT" "handle-report.sh r1 --answer 50 yes"
+assert_contains "how to say no" "$OUT" "handle-report.sh r1 --hold 50"
+assert_equals "the existing human pause" "$(paused 50)" "needs-human"
+assert_equals "nothing logged before the yes" "$(complex_logged 50)" ""
+run --wait
+assert_contains "re-printed by a later --wait" "$OUT" "needs-human #50 the standard tier"
+for a in no "yes please" y "go ahead"; do
+    run --answer 50 "$a"; assert_equals "'$a' is not a yes" "$RC" "1"
+done
+assert_contains "and says how to answer" "$ERR" "--hold 50"
+run --resource 50 --env DB=x; assert_equals "--resource is no yes either" "$RC" "1"
+assert_equals "no complex module without a yes" "$(complex_starts 50)" "0"
+assert_equals "still paused" "$(paused 50)" "needs-human"
+run --answer 50 Yes
+assert_contains "a yes escalates" "$OUT" "escalated #50 standard→complex (review-cap)"
+if logged "complex 50 $REPO/.worktrees/r1/issue-50 $(rdir 50)"; then ok "on the same worktree"
+else no "no complex module for #50: $(cat "$STUB_LOG.run")"; fi
+assert_equals "logged as before" "$(complex_logged 50)" '["standard","review-cap"]'
+assert_equals "unpaused" "$(paused 50)" ""
+run --answer 50 yes; assert_equals "a second yes is refused" "$RC" "1"
+assert_equals "one module" "$(complex_starts 50)" "1"
+
+echo "test: a no is --hold: the work is saved and complex never starts"
+at_standard 51; run --wait
+printf 'wip\n' >"$REPO/.worktrees/r1/issue-51/dirty"
+run --hold 51
+assert_contains "held, work kept" "$OUT" "work kept on prev/issue-51-r1"
+assert_equals "the uncommitted file is saved" "$(git -C "$REPO" show prev/issue-51-r1:dirty 2>/dev/null)" "wip"
+assert_equals "no complex module" "$(complex_starts 51)" "0"
+
+# The call that took the yes died after logging it: the run log is the record of the yes.
+yes_logged() { rl append r1 escalated "{\"n\":$1,\"from\":\"standard\",\"to\":\"complex\",\"reason\":\"review-cap\"}" >/dev/null; reset; }
+
+echo "test: a yes logged but its module never started is finished by --wait, not asked again"
+at_standard 52; run --wait; yes_logged 52
+run --wait
+assert_not_contains "not asked again" "$OUT" "needs-human #52"
+assert_contains "started" "$OUT" "escalated #52 standard→complex (review-cap)"
+run --wait
+assert_equals "exactly one module" "$(complex_starts 52)" "1"
+assert_equals "logged once" "$(complex_logged 52 | wc -l)" "1"
+
+echo "test: a repeated yes after such a crash starts it once and logs it once"
+at_standard 53; run --wait; yes_logged 53
+run --answer 53 yes
+assert_contains "started" "$OUT" "escalated #53 standard→complex"
+assert_equals "one module" "$(complex_starts 53)" "1"
+assert_equals "logged once" "$(complex_logged 53 | wc -l)" "1"
+
+echo "test: a call that died after starting the module starts no second one"
+at_standard 54; run --wait; yes_logged 54; live_module 54
+run --wait
+assert_not_contains "not asked again" "$OUT" "needs-human #54"
+assert_equals "no second module beside the running one" "$(complex_starts 54)" "0"
+assert_equals "the question is lifted" "$(paused 54)" ""
+at_standard 55; run --wait; yes_logged 55; mkrun 55 "done"
+run --wait
+assert_contains "a module that already finished is acted on" "$OUT" "merged #55"
+assert_equals "not run again" "$(complex_starts 55)" "0"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
