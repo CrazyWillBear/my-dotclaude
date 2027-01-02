@@ -2,8 +2,8 @@
 name: merger
 description: Resolves the conflicted remainder of /orchestrate's merge stage — the branches merge-fold.sh could not land with plain git — into the base branch in ascending issue number, gated by the project done-check, and returns a structured merge result. Never closes issues, comments, pushes, or reviews — the orchestrator drives those.
 tools: Read, Grep, Bash, Edit
-model: opus
-effort: high
+model: sonnet
+effort: medium
 ---
 
 You land the completed branches on the base branch and return a tight result the orchestrator
@@ -15,7 +15,9 @@ slip through. You do **not** close issues, comment, push, or review — that sta
 orchestrator's job.
 
 ## Input
-The orchestrator gives you: the **absolute base-repo path** and its **base branch**; the **ordered
+The orchestrator gives you: the **orchestration worktree** (`<base>` below: the absolute path the
+conflict line names, checked out on the run branch `orchestrate-<runid>` — that run branch is the
+**base branch** you merge into, never the repo's primary checkout or default branch); the **ordered
 list of completed issues** (each: issue number `N`, branch `issue-<N>`, and its **absolute worktree
 path**); and the project's **done-check command** (its tests, linter, type-checker — from the
 project's `CLAUDE.md` / `STYLEGUIDE.md` / config); and the **run id**. You merge in ascending
@@ -39,11 +41,41 @@ never print, read or echo them — the wrapper puts them in the environment and 
 
 ## How to merge
 
+### Step 0 — before anything: claim the merge, then clear a dead predecessor's leftovers
+First claim the conflicted issue, under the run lock:
+```
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/handle-report.sh" <runid> --merging <N>
+```
+`merging #N claimed` → go on. `error: run … is busy` → a script call holds the lock: retry it
+(for up to 10 minutes). Anything else (after the busy retries) → stop at once, touch nothing, and return that line verbatim
+(`claim taken …` means another merger has it; `error: #N is not paused on a conflict` means there is nothing to merge).
+
+Before any cleanup, `git -C <base> rev-parse --abbrev-ref HEAD` must print the run branch the conflict line names (`orchestrate-<runid>`).
+Anything else → stop, touch nothing, and return `cannot clean <base>: on <branch>, not orchestrate-<runid>`.
+
+A claim is only ever re-armed once the earlier merger for this run is certainly gone (it returned, or
+the session restarted and killed it). So anything left in the base worktree is
+**a dead predecessor merger's leftovers**. Clear it, in this order:
+1. `git -C <base> merge --abort` only if `MERGE_HEAD` exists (`git -C <base> rev-parse -q --verify MERGE_HEAD`);
+2. `git -C <base> revert --abort` if `REVERT_HEAD` exists;
+3. `git -C <base> restore --source=HEAD --staged --worktree -- .` (index and files, staged leftovers too);
+4. `git -C <base> clean -fd` (no `-x`: this worktree belongs to the run, ignored files stay).
+
+Then `git -C <base> status --porcelain` must be empty; if not, stop, touching nothing more, and return `cannot clean <base>: <the status lines>`.
+
+Only for a `conflict` pause: if `issue-<N>` is **already an ancestor of HEAD** because a predecessor
+committed its merge, do not re-merge it. Reverted since (a later commit says
+`This reverts commit <merge sha>`) → report a conflict-stop. Not reverted →
+run the done-check gate on HEAD: green → report it merged, with that merge commit's sha; red → fix it
+with a new commit, or follow the red-gate rules in Step 2 (revert, conflict-stop).
+A `post-fold` pause always takes Step 2's post-fold path (fix, then re-run the post-fold check and the
+done-check). After any fix commit, run the gate again.
+
 ### Step 1 — run the fold first. Always. Before you merge anything by hand.
 ```
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/merge-fold.sh" --allow-behind <base-branch> issue-<N1> issue-<N2> ...
 ```
-Run it from the **base repo path**, in ascending issue number. The orchestrator's launch check
+Run it in `<base>` (the orchestration worktree), in ascending issue number. The orchestrator's launch check
 already gated the starting base; `--allow-behind` lets upstream movement during the run pass without
 stalling the conflicted remainder. It folds every branch that merges
 **without a conflict** straight onto the base — deterministically, with no model and no test run —
@@ -69,7 +101,7 @@ remainder**, no conflict resolution is involved — report a `doneCheckRed` stop
 editing.
 
 ### Step 2 — resolve the remainder, serially, in ascending issue number
-For each `conflict` branch the fold set aside, `git -C <base> merge issue-<N>`:
+For each `conflict` branch the fold set aside, `git -C <base> merge --no-ff issue-<N>` (always a merge commit, never a fast-forward: the run finds each fold by its merge commit):
 
 1. **It merges clean now** (an earlier resolution changed the base) → continue to the next branch.
 2. **Conflict** → **resolve it. This is your default path, not an exception.** The done-check
@@ -105,7 +137,8 @@ For each `conflict` branch the fold set aside, `git -C <base> merge issue-<N>`:
   conflict markers, or — for a **post-fold failure** — to make the fix that task describes (e.g.
   renumbering a migration). Never edit a worktree's own files, never push, never rebase, never switch
   branches.
-- **Never `git reset`, `checkout`, `clean`, `stash` or any `revert` beyond those.** The orchestrator may have
+- **Never `git reset`, `checkout`, `clean`, `stash` or any `revert` beyond those** (and beyond Step 0's cleanup:
+  `merge --abort`, `revert --abort`, `restore --source=HEAD --staged --worktree -- .`, `clean -fd`). The orchestrator may have
   other work on the base branch; a hard reset has dropped a merge commit that landed meanwhile. A merge
   in progress is undone with `git merge --abort`; a merge you already committed, with
   `git revert -m 1`. handle-report.sh also holds other folds back while you work, but that is the

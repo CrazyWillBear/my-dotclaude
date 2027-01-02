@@ -6,8 +6,8 @@
 # the content obligations the severity-routing contract depends on:
 #
 #   1. File exists at the expected discovery path.
-#   2. Frontmatter pins model: opus and effort: high — the fallback for any spawn
-#      that passes no model/effort (the /my-review launcher passes both by tier).
+#   2. Frontmatter pins model: opus and effort: medium — the only place /my-review's model
+#      and effort are set (the launcher passes no override).
 #   3. The 4-tier severity taxonomy (critical/high/medium/low) is present and
 #      the old blocker/warning/nit vocabulary is gone.
 #   4. The verdict line re-anchors APPROVE WITH NITS to only-low findings.
@@ -61,8 +61,8 @@ assert_not_contains "model: fable is gone" "$content" "model: fable"
 assert_not_contains "model: inherit is gone" "$content" "model: inherit"
 
 # ---------------------------------------------------------------------------
-echo "test: frontmatter pins effort: high"
-assert_contains "effort pinned to high" "$content" "effort: high"
+echo "test: frontmatter pins effort: medium"
+assert_contains "effort pinned to medium" "$content" "effort: medium"
 assert_not_contains "effort: max is gone" "$content" "effort: max"
 
 # ---------------------------------------------------------------------------
@@ -141,5 +141,11 @@ echo "test: mock-debt is NOT wired into dependents (label query is the gate)"
 assert_contains "no dependent wiring for mock-debt" "$content" "do **not** wire mock-debt into dependents"
 
 # ---------------------------------------------------------------------------
+echo "test: messy code is a finding, but only with a concrete alternative"
+assert_contains "code quality pass" "$content" "Code quality is a finding"
+assert_contains "duplication" "$content" "Duplicated logic"
+assert_contains "medium" "$content" "is a **medium**"
+assert_contains "needs a concrete alternative" "$content" "only when you can name"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

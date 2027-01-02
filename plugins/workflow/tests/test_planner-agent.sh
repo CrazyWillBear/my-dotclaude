@@ -3,16 +3,14 @@
 # Tests for agents/planner.md — the planner agent prose.
 #
 # The agent is prose — not executable code — so we validate its frontmatter and
-# the content obligations the complex lane depends on:
+# the content obligations a hand-spawned plan depends on:
 #
 #   1. File exists at the expected discovery path.
-#   2. Frontmatter pins model: opus and effort: high, read-only tools. The Agent
-#      tool has no effort parameter, so this pin GOVERNS every Agent-tool spawn:
-#      a caller can override the model per call but cannot touch effort.
-#   3. Its SCOPE is written down (#104): in the session lane standard AND complex
-#      get a plan, written by consult.sh on the tier's planner cell and POSTED TO
-#      THE ISSUE THREAD as the **Plan** comment before the build spawn; trivial
-#      self-plans; there is no fix-round mode; the orchestrator never reads it.
+#   2. Frontmatter pins model: sonnet and effort: high, read-only tools: the
+#      fallback for a spawn that omits them.
+#   3. Its SCOPE is written down: nothing in the kit spawns it (/adhoc and
+#      /orchestrate's tier modules plan inside their own build session); there is no
+#      fix-round mode.
 #   4. The output contract: ordered steps with file paths, function signatures and
 #      the test to write first, a verbatim '## Acceptance criteria' heading, the
 #      project done-check, ASSUMPTIONS (the deviation rule reads them), risks.
@@ -52,8 +50,8 @@ echo "test: frontmatter contains 'name: planner'"
 assert_contains "name field present" "$content" "name: planner"
 
 # ---------------------------------------------------------------------------
-echo "test: frontmatter pins model: opus and effort: high"
-assert_contains "model pinned to opus" "$content" "model: opus"
+echo "test: frontmatter pins model: sonnet and effort: high"
+assert_contains "model pinned to sonnet" "$content" "model: sonnet"
 assert_not_contains "model: fable is gone" "$content" "model: fable"
 assert_contains "effort pinned to high" "$content" "effort: high"
 
@@ -63,16 +61,15 @@ assert_contains "read-only tool set" "$content" "tools: Read, Grep, Glob, Bash(g
 assert_not_contains "no Edit tool" "$content" "tools: Read, Edit"
 
 # ---------------------------------------------------------------------------
-echo "test: the scope decision is written down (#104)"
-assert_contains "standard and complex get a plan in the session lane" "$content" "standard and complex issues get a plan"
-assert_contains "trivial self-plans" "$content" "Trivial issues self-plan"
-assert_contains "the plan is posted to the thread by consult.sh" "$content" "consult.sh plan"
-assert_contains "as the Plan comment" "$content" "**Plan**"
-assert_contains "before the build worker is spawned" "$content" "before the build worker is spawned"
-assert_contains "on the tier's planner cell" "$content" "planner cell"
-assert_contains "the implementer is a cheaper model reading the thread" "$content" "reads the thread before"
+echo "test: the scope is written down — not the dev loop's planner"
+assert_contains "names the lanes that do not use it" "$content" "/adhoc"
+assert_contains "for a session running its own subagents" "$content" "orchestrating its own subagents"
+assert_contains "the spawner hands the plan to the agent that will build" "$content" "the agent that will build"
 assert_contains "reads the issue comments, not just the body" "$content" "comments"
 assert_contains "and the linked PRD" "$content" "Part of #M"
+for gone in consult.sh "session lane" "planner cell" swarm; do
+    assert_not_contains "no $gone" "$content" "$gone"
+done
 
 # ---------------------------------------------------------------------------
 echo "test: no fix-round mode — review findings are their own work order"
@@ -80,16 +77,6 @@ assert_contains "says so explicitly" "$content" "no fix-round mode"
 assert_not_contains "no replan mode" "$content" "**replan**"
 assert_not_contains "no triage mode" "$content" "**triage**"
 assert_not_contains "no fix-list" "$content" "ordered fix-list"
-
-# ---------------------------------------------------------------------------
-echo "test: the orchestrator never reads the plan"
-assert_contains "says so outright" "$content" "The orchestrator never reads the plan"
-assert_contains "explains the context cost" "$content" "orchestrator reads is prose in the orchestrator"
-assert_contains "the ad-hoc lane hands the plan to the agent that will build" "$content" "the agent that will build"
-
-echo "test: a false assumption is a deviation, answered by the consult role"
-assert_contains "names the Deviation comment" "$content" "**Deviation**"
-assert_contains "and the consult role" "$content" "consult.sh consult"
 
 # ---------------------------------------------------------------------------
 echo "test: output contract"

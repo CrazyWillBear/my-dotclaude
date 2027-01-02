@@ -2,7 +2,7 @@
 
 You are reading this because a user asked you to set up their Claude Code environment
 from the **my-dotclaude** repo. This installs the full kit **user-wide** (into `~/.claude`, not a project folder): the global
-technical `CLAUDE.md`, the personal-tools + infra + workflow + swarm plugins plus
+technical `CLAUDE.md`, the personal-tools + infra + workflow plugins plus
 ponytail, agent-sdk-dev, frontend-design and security-guidance, a `gh` allowlist (read-only
 reads + issue-write), and `model=opus`. Keep the user informed in plain language as you go.
 
@@ -54,7 +54,6 @@ Linux / WSL only (on Windows, run under WSL). Not macOS: its Claude Code credent
    claude plugin install personal-tools@my-dotclaude
    claude plugin install infra@my-dotclaude
    claude plugin install workflow@my-dotclaude
-   claude plugin install swarm@my-dotclaude
    claude plugin marketplace add DietrichGebert/ponytail
    claude plugin install ponytail@ponytail
    claude plugin marketplace add anthropics/claude-plugins-official
@@ -90,7 +89,7 @@ Releases and reach the machine like this:
 - **`/check-updates`** asks on demand, printing `kit is up to date (vX.Y.Z)` or
   `vX.Y.Z available — run /update-kit to upgrade`.
 - **`/update-kit`** applies the latest release: it updates the `my-dotclaude` marketplace
-  entry and every plugin listed in its manifest, uninstalls the retired `context` plugin,
+  entry and every plugin listed in its manifest, uninstalls the retired `context` and `swarm` plugins,
   refreshes the status line, then reminds the
   user to **restart Claude Code** so the new versions load.
 

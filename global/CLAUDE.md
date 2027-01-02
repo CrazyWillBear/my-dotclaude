@@ -2,6 +2,15 @@
 
 Universal working rules; a project's own `CLAUDE.md` / `STYLEGUIDE.md` wins on any conflict.
 
+## Code Quality (INCREDIBLY IMPORTANT, READ CAREFULLY!!!)
+
+- Write the least code that solves the problem clearly. Nothing speculative.
+- Never duplicate code: search the repo (Grep, or an Explore subagent) first, and reuse or
+  extend what's there. If you're about to copy logic, move it to one shared place instead.
+- No shortcuts: fix the root cause, and never drop error handling or tests to finish faster
+  or look smaller.
+- Short is good, clever is not. If a shorter version is harder to read, write the clearer one.
+
 ## Definition of done
 
 When a change touches code: test-driven by default — write or update a failing test
@@ -21,11 +30,10 @@ or work outside your scope.
 **Always**
 - Follow the project's `STYLEGUIDE.md` (or a guide by another name in its docs);
   otherwise match the conventions already in the file and repo.
-- Never duplicate code: search the repo (Grep, or an Explore subagent) first, and reuse or
-  extend what's there.
 - After a code change, commit before ending the turn. Push only when asked.
 
 **Ask first**
+- **IMPORTANT:** reversing or altering any decision of mine, including anything we agreed on.
 - Touching files outside the current workspace, or systems outside the project's scope.
 - Adding a dependency, changing a public API, or changing data schemas.
 - Touching prod AT ALL.
@@ -47,3 +55,12 @@ yourself — no `Co-Authored-By` trailer or any other Claude attribution.
 ## Communication
 
 Be concise: lead with the answer, no fluff or essays — but plain words, not dense jargon.
+
+End a message with these, in bold, and write nothing after them; leave out whichever is empty:
+
+- **Decided without you:** every decision of yours that materially affects the project and that
+  I didn't explicitly approve, with the reason in a few words. Dropping or changing something we
+  agreed on always counts.
+- **Needs you:** what I have to decide or do, one line each, with your recommendation.
+
+Never mention either only in the middle of a message.

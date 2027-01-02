@@ -9,11 +9,11 @@ plugins/personal-tools/
 ├── skills/
 │   ├── check-updates/SKILL.md     # /check-updates — report whether a newer kit release is available
 │   ├── grill-me/SKILL.md          # /grill-me — interrogate the task, emit a shared-understanding summary
-│   ├── my-review/SKILL.md         # /my-review [PR#] — deep, security-weighted review; forward-or-judge model pick
+│   ├── my-review/SKILL.md         # /my-review [PR#] — deep, security-weighted review
 │   ├── update-kit/SKILL.md        # /update-kit — apply the latest kit release
 │   └── verify-plan/SKILL.md       # /verify-plan — check plan/PRD/issues vs session decisions
 ├── agents/
-│   └── my-review.md               # my-review — the reviewer brain (opus, high fallback); also runs the central-mechanism/mock-drift audit on issue branches
+│   └── my-review.md               # my-review — the reviewer brain (opus, medium); also runs the central-mechanism/mock-drift audit on issue branches
 ├── hooks/
 │   └── hooks.json                 # PreToolUse (worktree-guard) + SessionStart (notify-update, worktree-gc) + UserPromptSubmit (stash-session) + Stop (suggest-docs)
 ├── scripts/
@@ -39,23 +39,20 @@ plugins/personal-tools/
   decisions win). Reports drift — contradictions and omissions — read-only. A `UserPromptSubmit`
   hook (`stash-session.sh`) stashes the transcript path on every prompt; the skill reads it back
   since skill bodies never receive the session path directly. The log is **distilled to its
-  spoken turns first** (`scripts/distill-transcript.sh`) — a transcript is mostly thinking, tool
+  spoken turns first** (`scripts/distill-transcript.sh`, which keeps AskUserQuestion answers too) — a transcript is mostly thinking, tool
   results and tool-call parameters, so measuring the raw file tripped the size cap on exactly the
   long, reversal-heavy sessions this check is worth running on. Pairs with `/grill-me` →
   `/to-prd` → `/to-issues`.
-- **`/my-review [PR#] [--complexity <tier>]`** — a deep, **security-weighted** code review of your
-  local working diff (no arg) or a named **PR** (`/my-review 42`). It picks the reviewer model
-  **forward-or-judge**: `--complexity <tier>` wins, else a tier already confirmed this session, else
-  it judges one from a cheap **diff peek** (`git diff HEAD --stat` / `gh pr diff <N> --stat`) — then
-  it picks **opus** (fable only for a large, subtle complex diff), never asking. It then spawns the `my-review` agent on that model, at an effort set by the tier (trivial medium, standard high, complex xhigh): a
+- **`/my-review [PR#]`** — a deep, **security-weighted** code review of your
+  local working diff (no arg) or a named **PR** (`/my-review 42`). It spawns the `my-review` agent,
+  which runs on **opus at medium effort** for every change. The agent does a
   dedicated security pass first (injection, authn/authz, secrets, unsafe deserialization, SSRF,
   crypto misuse, …), then a general correctness/quality pass driven by the repo's own
   `STYLEGUIDE.md` / `CLAUDE.md`. **Read-only, report-only** — emits a verdict plus findings graded
   **critical / high / medium / low**, ending in a machine-readable ` ```findings ` block that
   spawners (e.g. `/orchestrate`) route on; never edits, posts, or comments. For a PR it checks the tree
   is clean, checks out, reviews, then restores your original branch. The skill stays
-  **dependency-free of the `workflow` plugin** — the tier judgment is its own, never a
-  `classify-task` / `resolve-tier.sh` call. (The `/my-review` command is always report-only; the
+  **dependency-free of the `workflow` plugin**. (The `/my-review` command is always report-only; the
   agent gains a single narrow write — filing a `mock-debt` follow-up — only on the central-mechanism
   audit path it runs when `/orchestrate` points it at an `issue-<N>` branch.)
 - **`/check-updates`** — report whether a newer kit release is available. Runs
@@ -73,7 +70,7 @@ plugins/personal-tools/
   non-blocking notice naming the version and telling you to run `/update-kit`.
 - **`/update-kit`** — apply the latest kit release on this machine. Runs
   `claude plugin marketplace update my-dotclaude`, then updates every plugin listed in its
-  manifest via `claude plugin update` (uninstalling the retired `context` plugin), then refreshes the status line (`global/statusline.py`
+  manifest via `claude plugin update` (uninstalling the retired `context` and `swarm` plugins), then refreshes the status line (`global/statusline.py`
   plus its `settings.json` wiring — not plugin payload, so the plugin updates don't carry it;
   a refresh failure is non-fatal), then prints a reminder to restart Claude Code.
   No arguments needed.
@@ -101,8 +98,7 @@ plugins/personal-tools/
 - **Skills** (`skills/<name>/SKILL.md`) become slash commands named after the directory:
   `grill-me/` → `/grill-me`. Frontmatter sets the description, argument hint, and the `model` to
   run on. (Claude Code also supports an `agent:` field to run a skill *inside* a subagent, but
-  no skill here uses it — `/my-review` now spawns its agent explicitly so it can pick the model
-  first.)
+  no skill here uses it — `/my-review` spawns its agent explicitly instead.)
 - **Agents** (`agents/*.md`) become subagents — frontmatter sets the name, when-to-use
   description, allowed tools, `model`, and reasoning `effort`. This plugin ships **`my-review`**
   (the reviewer `/my-review` spawns); its skills run on the main thread (spawning that agent, or
@@ -112,4 +108,4 @@ plugins/personal-tools/
   **`UserPromptSubmit`** hook (`stash-session.sh`). All are fail-open — a hook error never wedges a
   session.
 
-Adding a tool is just dropping a file in and **restarting Claude Code** so it registers.
+Adding a tool is just dropping a file in and running **`/reload-plugins`** so it registers.

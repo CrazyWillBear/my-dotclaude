@@ -5,11 +5,11 @@
 # Every one of these scripts runs under `set -u`, where a bare $HOME expansion aborts with
 # "HOME: unbound variable" before the script's own error handling runs — so the caller gets
 # a bash message instead of a reason. systemd units, `env -i` and some hook harnesses run
-# without HOME. resolve-tier.sh was bitten by exactly this and fixed in ec8eacf; six other
+# without HOME. One script was bitten by exactly this and fixed in ec8eacf; six other
 # files had the same bug.
 #
 # This is a STATIC scan on purpose. Most of these $HOME lines sit deep behind fixtures
-# (spawn.sh's is past a real linked-worktree resolution), so a runtime `env -u HOME` test
+# (some sit past a real linked-worktree resolution), so a runtime `env -u HOME` test
 # would die at argument parsing and pass whether the guard was there or not. Grepping the
 # source proves the property directly. The two sites that ARE cheaply reachable have real
 # runtime tests too, in test_link-kit.sh and test_run-log.sh.

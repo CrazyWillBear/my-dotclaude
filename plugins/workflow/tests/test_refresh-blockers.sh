@@ -33,9 +33,13 @@ echo '{"issues":[{"n":1},{"n":11},{"n":100}],"blockerStates":{"9":"closed","10":
 OUT="$(bash "$REFRESH" "$G" "$WORK")"
 st() { jq -r --arg n "$1" '.blockerStates[$n]' "$G"; }
 
-echo "test: an externally-closed blocker flips to closed"
-assert_equals "#10 closed (not mistaken for the run's #100)" "$(st 10)" "closed"
+echo "test: an externally-closed blocker flips to closed-after-launch (its code is not on the run branch)"
+assert_equals "#10 closed-after-launch (not mistaken for the run's #100)" "$(st 10)" "closed-after-launch"
 assert_equals "the flip is printed" "$OUT" "blocker-closed #10"
+echo "test: a blocker that closed after launch is not re-read, so not announced again"
+: >"$STUB_LOG"
+assert_equals "nothing printed the second time" "$(bash "$REFRESH" "$G" "$WORK")" ""
+assert_equals "no gh call for #10" "$(grep -c '^10$' "$STUB_LOG")" "0"
 echo "test: one of the run's own issues is never refreshed (a hand-close must not unblock its dependents)"
 assert_equals "#11 open" "$(st 11)" "open"
 assert_equals "no gh call for #11" "$(grep -c '^11$' "$STUB_LOG")" "0"

@@ -31,9 +31,10 @@ trusts the PRD and starts at step 3.
    Decide it **before** cutting, so it shapes the slices.
 3. **Propose tracer-bullet slices.** Each **cuts all layers** (e.g. UI → API → data) and is
    **demoable on its own** — not "build the schema," but "user can do X end-to-end, minimally."
-   Prefer **many thin AFK-able slices** over a few fat ones. Per slice: its **dependencies**
-   (which slices land first) and whether it needs a **human** (a design call, a secret, an
-   external account, a judgement) → mark it **HITL**.
+   Prefer **many thin AFK-able slices** over a few fat ones, except where **Split or keep
+   whole** (below) says otherwise. Per slice: its **dependencies** (which slices land first) and
+   whether it needs a **human** (a design call, a secret, an external account, a judgement, or a
+   device / GPU / prod scale to verify) → mark it **HITL**.
    - **Name each slice's central mechanism** — its piece of the PRD's central mechanism (step 4
      of `/to-prd`; in PRD mode, its `## Testing Decisions`): the load-bearing behavior the slice
      exists to prove. If the PRD has no Testing Decisions (a design or infra decision), derive the
@@ -47,20 +48,26 @@ trusts the PRD and starts at step 3.
      end-to-end is the **e2e-gate** — usually also HITL. It must not ship until all deferred
      mock-debt is paid (the orchestrator enforces this).
    - **Give each slice a complexity tier** — `trivial` / `standard` / `complex` — by
-     **`classify-task`'s rubric**, ground it in the exploration you have **already** done (steps
-     1–2, or in PRD mode the PRD plus the repo reading that shaped the cut), and spend **no extra
-     Explore agents** on it:
-     - **Size is not the signal.** A one-line change that **moves a seam** or changes a data
-       contract is **complex**; a hundred lines of mechanical, no-decision edits is **trivial**.
-     - **trivial** — mechanical, no design decisions; the implementer just executes.
-     - **standard** — real judgment **within existing seams**; consequences stay local.
-     - **complex** — **new infrastructure**, **seams move**, or **downstream consequences** for
-       other components.
-
-     The tier is a **model-routing hint for `/orchestrate`**, not a slicing decision — it never
-     changes where you cut. It ships as a **label** (step 5) so it is visible, editable and
-     durable: `/orchestrate` reads it at launch instead of guessing, and under-tiering is the
-     expensive mistake (real work routed to a model too cheap for it).
+     **[`classify-task`'s rubric](../classify-task/SKILL.md) (its Step 3 — read it)**: ground it
+     in the exploration you have **already** done (steps 1–2, or in PRD mode the PRD plus the
+     repo reading that shaped the cut), and spend **no extra Explore agents** on it. **When unsure → standard.** The tier routes the slice's
+     models in `/orchestrate` and ships as a **label** (step 5) so it is visible and editable.
+   - **Routable?** (the rubric's gate) A slice that fails it — needs-spec, a spike, too big for
+     one context — is fixed or asked about first; never file it `ready-for-agent`.
+   - **How you write the issue can lower its tier** — cheaper than any opus run: pin the decision
+     (in the PRD); put the check into the acceptance criteria (an equivalence test, a spy shim,
+     "plan shows 0 destroys"); make a miss loud (rename instead of silently changing semantics,
+     default-off flags); list the call sites.
+   - **Split or keep whole.** A chain of **≤ ~3 tightly coupled slices touching the same area**
+     becomes **one complex issue**; otherwise split. A **complex core** with mechanical edges is
+     one complex slice plus cheap slices after it. **Migrations** take one of three shapes:
+     - **one or two complex issues** when the convention doesn't exist yet, slices can't be
+       verified alone, each site needs judgment, and it fits one context;
+     - **Pioneer then fan-out** (bigger than one context): one complex issue converts a few
+       representative cases and leaves a reference diff + a short pattern doc (ideally a lint
+       rule); standard/trivial slices, each `Blocked by` the pioneer, do the rest;
+     - **standard slices, no pioneer** when an external check already forces consistency
+       (deprecation warnings as errors, a framework codemod, the compiler).
 4. **Quiz me until approved** (`AskUserQuestion`): granularity, slice boundaries, dependency
    edges, HITL marks. Show the proposed slices as a **quiz table** — slice → central mechanism →
    dependencies → HITL? → **tier** — so a wrong tier is as correctable as a wrong boundary.

@@ -46,22 +46,16 @@ Then **restart Claude Code** so it loads the plugins.
   guard** — a `PreToolUse` hook that keeps writes out of a repo's primary checkout and into a per-task worktree (`EnterWorktree`), so parallel sessions
   never collide, plus a `SessionStart` GC backstop for crash-orphaned worktrees.
   **Full reference:** [`plugins/personal-tools/README.md`](plugins/personal-tools/README.md).
-- **`infra`** plugin (`plugins/infra/`) — scripts-only shared layer (session state, inbound
-  check, tier resolution). A `SessionStart` hook links `~/.claude/kit/infra` so other plugins
+- **`infra`** plugin (`plugins/infra/`) — scripts-only shared layer (the per-role worker boxes
+  and the review plumbing). A `SessionStart` hook links `~/.claude/kit/infra` so other plugins
   call its scripts by one fixed path. `workflow` needs it.
   **Full reference:** [`plugins/infra/README.md`](plugins/infra/README.md).
 - **`workflow`** plugin (`plugins/workflow/`) — `/orchestrate`, a standing dispatcher that
-  routes work by shape: one explicit unit runs as a subagent chain; an issue graph or PRD
-  gets one real background Claude Code session per issue, each in its own worktree,
-  coordinating over the issue thread. Also ships the manager's front half, `/to-prd` → `/to-issues`,
+  routes work by shape: one explicit unit runs as `/adhoc`, a one-issue run; an issue graph or PRD
+  runs one tier module per issue (`claude -p` workers in lean per-role boxes), each in its own
+  worktree, coordinating over the issue thread. Also ships the manager's front half, `/to-prd` → `/to-issues`,
   which turns an aligned task into a PRD issue and slices it into the tiered issues `/orchestrate` builds.
   **Full reference:** [`plugins/workflow/README.md`](plugins/workflow/README.md).
-- **`swarm`** plugin (`plugins/swarm/`) — roster-driven multi-session teams: `/init-swarm` writes
-  a project's `.claude/swarm/roster.json`, charter, and one brief per chosen role (orchestrator,
-  swe-manager, performance-engineer), and `swarm.sh` runs the team — `up`, `down`,
-  `attach`, and `brief` (drop a brief into a role's inbox).
-  Replaces the third-party perf plugin with a performance-engineer role.
-  **Full reference:** [`plugins/swarm/README.md`](plugins/swarm/README.md).
 - **[ponytail](https://github.com/DietrichGebert/ponytail)** — third-party plugin for
   minimal, YAGNI-first code; installed alongside the above.
 - **[agent-sdk-dev](https://github.com/anthropics/claude-plugins-official)** — Anthropic's
@@ -93,15 +87,16 @@ What you actually type day to day. One human-in-the-loop front-end and one AFK l
    **tier** (`tier:trivial|standard|complex`), which is what routes the agent models later.
 4. **`/orchestrate [--max N]`** then runs AFK until the scope drains: it keeps N issues in
    flight (readiness computed by a script over a launch-frozen issue graph, never guessed),
-   runs **one boxed, one-shot worker per issue** (codex, or `claude -p` in a lean per-role
-   config) in its own worktree, and an independent reviewer posts each slice's findings **onto
-   the issue** — so they never pass through the orchestrator's context. Conflict-free branches
+   runs **one tier module per issue** in its own worktree — plan, build, review and fix at the
+   issue's tier, escalating to the next tier when it cannot finish — and the independent
+   reviewer's findings go **onto the issue**, so they never pass through the orchestrator's context. Conflict-free branches
    are merged by a deterministic fold; only the conflicted remainder reaches an agent. It ends by
    opening **one PR** whose `Closes #N` lines close the slices when you merge it.
 
 For a **single task** not worth slicing into an issue graph, `/orchestrate` routes to **`/adhoc`**:
-the same discipline in one pass as a subagent chain — plan (complex only) → build → `my-review`
-→ fix rounds → an **offered** merge.
+it files (or reuses) one GitHub issue and runs it as a one-issue run in the background — the same
+boxed plan, build and review — ending in **one PR** (no extra final review). Your session stays
+free, so several can run at once.
 
 The machinery behind each step — worktrees, the merger, the per-issue `my-review` stage, label
 conventions — is in [`plugins/workflow/README.md`](plugins/workflow/README.md); the per-command
@@ -178,12 +173,11 @@ isn't installed or logged in.
 
 ```
 my-dotclaude/
-├── .claude-plugin/marketplace.json  # lists personal-tools + infra + workflow + swarm
+├── .claude-plugin/marketplace.json  # lists personal-tools + infra + workflow
 ├── plugins/
 │   ├── personal-tools/    # slash commands + subagents — see plugins/personal-tools/README.md
 │   ├── infra/             # shared scripts at ~/.claude/kit/infra — see plugins/infra/README.md
-│   ├── workflow/          # /orchestrate dispatcher + /to-prd, /to-issues — see plugins/workflow/README.md
-│   └── swarm/             # /init-swarm roster, charter + briefs; swarm.sh up|down|attach|brief — see plugins/swarm/README.md
+│   └── workflow/          # /orchestrate dispatcher + /to-prd, /to-issues — see plugins/workflow/README.md
 ├── global/
 │   └── CLAUDE.md         # my global ~/.claude/CLAUDE.md
 ├── setup/                # setup-dev.sh + lib/ + tests/
@@ -197,20 +191,19 @@ Each plugin's own `README.md` carries its full file tree and per-piece reference
 `bash` and `python3`. The setup script also needs
 the `claude` CLI and uses `curl`. Ponytail needs Node ≥ 18. The issue loop (`/to-prd`, `/to-issues`,
 `/orchestrate`) needs the [`gh` CLI](https://cli.github.com) installed and
-`gh auth login`'d; the setup just warns if it's absent. The shipped model roster builds
-trivial and standard issues on the `codex` CLI first (6-luna, then sonnet); without
-it, `spawn.sh` refuses those spawns and tells you to write a claude-only table at
-`~/.claude/model-tiers.json`.
+`gh auth login`'d; the setup just warns if it's absent. The models per tier are fixed in
+`run-issue.sh`; a `~/.claude/model-tiers.json` override from an older kit is no longer read.
 
 > **Note:** ponytail's intensity level is set per *machine*, not per project (it has no
 > per-project setting).
 
 ### Notes & limits
 
-- `/orchestrate` runs subagents via the Agent tool on the main thread (subagents can't spawn
-  subagents); the opus merger attempts to resolve merge conflicts gated by the done-check,
-  but an **unresolvable conflict or a failed done-check stops and reports** rather than
-  keeping an unverified resolution, leaving the worktree for inspection.
+- `/orchestrate`'s workers are `claude -p` processes that run on your machine with permissions
+  bypassed. They are **not sandboxed**; see [Accepted gaps](docs/tier-modules.md#accepted-gaps).
+- The sonnet merger resolves merge conflicts gated by the done-check. An **unresolvable conflict
+  or a failed done-check holds that issue and reports it** rather than keeping an unverified
+  resolution. The run goes on, and the issue's worktree stays for inspection.
 
 ## License
 
